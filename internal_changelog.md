@@ -4,3 +4,4 @@
 - 2026-04-21 20:29:59: Refactor health management
 - 2026-04-22 11:17:36: Refactor health management
 - 2026-04-22 21:57:31: Refactor weapon system
+- 2026-04-23 12:29:29: Optimize asset loading time
