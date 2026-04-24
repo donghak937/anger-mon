@@ -6,3 +6,4 @@
 - 2026-04-22 21:57:31: Refactor weapon system
 - 2026-04-23 12:29:29: Optimize asset loading time
 - 2026-04-23 11:56:09: Add particle effects for explosions
+- 2026-04-24 15:51:46: Fix typo in variable name
