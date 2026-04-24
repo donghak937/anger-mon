@@ -7,3 +7,4 @@
 - 2026-04-23 12:29:29: Optimize asset loading time
 - 2026-04-23 11:56:09: Add particle effects for explosions
 - 2026-04-24 15:51:46: Fix typo in variable name
+- 2026-04-24 20:46:23: Fix collision detection bug in Level 1
