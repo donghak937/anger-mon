@@ -9,3 +9,4 @@
 - 2026-04-24 15:51:46: Fix typo in variable name
 - 2026-04-24 20:46:23: Fix collision detection bug in Level 1
 - 2026-04-25 23:21:42: Add pause menu functionality
+- 2026-04-25 18:50:59: Refactor weapon system
