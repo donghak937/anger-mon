@@ -12,3 +12,4 @@
 - 2026-04-25 18:50:59: Refactor weapon system
 - 2026-04-25 17:33:39: Update dependency version
 - 2026-04-26 23:26:48: Refactor state machine for enemies
+- 2026-04-26 13:09:46: Add game over screen
