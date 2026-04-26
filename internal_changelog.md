@@ -11,3 +11,4 @@
 - 2026-04-25 23:21:42: Add pause menu functionality
 - 2026-04-25 18:50:59: Refactor weapon system
 - 2026-04-25 17:33:39: Update dependency version
+- 2026-04-26 23:26:48: Refactor state machine for enemies
