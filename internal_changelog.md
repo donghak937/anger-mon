@@ -16,3 +16,4 @@
 - 2026-04-27 19:05:56: Update dependency version
 - 2026-04-27 23:04:07: Update UI for main menu
 - 2026-04-27 19:36:16: Refactor player movement logic
+- 2026-04-28 13:50:29: Fix collision detection bug in Level 1
