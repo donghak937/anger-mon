@@ -19,3 +19,4 @@
 - 2026-04-28 13:50:29: Fix collision detection bug in Level 1
 - 2026-04-28 11:20:24: Fix memory leak in scene transition
 - 2026-05-02 19:23:52: Add support for gamepad
+- 2026-05-02 14:24:45: Add sound effects for jump and collect
