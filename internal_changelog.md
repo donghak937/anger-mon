@@ -24,3 +24,4 @@
 - 2026-05-04 20:51:36: Update credits scene
 - 2026-05-04 15:43:26: Fix collision detection bug in Level 1
 - 2026-05-04 20:08:33: Tweak enemy spawn rates
+- 2026-05-04 10:05:40: Fix typo in variable name
