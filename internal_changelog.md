@@ -22,3 +22,4 @@
 - 2026-05-02 14:24:45: Add sound effects for jump and collect
 - 2026-05-02 17:56:16: Fix memory leak in scene transition
 - 2026-05-04 20:51:36: Update credits scene
+- 2026-05-04 15:43:26: Fix collision detection bug in Level 1
