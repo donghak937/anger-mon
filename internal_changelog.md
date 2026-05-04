@@ -23,3 +23,4 @@
 - 2026-05-02 17:56:16: Fix memory leak in scene transition
 - 2026-05-04 20:51:36: Update credits scene
 - 2026-05-04 15:43:26: Fix collision detection bug in Level 1
+- 2026-05-04 20:08:33: Tweak enemy spawn rates
