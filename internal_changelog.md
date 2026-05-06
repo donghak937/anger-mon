@@ -26,3 +26,4 @@
 - 2026-05-04 20:08:33: Tweak enemy spawn rates
 - 2026-05-04 10:05:40: Fix typo in variable name
 - 2026-05-06 14:30:14: Update UI for main menu
+- 2026-05-06 23:25:31: Adjust hitbox for boss
