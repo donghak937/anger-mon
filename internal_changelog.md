@@ -28,3 +28,4 @@
 - 2026-05-06 14:30:14: Update UI for main menu
 - 2026-05-06 23:25:31: Adjust hitbox for boss
 - 2026-05-07 11:36:10: Tweak background music volume
+- 2026-05-07 18:22:35: Add sound effects for jump and collect
