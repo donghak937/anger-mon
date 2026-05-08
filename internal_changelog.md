@@ -31,3 +31,4 @@
 - 2026-05-07 18:22:35: Add sound effects for jump and collect
 - 2026-05-08 20:08:00: Add pause menu functionality
 - 2026-05-08 16:08:42: Refactor weapon system
+- 2026-05-08 23:57:17: Add sound effects for jump and collect
