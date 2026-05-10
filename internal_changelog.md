@@ -33,3 +33,4 @@
 - 2026-05-08 16:08:42: Refactor weapon system
 - 2026-05-08 23:57:17: Add sound effects for jump and collect
 - 2026-05-08 13:17:50: Add new level background
+- 2026-05-10 20:14:28: Refactor input handling
