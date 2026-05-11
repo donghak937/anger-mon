@@ -35,3 +35,4 @@
 - 2026-05-08 13:17:50: Add new level background
 - 2026-05-10 20:14:28: Refactor input handling
 - 2026-05-10 13:25:29: Update godot project settings
+- 2026-05-11 20:21:58: Fix animation glitch on player character
