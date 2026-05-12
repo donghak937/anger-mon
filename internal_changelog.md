@@ -37,3 +37,4 @@
 - 2026-05-10 13:25:29: Update godot project settings
 - 2026-05-11 20:21:58: Fix animation glitch on player character
 - 2026-05-12 22:05:33: Fix UI scaling on different resolutions
+- 2026-05-12 22:58:42: Update UI for main menu
