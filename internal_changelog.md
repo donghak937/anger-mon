@@ -41,3 +41,4 @@
 - 2026-05-12 22:04:14: Add pause menu functionality
 - 2026-05-15 23:49:23: Add new enemy sprite variations
 - 2026-05-15 20:41:48: Tweak enemy spawn rates
+- 2026-05-15 21:58:07: Update credits scene
