@@ -39,3 +39,4 @@
 - 2026-05-12 22:05:33: Fix UI scaling on different resolutions
 - 2026-05-12 22:58:42: Update UI for main menu
 - 2026-05-12 22:04:14: Add pause menu functionality
+- 2026-05-15 23:49:23: Add new enemy sprite variations
