@@ -44,3 +44,4 @@
 - 2026-05-15 21:58:07: Update credits scene
 - 2026-05-15 21:59:34: Add pause menu functionality
 - 2026-05-17 20:30:24: Fix UI scaling on different resolutions
+- 2026-05-17 23:24:43: Clean up unused scripts
