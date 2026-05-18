@@ -47,3 +47,4 @@
 - 2026-05-17 23:24:43: Clean up unused scripts
 - 2026-05-17 18:53:15: Fix animation glitch on player character
 - 2026-05-18 19:56:43: Add new level background
+- 2026-05-18 16:59:47: Add particle effects for explosions
