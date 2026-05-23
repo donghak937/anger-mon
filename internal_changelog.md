@@ -50,3 +50,4 @@
 - 2026-05-18 16:59:47: Add particle effects for explosions
 - 2026-05-20 23:48:28: Adjust hitbox for boss
 - 2026-05-22 19:24:12: Update README with setup instructions
+- 2026-05-23 18:49:16: Add checkpoint system
