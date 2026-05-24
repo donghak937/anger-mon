@@ -53,3 +53,4 @@
 - 2026-05-23 18:49:16: Add checkpoint system
 - 2026-05-23 23:43:22: Add pause menu functionality
 - 2026-05-23 14:06:15: Add game over screen
+- 2026-05-24 21:35:07: Update godot project settings
