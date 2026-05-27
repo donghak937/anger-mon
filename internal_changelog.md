@@ -56,3 +56,4 @@
 - 2026-05-24 21:35:07: Update godot project settings
 - 2026-05-24 11:39:55: Fix memory leak in scene transition
 - 2026-05-26 20:39:18: Add checkpoint system
+- 2026-05-27 20:37:06: Fix animation glitch on player character
