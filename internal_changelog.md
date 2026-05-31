@@ -59,3 +59,4 @@
 - 2026-05-27 20:37:06: Fix animation glitch on player character
 - 2026-05-27 12:20:54: Fix typo in variable name
 - 2026-05-27 15:29:17: Update dependency version
+- 2026-05-31 12:04:28: Update README with setup instructions
