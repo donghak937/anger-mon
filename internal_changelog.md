@@ -60,3 +60,4 @@
 - 2026-05-27 12:20:54: Fix typo in variable name
 - 2026-05-27 15:29:17: Update dependency version
 - 2026-05-31 12:04:28: Update README with setup instructions
+- 2026-06-01 18:16:09: Update README with setup instructions
