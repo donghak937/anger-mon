@@ -62,3 +62,4 @@
 - 2026-05-31 12:04:28: Update README with setup instructions
 - 2026-06-01 18:16:09: Update README with setup instructions
 - 2026-06-01 17:07:37: Refactor player movement logic
+- 2026-06-04 13:14:01: Add sound effects for jump and collect
