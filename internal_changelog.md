@@ -64,3 +64,4 @@
 - 2026-06-01 17:07:37: Refactor player movement logic
 - 2026-06-04 13:14:01: Add sound effects for jump and collect
 - 2026-06-04 16:25:11: Tweak jump physics for better feel
+- 2026-06-05 22:38:36: Fix bug with saving game state
