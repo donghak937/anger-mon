@@ -66,3 +66,4 @@
 - 2026-06-04 16:25:11: Tweak jump physics for better feel
 - 2026-06-05 22:38:36: Fix bug with saving game state
 - 2026-06-08 20:57:23: Add new level background
+- 2026-06-08 15:36:16: Clean up unused scripts
