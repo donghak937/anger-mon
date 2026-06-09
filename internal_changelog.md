@@ -67,3 +67,4 @@
 - 2026-06-05 22:38:36: Fix bug with saving game state
 - 2026-06-08 20:57:23: Add new level background
 - 2026-06-08 15:36:16: Clean up unused scripts
+- 2026-06-09 17:26:27: Refactor state machine for enemies
