@@ -68,3 +68,4 @@
 - 2026-06-08 20:57:23: Add new level background
 - 2026-06-08 15:36:16: Clean up unused scripts
 - 2026-06-09 17:26:27: Refactor state machine for enemies
+- 2026-06-09 15:46:42: Tweak background music volume
