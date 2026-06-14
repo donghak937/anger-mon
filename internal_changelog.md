@@ -71,3 +71,4 @@
 - 2026-06-09 15:46:42: Tweak background music volume
 - 2026-06-09 14:59:38: Adjust hitbox for boss
 - 2026-06-09 13:10:03: Update README with setup instructions
+- 2026-06-14 20:26:56: Add new level background
