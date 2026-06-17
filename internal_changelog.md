@@ -75,3 +75,4 @@
 - 2026-06-15 21:50:42: Add new enemy sprite variations
 - 2026-06-17 21:43:49: Add new level background
 - 2026-06-17 19:40:01: Fix UI scaling on different resolutions
+- 2026-06-17 16:56:56: Refactor input handling
