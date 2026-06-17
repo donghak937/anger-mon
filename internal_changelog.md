@@ -74,3 +74,4 @@
 - 2026-06-14 20:26:56: Add new level background
 - 2026-06-15 21:50:42: Add new enemy sprite variations
 - 2026-06-17 21:43:49: Add new level background
+- 2026-06-17 19:40:01: Fix UI scaling on different resolutions
