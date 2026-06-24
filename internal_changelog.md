@@ -78,3 +78,4 @@
 - 2026-06-17 16:56:56: Refactor input handling
 - 2026-06-21 18:43:34: Update credits scene
 - 2026-06-24 19:05:14: Adjust hitbox for boss
+- 2026-06-24 18:54:36: Clean up unused scripts
