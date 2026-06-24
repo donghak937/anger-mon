@@ -80,3 +80,4 @@
 - 2026-06-24 19:05:14: Adjust hitbox for boss
 - 2026-06-24 18:54:36: Clean up unused scripts
 - 2026-06-24 23:42:30: Add new level background
+- 2026-06-24 14:57:59: Add particle effects for explosions
