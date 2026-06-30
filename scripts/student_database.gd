@@ -1,0 +1,1175 @@
+class_name StudentDatabase
+extends RefCounted
+
+
+const SKILL_UTILITY_DEFAULTS := {
+	"pencil_case_throw": {"pierce_shield": true},
+	"chalk_dust": {"restore_mp_on_hit": 1},
+	"book_corner": {"break_shield": 4},
+	"chair_push": {"self_shield": 3},
+	"weak_spot_poke": {"execute_threshold_percent": 40, "execute_bonus_percent": 60},
+	"fire_extinguisher": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"tray_bounce": {"pierce_shield": true},
+	"locker_shove": {"break_shield": 10},
+	"hallway_dash": {"self_shield": 4},
+	"test_paper_flurry": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"window_reflection": {"restore_mp_on_hit": 2},
+	"chalk_storm": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"extinguisher_burst": {"target_scope": "all_enemies", "area_damage_percent": 50},
+	"weak_spot_combo": {"execute_threshold_percent": 45, "execute_bonus_percent": 70},
+	"resolve_strike": {"execute_threshold_percent": 50, "execute_bonus_percent": 80},
+	"heemin_chalk_line": {"restore_mp_on_hit": 1},
+	"heemin_pen_throw": {"pierce_shield": true},
+	"heemin_eraser_toss": {"break_shield": 3},
+	"heemin_bag_push": {"self_shield": 3},
+	"heemin_water_cup": {"break_shield": 5},
+	"heemin_textbook_push": {"break_shield": 4},
+	"heemin_fluorescent_flicker": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"heemin_chalk_dust": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"heemin_careful_throw": {"pierce_shield": true},
+	"heemin_curtain_wave": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"heemin_stationery_scatter": {"target_scope": "all_enemies", "area_damage_percent": 45},
+	"heemin_broom_poke": {"break_shield": 8},
+	"heemin_blind_throw": {"execute_threshold_percent": 40, "execute_bonus_percent": 50},
+	"heemin_classroom_dust": {"target_scope": "all_enemies", "area_damage_percent": 50},
+	"heemin_emergency_light": {"target_scope": "all_enemies", "area_damage_percent": 55},
+	"heemin_desperate_push": {"execute_threshold_percent": 50, "execute_bonus_percent": 80},
+	"heemin_final_throw": {"pierce_shield": true}
+}
+
+
+static func get_all_students() -> Array[Dictionary]:
+	return [
+		{
+			"id": "go_ayoung",
+			"name": "고아영",
+			"school_role": "나들목고 학생",
+			"fantasy_class": "기본 폼",
+			"level": 5,
+			"hp": 42,
+			"max_hp": 42,
+			"mp": 18,
+			"max_mp": 18,
+			"attack": 11,
+			"magic": 8,
+			"texture": preload("res://assets/고아영.png"),
+			"region": Rect2(410, 240, 700, 1660),
+			"attack_pose_texture": preload("res://assets/battle/ayoung_attack_pose.png"),
+			"magic_pose_texture": preload("res://assets/battle/ayoung_magic_pose.png"),
+			"hit_pose_texture": preload("res://assets/battle/ayoung_hit_pose.png"),
+			"death_sheet": preload("res://assets/battle/ayoung_death_sheet.png"),
+			"death_frame_count": 6,
+			"battle_role": "기본형",
+			"owned_costume_ids": PackedStringArray(["basic_uniform"]),
+			"equipped_skill_ids": PackedStringArray(["bag_swing", "pencil_case_throw", "chalk_dust", "backpack_guard"]),
+			"learnable_skills": [
+				{
+					"id": "bag_swing",
+					"name": "가방 휘두르기",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.80,
+					"mp_cost": 0,
+					"description": "책가방을 휘둘러 공격한다."
+				},
+				{
+					"id": "pencil_case_throw",
+					"name": "필통 던지기",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.70,
+					"mp_cost": 1,
+					"description": "필통을 던져 확실한 피해를 준다."
+				},
+				{
+					"id": "chalk_dust",
+					"name": "분필 가루",
+					"icon": "✦",
+					"costume_id": "basic_uniform",
+					"damage_type": "마법",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.85,
+					"mp_cost": 3,
+					"description": "분필 가루를 흩뿌려 마력 피해를 준다."
+				},
+				{
+					"id": "backpack_guard",
+					"name": "책가방 방어",
+					"icon": "▣",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "shield",
+					"shield": 6,
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 2,
+					"description": "책가방을 들어 다음 피해를 최대 6 줄인다."
+				},
+				{
+					"id": "book_corner",
+					"name": "책 모서리 찍기",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 2,
+					"damage": 0,
+					"power": 1.00,
+					"mp_cost": 2,
+					"description": "두꺼운 책 모서리로 내려친다."
+				},
+				{
+					"id": "catch_breath",
+					"name": "숨 고르기",
+					"icon": "↻",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "mp_restore",
+					"restore_mp": 5,
+					"learn_level": 2,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 0,
+					"description": "호흡을 가다듬어 MP를 5 회복한다."
+				},
+				{
+					"id": "chair_push",
+					"name": "의자 밀치기",
+					"icon": "»",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 3,
+					"damage": 0,
+					"power": 0.90,
+					"mp_cost": 2,
+					"description": "주변 의자를 밀어 적을 공격한다."
+				},
+				{
+					"id": "weak_spot_poke",
+					"name": "급소 찌르기",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 3,
+					"damage": 0,
+					"power": 0.95,
+					"mp_cost": 3,
+					"description": "빈틈을 보고 급하게 찌른다."
+				},
+				{
+					"id": "escape_opening",
+					"name": "도망칠 틈",
+					"icon": "↘",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "damage_reduction",
+					"damage_reduction_percent": 50,
+					"learn_level": 4,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 3,
+					"description": "이번 적 턴 동안 받는 피해를 50% 줄인다."
+				},
+				{
+					"id": "brace_up",
+					"name": "각오 다지기",
+					"icon": "▲",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "damage_bonus",
+					"damage_bonus_percent": 40,
+					"learn_level": 4,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 3,
+					"description": "다음 공격 스킬 피해가 40% 증가한다."
+				},
+				{
+					"id": "fire_extinguisher",
+					"name": "소화기 분사",
+					"icon": "✦",
+					"costume_id": "basic_uniform",
+					"damage_type": "마법",
+					"learn_level": 5,
+					"damage": 0,
+					"power": 1.15,
+					"mp_cost": 4,
+					"description": "소화기를 분사해 적을 밀어낸다."
+				},
+				{
+					"id": "desk_push",
+					"name": "책상 밀기",
+					"icon": "»",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 5,
+					"damage": 0,
+					"power": 1.25,
+					"mp_cost": 5,
+					"description": "책상을 강하게 밀어 충돌시킨다."
+				},
+				{
+					"id": "eraser_throw",
+					"name": "지우개 던지기",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 6,
+					"damage": 0,
+					"power": 1.15,
+					"mp_cost": 3,
+					"description": "지우개를 빠르게 던져 확실한 피해를 준다."
+				},
+				{
+					"id": "sneaker_kick",
+					"name": "운동화 걷어차기",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 6,
+					"damage": 0,
+					"power": 1.15,
+					"mp_cost": 4,
+					"description": "운동화 끝으로 힘껏 걷어찬다."
+				},
+				{
+					"id": "tray_bounce",
+					"name": "급식판 튕기기",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 7,
+					"damage": 0,
+					"power": 1.25,
+					"mp_cost": 4,
+					"description": "급식판을 튕겨 흔들림 없는 피해를 준다."
+				},
+				{
+					"id": "wet_mop_swing",
+					"name": "젖은 걸레 휘두르기",
+					"icon": "✦",
+					"costume_id": "basic_uniform",
+					"damage_type": "마법",
+					"learn_level": 7,
+					"damage": 0,
+					"power": 1.30,
+					"mp_cost": 5,
+					"description": "젖은 걸레를 휘둘러 묘한 마력 피해를 준다."
+				},
+				{
+					"id": "locker_shove",
+					"name": "사물함 밀치기",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 8,
+					"damage": 0,
+					"power": 1.45,
+					"mp_cost": 5,
+					"description": "사물함 문을 거칠게 밀어붙인다."
+				},
+				{
+					"id": "hallway_dash",
+					"name": "복도 질주",
+					"icon": "»",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 9,
+					"damage": 0,
+					"power": 1.35,
+					"mp_cost": 4,
+					"description": "복도를 뛰던 기세로 그대로 들이받는다."
+				},
+				{
+					"id": "test_paper_flurry",
+					"name": "시험지 난사",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 10,
+					"damage": 0,
+					"power": 1.45,
+					"mp_cost": 5,
+					"description": "시험지를 흩뿌려 시야를 흔들고 찌른다."
+				},
+				{
+					"id": "window_reflection",
+					"name": "창문 반사광",
+					"icon": "✦",
+					"costume_id": "basic_uniform",
+					"damage_type": "마법",
+					"learn_level": 11,
+					"damage": 0,
+					"power": 1.55,
+					"mp_cost": 6,
+					"description": "창문에 비친 빛을 모아 마력 피해를 준다."
+				},
+				{
+					"id": "classroom_barricade",
+					"name": "교실 바리케이드",
+					"icon": "▣",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "shield",
+					"shield": 12,
+					"learn_level": 12,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 5,
+					"description": "책상과 의자로 급히 바리케이드를 만든다."
+				},
+				{
+					"id": "broom_smash",
+					"name": "빗자루 스매시",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 13,
+					"damage": 0,
+					"power": 1.70,
+					"mp_cost": 6,
+					"description": "빗자루를 크게 휘둘러 내려친다."
+				},
+				{
+					"id": "chalk_storm",
+					"name": "분필 폭풍",
+					"icon": "✦",
+					"costume_id": "basic_uniform",
+					"damage_type": "마법",
+					"learn_level": 14,
+					"damage": 0,
+					"power": 1.75,
+					"mp_cost": 7,
+					"description": "분필 가루를 폭풍처럼 일으켜 공격한다."
+				},
+				{
+					"id": "opening_calculation",
+					"name": "빈틈 계산",
+					"icon": "▲",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "damage_bonus",
+					"damage_bonus_percent": 55,
+					"learn_level": 15,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 5,
+					"description": "적의 빈틈을 계산해 다음 공격 피해를 55% 올린다."
+				},
+				{
+					"id": "weak_spot_combo",
+					"name": "급소 연타",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 16,
+					"damage": 0,
+					"power": 1.75,
+					"mp_cost": 7,
+					"description": "짧게 파고들어 급소를 연속으로 찌른다."
+				},
+				{
+					"id": "book_pile_throw",
+					"name": "책더미 투척",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 18,
+					"damage": 0,
+					"power": 2.00,
+					"mp_cost": 8,
+					"description": "쌓인 책더미를 한꺼번에 던진다."
+				},
+				{
+					"id": "extinguisher_burst",
+					"name": "소화기 난사",
+					"icon": "✦",
+					"costume_id": "basic_uniform",
+					"damage_type": "마법",
+					"learn_level": 20,
+					"damage": 0,
+					"power": 2.10,
+					"mp_cost": 9,
+					"description": "소화기를 난사해 거센 압력 피해를 준다."
+				},
+				{
+					"id": "hold_ground",
+					"name": "버티기",
+					"icon": "▣",
+					"costume_id": "basic_uniform",
+					"damage_type": "보조",
+					"effect_type": "damage_reduction",
+					"damage_reduction_percent": 65,
+					"learn_level": 22,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 6,
+					"description": "이번 적 턴에 받는 피해를 65% 줄인다."
+				},
+				{
+					"id": "resolve_strike",
+					"name": "결심의 일격",
+					"icon": "◇",
+					"costume_id": "basic_uniform",
+					"damage_type": "고정",
+					"learn_level": 25,
+					"damage": 0,
+					"power": 2.45,
+					"mp_cost": 10,
+					"description": "망설임 없이 찔러 확정적인 큰 피해를 준다."
+				},
+				{
+					"id": "nadeulmok_finish",
+					"name": "나들목식 마무리",
+					"icon": "▰",
+					"costume_id": "basic_uniform",
+					"damage_type": "물리",
+					"learn_level": 30,
+					"damage": 0,
+					"power": 3.00,
+					"mp_cost": 13,
+					"description": "가방과 책상을 모두 써서 끝장을 낸다."
+				},
+				{
+					"id": "shadow_step",
+					"name": "그림자걸음",
+					"icon": "◐",
+					"damage_type": "고정",
+					"learn_level": 1,
+					"damage": 8,
+					"power": 0.85,
+					"mp_cost": 3,
+					"description": "그림자 속으로 빠르게 파고들어 찌른다."
+				},
+				{
+					"id": "aimed_shot",
+					"name": "조준 사격",
+					"icon": "⌖",
+					"damage_type": "물리",
+					"learn_level": 1,
+					"damage": 8,
+					"power": 0.75,
+					"mp_cost": 0,
+					"description": "숨을 고르고 단일 적을 정확히 맞힌다."
+				},
+				{
+					"id": "wind_arrow",
+					"name": "바람 화살",
+					"icon": "➤",
+					"damage_type": "마법",
+					"learn_level": 4,
+					"damage": 12,
+					"power": 1.20,
+					"mp_cost": 4,
+					"description": "바람을 감은 화살로 약한 충격을 준다."
+				},
+				{
+					"id": "hawk_eye",
+					"name": "매의 눈",
+					"icon": "◉",
+					"damage_type": "보조",
+					"learn_level": 5,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 2,
+					"description": "다음 공격을 위해 적의 빈틈을 읽는다."
+				},
+				{
+					"id": "shadow_mark",
+					"name": "그림자 표식",
+					"icon": "◇",
+					"damage_type": "고정",
+					"learn_level": 8,
+					"damage": 10,
+					"power": 1.05,
+					"mp_cost": 5,
+					"description": "적에게 그림자 표식을 새겨 방어를 무시한다."
+				},
+				{
+					"id": "rapid_shot",
+					"name": "연속 사격",
+					"icon": "≫",
+					"damage_type": "물리",
+					"learn_level": 11,
+					"damage": 16,
+					"power": 1.45,
+					"mp_cost": 6,
+					"description": "빠르게 두 발을 이어 쏜다."
+				},
+				{
+					"id": "crow_feather",
+					"name": "까마귀 깃털",
+					"icon": "✦",
+					"damage_type": "마법",
+					"learn_level": 15,
+					"damage": 18,
+					"power": 1.70,
+					"mp_cost": 7,
+					"description": "검은 깃털을 날려 마력 피해를 준다."
+				},
+				{
+					"id": "gust_shot",
+					"name": "질풍 사격",
+					"icon": "➤",
+					"damage_type": "물리",
+					"learn_level": 19,
+					"damage": 22,
+					"power": 2.00,
+					"mp_cost": 8,
+					"description": "질풍처럼 빠른 화살을 날린다."
+				},
+				{
+					"id": "ambush_arrow",
+					"name": "암습 화살",
+					"icon": "◐",
+					"damage_type": "고정",
+					"learn_level": 24,
+					"damage": 26,
+					"power": 2.65,
+					"mp_cost": 9,
+					"description": "어둠 속에서 급소를 노린다."
+				},
+				{
+					"id": "night_crow",
+					"name": "밤까마귀 강림",
+					"icon": "♛",
+					"damage_type": "고정",
+					"learn_level": 30,
+					"damage": 36,
+					"power": 3.70,
+					"mp_cost": 14,
+					"description": "밤까마귀의 힘으로 방어를 뚫는 일격을 날린다."
+				}
+			],
+			"profile": "특별한 능력 없이 코스튬에 의존해 싸우는 평범한 학생."
+		},
+		{
+			"id": "oh_heemin",
+			"name": "오희민",
+			"school_role": "나들목고 학생",
+			"fantasy_class": "소심한 마도 학생",
+			"level": 5,
+			"hp": 38,
+			"max_hp": 38,
+			"mp": 26,
+			"max_mp": 26,
+			"attack": 4,
+			"magic": 15,
+			"texture": preload("res://assets/오희민.png"),
+			"region": Rect2(430, 300, 650, 1580),
+			"attack_pose_texture": preload("res://assets/battle/heemin_attack_pose.png"),
+			"magic_pose_texture": preload("res://assets/battle/heemin_magic_pose.png"),
+			"hit_pose_texture": preload("res://assets/battle/heemin_hit_pose.png"),
+			"death_sheet": preload("res://assets/battle/heemin_death_sheet.png"),
+			"death_frame_count": 5,
+			"battle_role": "마법 딜러",
+			"equipped_skill_ids": PackedStringArray(["heemin_book_tap", "heemin_chalk_line", "heemin_pen_throw", "heemin_hide_desk"]),
+			"learnable_skills": [
+				{
+					"id": "heemin_book_tap",
+					"name": "책 모서리 톡",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.65,
+					"mp_cost": 0,
+					"description": "들고 있던 책 모서리로 조심스럽게 친다."
+				},
+				{
+					"id": "heemin_chalk_line",
+					"name": "분필선 긋기",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.75,
+					"mp_cost": 3,
+					"description": "분필로 급히 선을 그어 작은 마력 피해를 준다."
+				},
+				{
+					"id": "heemin_pen_throw",
+					"name": "펜 던지기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.65,
+					"mp_cost": 1,
+					"description": "당황해서 쥔 펜을 그대로 던진다."
+				},
+				{
+					"id": "heemin_hide_desk",
+					"name": "책상 밑 숨기",
+					"icon": "·",
+					"damage_type": "보조",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 2,
+					"effect_type": "damage_reduction",
+					"damage_reduction_percent": 35,
+					"description": "책상 밑으로 숨어 이번 적 턴 피해를 35% 줄인다."
+				},
+				{
+					"id": "heemin_eraser_toss",
+					"name": "지우개 던지기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 2,
+					"damage": 0,
+					"power": 0.80,
+					"mp_cost": 2,
+					"description": "작은 지우개를 던져 확실한 피해를 준다."
+				},
+				{
+					"id": "heemin_bag_push",
+					"name": "가방 밀치기",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 2,
+					"damage": 0,
+					"power": 0.85,
+					"mp_cost": 2,
+					"description": "가방을 앞으로 내밀어 밀쳐낸다."
+				},
+				{
+					"id": "heemin_fluorescent_flicker",
+					"name": "형광등 깜빡임",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 3,
+					"damage": 0,
+					"power": 0.95,
+					"mp_cost": 3,
+					"description": "겁먹은 순간 형광등이 깜빡이며 적을 흔든다."
+				},
+				{
+					"id": "heemin_water_cup",
+					"name": "물컵 튀기기",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 3,
+					"damage": 0,
+					"power": 1.05,
+					"mp_cost": 5,
+					"description": "물컵을 엎질러 튄 물에 마력이 섞인다."
+				},
+				{
+					"id": "heemin_textbook_push",
+					"name": "교과서 밀기",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 4,
+					"damage": 0,
+					"power": 1.05,
+					"mp_cost": 3,
+					"description": "두꺼운 교과서를 양손으로 밀어붙인다."
+				},
+				{
+					"id": "heemin_watch_mood",
+					"name": "눈치 보기",
+					"icon": "·",
+					"damage_type": "보조",
+					"learn_level": 4,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 4,
+					"effect_type": "damage_reduction",
+					"damage_reduction_percent": 45,
+					"description": "상대 움직임을 살펴 이번 적 턴 피해를 45% 줄인다."
+				},
+				{
+					"id": "heemin_desk_corner",
+					"name": "책상 모서리 밀기",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 5,
+					"damage": 0,
+					"power": 1.20,
+					"mp_cost": 4,
+					"description": "책상 모서리를 잡고 짧게 밀어친다."
+				},
+				{
+					"id": "heemin_chalk_dust",
+					"name": "분필가루 털기",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 5,
+					"damage": 0,
+					"power": 1.20,
+					"mp_cost": 7,
+					"description": "분필가루를 털어 작은 마력 먼지를 일으킨다."
+				},
+				{
+					"id": "heemin_breath",
+					"name": "심호흡",
+					"icon": "·",
+					"damage_type": "보조",
+					"learn_level": 6,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 0,
+					"effect_type": "mp_restore",
+					"restore_mp": 6,
+					"description": "심호흡으로 MP를 6 회복한다."
+				},
+				{
+					"id": "heemin_careful_throw",
+					"name": "조심히 던지기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 7,
+					"damage": 0,
+					"power": 1.10,
+					"mp_cost": 4,
+					"description": "거리와 타이밍을 보고 조심히 물건을 던진다."
+				},
+				{
+					"id": "heemin_wet_mop",
+					"name": "젖은 걸레 툭",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 8,
+					"damage": 0,
+					"power": 1.35,
+					"mp_cost": 5,
+					"description": "젖은 걸레를 들고 짧게 휘두른다."
+				},
+				{
+					"id": "heemin_curtain_wave",
+					"name": "커튼 흔들기",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 8,
+					"damage": 0,
+					"power": 1.45,
+					"mp_cost": 8,
+					"description": "커튼을 흔들어 그림자와 먼지로 적을 흐트러뜨린다."
+				},
+				{
+					"id": "heemin_desk_barricade",
+					"name": "책상 뒤 숨기",
+					"icon": "·",
+					"damage_type": "보조",
+					"learn_level": 9,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 5,
+					"effect_type": "shield",
+					"shield": 10,
+					"description": "책상 뒤에 숨어 다음 피해를 최대 10 줄인다."
+				},
+				{
+					"id": "heemin_locker_door",
+					"name": "사물함 문치기",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 10,
+					"damage": 0,
+					"power": 1.55,
+					"mp_cost": 6,
+					"description": "사물함 문을 밀어 금속음과 함께 부딪힌다."
+				},
+				{
+					"id": "heemin_window_reflect",
+					"name": "창문 반사",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 11,
+					"damage": 0,
+					"power": 1.70,
+					"mp_cost": 11,
+					"description": "창문에 비친 빛을 적 쪽으로 돌린다."
+				},
+				{
+					"id": "heemin_stationery_scatter",
+					"name": "필기구 흩뿌리기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 12,
+					"damage": 0,
+					"power": 1.55,
+					"mp_cost": 6,
+					"description": "필기구를 흩뿌려 방향을 예측하기 어렵게 만든다."
+				},
+				{
+					"id": "heemin_small_nod",
+					"name": "작게 끄덕이기",
+					"icon": "·",
+					"damage_type": "보조",
+					"learn_level": 14,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 5,
+					"effect_type": "damage_bonus",
+					"damage_bonus_percent": 50,
+					"description": "스스로 작게 끄덕이며 다음 공격 피해를 50% 올린다."
+				},
+				{
+					"id": "heemin_broom_poke",
+					"name": "빗자루 콕",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 15,
+					"damage": 0,
+					"power": 1.80,
+					"mp_cost": 7,
+					"description": "빗자루 끝으로 멀리서 콕 찌른다."
+				},
+				{
+					"id": "heemin_static_touch",
+					"name": "정전기 손끝",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 16,
+					"damage": 0,
+					"power": 1.90,
+					"mp_cost": 12,
+					"description": "손끝에 모인 정전기로 적을 찌릿하게 만든다."
+				},
+				{
+					"id": "heemin_blind_throw",
+					"name": "눈감고 던지기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 17,
+					"damage": 0,
+					"power": 1.85,
+					"mp_cost": 7,
+					"description": "무서워서 눈을 감고 던졌는데 이상하게 맞는다."
+				},
+				{
+					"id": "heemin_classroom_dust",
+					"name": "교실 먼지",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 18,
+					"damage": 0,
+					"power": 2.10,
+					"mp_cost": 13,
+					"description": "교실 먼지를 일으켜 마력과 함께 퍼뜨린다."
+				},
+				{
+					"id": "heemin_chair_hide",
+					"name": "의자 뒤 숨기",
+					"icon": "·",
+					"damage_type": "보조",
+					"learn_level": 20,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 7,
+					"effect_type": "damage_reduction",
+					"damage_reduction_percent": 65,
+					"description": "의자 뒤에 숨어 이번 적 턴 피해를 65% 줄인다."
+				},
+				{
+					"id": "heemin_notebook_corner",
+					"name": "노트 모서리",
+					"icon": "·",
+					"damage_type": "물리",
+					"learn_level": 21,
+					"damage": 0,
+					"power": 2.10,
+					"mp_cost": 9,
+					"description": "노트 모서리를 세워 짧게 찌른다."
+				},
+				{
+					"id": "heemin_emergency_light",
+					"name": "비상등 깜빡임",
+					"icon": "·",
+					"damage_type": "마법",
+					"learn_level": 22,
+					"damage": 0,
+					"power": 2.45,
+					"mp_cost": 16,
+					"description": "비상등이 깜빡이며 적의 감각을 흔든다."
+				},
+				{
+					"id": "heemin_desperate_push",
+					"name": "필사적으로 밀기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 24,
+					"damage": 0,
+					"power": 2.35,
+					"mp_cost": 10,
+					"description": "겁에 질린 채 온 힘을 다해 밀쳐낸다."
+				},
+				{
+					"id": "heemin_final_throw",
+					"name": "마지막 던지기",
+					"icon": "·",
+					"damage_type": "고정",
+					"learn_level": 30,
+					"damage": 0,
+					"power": 2.80,
+					"mp_cost": 15,
+					"description": "손에 잡힌 것을 마지막이라는 마음으로 던진다."
+				}
+			],
+			"profile": "소심해서 앞에 나서는 걸 어려워하지만, 마력은 또렷한 학생. 체력은 낮고 마법 피해가 강하다."
+		},
+		{
+			"id": "jeong_donghyeon",
+			"name": "정동현",
+			"school_role": "나들목고 학생",
+			"fantasy_class": "철권 기사",
+			"level": 5,
+			"hp": 55,
+			"max_hp": 55,
+			"mp": 14,
+			"max_mp": 14,
+			"attack": 13,
+			"magic": 5,
+			"texture": preload("res://assets/정동현.png"),
+			"region": Rect2(390, 130, 720, 1710),
+			"battle_role": "전열 탱커",
+			"equipped_skill_ids": PackedStringArray(["iron_punch", "taunt", "flame_fist", "guard_stance"]),
+			"learnable_skills": [
+				{
+					"id": "iron_punch",
+					"name": "철권",
+					"icon": "✦",
+					"damage_type": "물리",
+					"learn_level": 1,
+					"damage": 8,
+					"power": 0.65,
+					"mp_cost": 0,
+					"description": "무거운 주먹으로 단일 적을 친다."
+				},
+				{
+					"id": "taunt",
+					"name": "도발",
+					"icon": "!",
+					"damage_type": "보조",
+					"learn_level": 1,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 2,
+					"description": "적의 시선을 끌어 자신을 노리게 한다."
+				},
+				{
+					"id": "flame_fist",
+					"name": "불꽃 주먹",
+					"icon": "◆",
+					"damage_type": "마법",
+					"learn_level": 4,
+					"damage": 11,
+					"power": 1.90,
+					"mp_cost": 4,
+					"description": "작은 불꽃을 두른 주먹으로 공격한다."
+				},
+				{
+					"id": "guard_stance",
+					"name": "수호 자세",
+					"icon": "▣",
+					"damage_type": "보조",
+					"learn_level": 5,
+					"damage": 0,
+					"power": 0.0,
+					"mp_cost": 3,
+					"description": "몸을 낮춰 다음 피해를 줄인다."
+				}
+			],
+			"profile": "전열에서 버티며 강하게 밀어붙이는 근접 탱커."
+		}
+	]
+
+
+static func get_student_by_id(student_id: String) -> Dictionary:
+	var students := get_all_students()
+	for student: Dictionary in students:
+		if String(student["id"]) == student_id:
+			return student
+	return {}
+
+
+static func get_student_by_index(index: int) -> Dictionary:
+	var students := get_all_students()
+	if students.is_empty():
+		return {}
+	var safe_index := clampi(index, 0, students.size() - 1)
+	return students[safe_index]
+
+
+static func get_equipped_skills(student: Dictionary) -> Array[Dictionary]:
+	var equipped: Array[Dictionary] = []
+	var skill_ids := PackedStringArray()
+	if student.has("equipped_skill_ids"):
+		var equipped_value: Variant = student["equipped_skill_ids"]
+		if typeof(equipped_value) == TYPE_PACKED_STRING_ARRAY:
+			skill_ids = equipped_value
+		elif typeof(equipped_value) == TYPE_ARRAY:
+			for item: Variant in equipped_value:
+				skill_ids.append(String(item))
+
+	for skill_id: String in skill_ids:
+		var skill := get_skill_by_id(student, skill_id)
+		if not skill.is_empty():
+			equipped.append(skill)
+	return equipped
+
+
+static func get_learned_skills(student: Dictionary) -> Array[Dictionary]:
+	var learned: Array[Dictionary] = []
+	var level := int(student.get("level", 1))
+	for skill: Dictionary in _skill_pool(student):
+		if int(skill.get("learn_level", 1)) <= level:
+			learned.append(skill)
+	return learned
+
+
+static func get_costume_skills(student: Dictionary, costume_ids: PackedStringArray) -> Array[Dictionary]:
+	var skills: Array[Dictionary] = []
+	for skill: Dictionary in _skill_pool(student):
+		var costume_id := String(skill.get("costume_id", ""))
+		if costume_id != "" and costume_ids.has(costume_id):
+			skills.append(skill)
+	return skills
+
+
+static func get_skill_by_id(student: Dictionary, skill_id: String) -> Dictionary:
+	for skill: Dictionary in _skill_pool(student):
+		if String(skill.get("id", "")) == skill_id:
+			return skill
+	return {}
+
+
+static func _skill_pool(student: Dictionary) -> Array[Dictionary]:
+	var pool: Array[Dictionary] = []
+	if not student.has("learnable_skills"):
+		return pool
+
+	var pool_value: Variant = student["learnable_skills"]
+	if typeof(pool_value) != TYPE_ARRAY:
+		return pool
+
+	for item: Variant in pool_value:
+		if typeof(item) == TYPE_DICTIONARY:
+			pool.append(item)
+	return pool
+
+
+static func skill_power(skill: Dictionary) -> float:
+	if skill.has("power"):
+		return float(skill["power"])
+	return float(skill.get("damage", 0)) / 10.0
+
+
+static func skill_utility(skill: Dictionary, key: String, default_value: Variant = null) -> Variant:
+	if skill.has(key):
+		return skill[key]
+	var skill_id := String(skill.get("id", ""))
+	var defaults: Dictionary = SKILL_UTILITY_DEFAULTS.get(skill_id, {})
+	return defaults.get(key, default_value)
+
+
+static func skill_target_scope(skill: Dictionary) -> String:
+	return String(skill_utility(skill, "target_scope", "single"))
+
+
+static func is_area_skill(skill: Dictionary) -> bool:
+	return skill_target_scope(skill) == "all_enemies"
+
+
+static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target: Dictionary = {}) -> int:
+	var damage_type := String(skill.get("damage_type", "보조"))
+	if damage_type == "보조":
+		return 0
+
+	var power := skill_power(skill)
+	var attack := float(actor.get("attack", skill.get("damage", 0)))
+	var magic := float(actor.get("magic", skill.get("damage", 0)))
+	var raw_damage := 0.0
+	match damage_type:
+		"물리":
+			raw_damage = attack * power
+		"마법":
+			raw_damage = magic * power
+		"고정":
+			raw_damage = ((attack * power) + (magic * power)) * 0.5
+		_:
+			raw_damage = float(skill.get("damage", 0))
+
+	var damage: int = max(1, int(round(raw_damage)))
+	match damage_relation(skill, target):
+		"strong":
+			damage = int(ceil(float(damage) * 1.5))
+		"weak":
+			damage = max(1, int(floor(float(damage) * 0.5)))
+	var execute_threshold := int(skill_utility(skill, "execute_threshold_percent", 0))
+	var execute_bonus := int(skill_utility(skill, "execute_bonus_percent", 0))
+	if execute_threshold > 0 and execute_bonus > 0 and not target.is_empty():
+		var target_hp := int(target.get("hp", 0))
+		var target_max_hp: int = max(int(target.get("max_hp", 1)), 1)
+		if target_hp * 100 <= target_max_hp * execute_threshold:
+			damage = max(1, int(ceil(float(damage) * (100.0 + float(execute_bonus)) / 100.0)))
+	if is_area_skill(skill):
+		var area_damage_percent := int(skill_utility(skill, "area_damage_percent", 70))
+		damage = max(1, int(round(float(damage) * float(area_damage_percent) / 100.0)))
+	return damage
+
+
+static func damage_relation(skill: Dictionary, target: Dictionary = {}) -> String:
+	var damage_type := String(skill.get("damage_type", "보조"))
+	if damage_type == "보조" or damage_type == "고정" or target.is_empty():
+		return "normal"
+	if damage_type == String(target.get("weakness", "")):
+		return "strong"
+	if damage_type == String(target.get("resistance", "")):
+		return "weak"
+	return "normal"
+
+
+static func skill_effect_text(skill: Dictionary) -> String:
+	if String(skill.get("damage_type", "보조")) != "보조":
+		var parts := PackedStringArray()
+		if is_area_skill(skill):
+			parts.append("전체 공격")
+		if bool(skill_utility(skill, "pierce_shield", false)):
+			parts.append("방어 무시")
+		if int(skill_utility(skill, "break_shield", 0)) > 0:
+			parts.append("방어 " + str(int(skill_utility(skill, "break_shield", 0))) + " 제거")
+		if int(skill_utility(skill, "self_shield", 0)) > 0:
+			parts.append("사용 후 방어 +" + str(int(skill_utility(skill, "self_shield", 0))))
+		if int(skill_utility(skill, "restore_mp_on_hit", 0)) > 0:
+			parts.append("명중 후 MP " + str(int(skill_utility(skill, "restore_mp_on_hit", 0))) + " 회복")
+		if int(skill_utility(skill, "execute_threshold_percent", 0)) > 0 and int(skill_utility(skill, "execute_bonus_percent", 0)) > 0:
+			parts.append("대상 HP " + str(int(skill_utility(skill, "execute_threshold_percent", 0))) + "% 이하 피해 +" + str(int(skill_utility(skill, "execute_bonus_percent", 0))) + "%")
+		return " · ".join(parts)
+
+	match String(skill.get("effect_type", "shield")):
+		"shield":
+			return "다음 피해 최대 " + str(int(skill.get("shield", 6))) + " 감소"
+		"damage_reduction":
+			return "이번 적 턴 피해 " + str(int(skill.get("damage_reduction_percent", 0))) + "% 감소"
+		"damage_bonus":
+			return "다음 공격 피해 " + str(int(skill.get("damage_bonus_percent", 0))) + "% 증가"
+		"mp_restore":
+			return "MP " + str(int(skill.get("restore_mp", 0))) + " 회복"
+		"heal":
+			return "HP " + str(int(skill.get("heal", 14))) + " 회복"
+		_:
+			return "보조 효과"
+
+
+static func get_damage_type_color(damage_type: String) -> Color:
+	match damage_type:
+		"물리":
+			return Color("#d38a42")
+		"마법":
+			return Color("#647ee8")
+		"고정":
+			return Color("#6d5ca8")
+		"보조":
+			return Color("#8b9aaa")
+		_:
+			return Color("#9aa7b5")

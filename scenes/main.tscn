@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3 uid="uid://bhukjfp5ha57l"]
+
+[ext_resource type="Script" uid="uid://c6yd5af7idwox" path="res://scripts/start_flow.gd" id="1_start_flow"]
+[ext_resource type="Script" uid="uid://uanrvsk2i7fc" path="res://scripts/progression_map.gd" id="2_progression_map"]
+[ext_resource type="Script" uid="uid://0ge5yathrhuf" path="res://scripts/battle_view.gd" id="3_battle_view"]
+[ext_resource type="Script" uid="uid://bypr25cew0bym" path="res://scripts/hud.gd" id="4_hud"]
+
+[node name="Main" type="Node2D"]
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="ProgressionMap" type="Control" parent="Interface"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_progression_map")
+battle_path = NodePath("../BattleView")
+
+[node name="CharacterView" type="Control" parent="Interface"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_hud")
+state_source_path = NodePath("../ProgressionMap")
+
+[node name="BattleView" type="Control" parent="Interface"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_battle_view")
+
+[node name="StartFlow" type="Control" parent="Interface"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_start_flow")
+hud_path = NodePath("../CharacterView")
+map_path = NodePath("../ProgressionMap")

@@ -1,0 +1,2525 @@
+extends Control
+
+signal battle_finished(victory: bool)
+
+const ROOT_STUDENT_ID := "go_ayoung"
+const BATTLEFIELD_TEXTURE := preload("res://assets/battle/battlefield_night.png")
+const ENEMY_BEAST_TEXTURE := preload("res://assets/battle/enemy_shadow_beast.png")
+const ENEMY_ELITE_TEXTURE := preload("res://assets/battle/enemy_shadow_elite.png")
+const ENEMY_BOSS_TEXTURE := preload("res://assets/battle/enemy_rift_boss.png")
+const PLAYER_ACTION_PAUSE := 0.72
+const ENEMY_ACTION_PAUSE := 0.68
+const SKILL_INFO_HOLD_MSEC := 480
+const UNIT_INFO_HOLD_MSEC := 480
+const MANA_RESTORE_AMOUNT := 6
+const PARTY_DEATH_ANIMATION_DURATION := 0.72
+const PARTY_MELEE_ATTACK_DURATION := 0.72
+const PARTY_MELEE_APPROACH_END := 0.34
+const PARTY_MELEE_STRIKE_START := 0.36
+const PARTY_MELEE_STRIKE_END := 0.62
+const PARTY_MELEE_STOP_DISTANCE := 112.0
+const PARTY_MAGIC_ATTACK_DURATION := 0.72
+const PARTY_MAGIC_CAST_START := 0.08
+const PARTY_MAGIC_CAST_END := 0.58
+const PARTY_MAGIC_PROJECTILE_START := 0.24
+const PARTY_MAGIC_RELEASE_PEAK := 0.36
+const PARTY_MAGIC_RECOIL_DISTANCE := 8.0
+const PARTY_MAGIC_RELEASE_DISTANCE := 14.0
+const ENEMY_MAGIC_HIT_START := 0.72
+const ENEMY_MAGIC_KNOCKBACK_DISTANCE := 12.0
+const ENEMY_HIT_RESPONSE_WINDOW := 0.36
+const ENEMY_HIT_KNOCKBACK_DISTANCE := 14.0
+const ENEMY_HIT_SHAKE_DISTANCE := 4.0
+const ENEMY_HIT_FLASH_ALPHA := 0.62
+
+var active := false
+var battle_over := false
+var victory := false
+var action_locked := false
+var encounter_kind := "enemy"
+var encounter_floor := 0
+var encounter_battle_index := 0
+var actor_index := 0
+
+var party: Array[Dictionary] = []
+var enemies: Array[Dictionary] = []
+var skill_rects: Array[Rect2] = []
+var enemy_target_rects: Dictionary = {}
+var party_actor_rects: Dictionary = {}
+var effects: Array[Dictionary] = []
+var continue_rect := Rect2()
+var skill_action_rect := Rect2()
+var mana_recharge_rect := Rect2()
+var turn_end_rect := Rect2()
+var skill_info_close_rect := Rect2()
+var skill_info_confirm_rect := Rect2()
+var log_lines := PackedStringArray()
+var selected_skill_index := 0
+var selected_action := "skill"
+var skill_press_index := -1
+var skill_press_started_msec := 0
+var skill_press_info_opened := false
+var skill_info_popup_open := false
+var skill_info_skill: Dictionary = {}
+var skill_info_actor: Dictionary = {}
+var unit_press_kind := ""
+var unit_press_index := -1
+var unit_press_started_msec := 0
+var unit_press_info_opened := false
+var unit_info_popup_open := false
+var unit_info_kind := ""
+var unit_info_index := -1
+var unit_info_close_rect := Rect2()
+var unit_info_confirm_rect := Rect2()
+var planned_actions: Dictionary = {}
+var planned_order := PackedInt32Array()
+var enemy_intents: Dictionary = {}
+
+
+func _ready() -> void:
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	var needs_redraw := false
+
+	if _update_skill_hold():
+		needs_redraw = true
+	if _update_unit_hold():
+		needs_redraw = true
+	if active and not battle_over:
+		needs_redraw = true
+
+	for index: int in range(effects.size() - 1, -1, -1):
+		var effect: Dictionary = effects[index]
+		effect["age"] = float(effect.get("age", 0.0)) + delta
+		if float(effect["age"]) >= float(effect.get("duration", 0.45)):
+			effects.remove_at(index)
+		else:
+			effects[index] = effect
+		needs_redraw = true
+
+	if effects.is_empty() and not active and skill_press_index < 0:
+		set_process(false)
+
+	if needs_redraw:
+		queue_redraw()
+
+
+func start_battle(encounter: Dictionary, party_ids: PackedStringArray, ayoung_skill_ids: PackedStringArray, student_states: Dictionary = {}) -> void:
+	encounter_kind = String(encounter.get("kind", "enemy"))
+	encounter_floor = int(encounter.get("floor", 0))
+	encounter_battle_index = int(encounter.get("battle_index", encounter_floor))
+	party = _build_party(party_ids, ayoung_skill_ids, student_states)
+	enemies = _build_enemies(encounter_kind, encounter_floor)
+	actor_index = _next_alive_party_index(0)
+	battle_over = false
+	victory = false
+	action_locked = false
+	selected_skill_index = 0
+	selected_action = "skill"
+	_reset_skill_press()
+	_close_skill_info()
+	_close_unit_info()
+	_reset_unit_press()
+	effects.clear()
+	enemy_intents.clear()
+	log_lines.clear()
+	_initialize_planned_actions()
+	_refresh_enemy_intents()
+	active = true
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_process(true)
+	queue_redraw()
+
+
+func force_win_for_tests() -> void:
+	_finish_battle(true)
+
+
+func battle_active_for_tests() -> bool:
+	return active and visible and not battle_over
+
+
+func party_count_for_tests() -> int:
+	return party.size()
+
+
+func enemy_count_for_tests() -> int:
+	return enemies.size()
+
+
+func skill_count_for_tests() -> int:
+	if party.is_empty():
+		return 0
+	var actor: Dictionary = party[0]
+	var skills: Array = actor.get("skills", [])
+	return skills.size()
+
+
+func effect_count_for_tests() -> int:
+	return effects.size()
+
+
+func party_snapshots_after_battle() -> Dictionary:
+	var snapshots := {}
+	for actor: Dictionary in party:
+		var student_id := String(actor.get("id", ""))
+		if student_id == "":
+			continue
+		snapshots[student_id] = {
+			"level": int(actor.get("level", 1)),
+			"hp": int(actor.get("hp", 0)),
+			"max_hp": int(actor.get("max_hp", 1)),
+			"mp": int(actor.get("mp", 0)),
+			"max_mp": int(actor.get("max_mp", 0)),
+			"attack": int(actor.get("attack", 1)),
+			"magic": int(actor.get("magic", 1))
+		}
+	return snapshots
+
+
+func use_first_skill_for_tests() -> void:
+	_use_skill(0)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not active or not (event is InputEventMouseButton):
+		return
+
+	var mouse_event := event as InputEventMouseButton
+	if mouse_event.button_index != MOUSE_BUTTON_LEFT:
+		return
+
+	if skill_info_popup_open:
+		if not mouse_event.pressed:
+			_reset_skill_press()
+			accept_event()
+			return
+		if mouse_event.pressed and (skill_info_close_rect.has_point(mouse_event.position) or skill_info_confirm_rect.has_point(mouse_event.position)):
+			_close_skill_info()
+			accept_event()
+			queue_redraw()
+		elif mouse_event.pressed:
+			accept_event()
+		return
+
+	if unit_info_popup_open:
+		if not mouse_event.pressed:
+			_reset_unit_press()
+			accept_event()
+			return
+		if mouse_event.pressed and (unit_info_close_rect.has_point(mouse_event.position) or unit_info_confirm_rect.has_point(mouse_event.position)):
+			_close_unit_info()
+			accept_event()
+			queue_redraw()
+		elif mouse_event.pressed:
+			accept_event()
+		return
+
+	if battle_over:
+		if mouse_event.pressed and continue_rect.has_point(mouse_event.position):
+			_close_battle()
+		accept_event()
+		return
+
+	if action_locked:
+		accept_event()
+		return
+
+	if mouse_event.pressed:
+		if turn_end_rect.has_point(mouse_event.position):
+			_commit_planned_turn()
+			accept_event()
+			queue_redraw()
+			return
+		for party_key: Variant in party_actor_rects.keys():
+			var party_rect: Rect2 = party_actor_rects[party_key]
+			if party_rect.has_point(mouse_event.position):
+				_start_unit_press("party", int(party_key))
+				accept_event()
+				return
+		for enemy_key: Variant in enemy_target_rects.keys():
+			var enemy_rect: Rect2 = enemy_target_rects[enemy_key]
+			if enemy_rect.has_point(mouse_event.position):
+				_start_unit_press("enemy", int(enemy_key))
+				accept_event()
+				return
+		if mana_recharge_rect.has_point(mouse_event.position):
+			selected_action = "mana"
+			_set_planned_mana(actor_index)
+			accept_event()
+			queue_redraw()
+			return
+		if skill_action_rect.has_point(mouse_event.position):
+			selected_action = "skill"
+			_set_planned_skill(selected_skill_index)
+			accept_event()
+			queue_redraw()
+			return
+		for index: int in range(skill_rects.size()):
+			if skill_rects[index].has_point(mouse_event.position):
+				skill_press_index = index
+				skill_press_started_msec = Time.get_ticks_msec()
+				skill_press_info_opened = false
+				set_process(true)
+				accept_event()
+				return
+	else:
+		if unit_press_kind != "":
+			var kind := unit_press_kind
+			var index := unit_press_index
+			var opened := unit_press_info_opened
+			var held_long_enough := Time.get_ticks_msec() - unit_press_started_msec >= UNIT_INFO_HOLD_MSEC
+			var still_inside := _unit_press_has_point(kind, index, mouse_event.position)
+			_reset_unit_press()
+			if not opened:
+				if held_long_enough:
+					_open_unit_info(kind, index)
+				elif still_inside:
+					if kind == "party":
+						_select_actor(index)
+					elif kind == "enemy":
+						_set_planned_target(index)
+			accept_event()
+			queue_redraw()
+			return
+		if skill_press_index >= 0:
+			var index := skill_press_index
+			var opened := skill_press_info_opened
+			var held_long_enough := Time.get_ticks_msec() - skill_press_started_msec >= SKILL_INFO_HOLD_MSEC
+			_reset_skill_press()
+			if not opened:
+				if held_long_enough:
+					_open_skill_info(index)
+				elif index < skill_rects.size() and skill_rects[index].has_point(mouse_event.position):
+					selected_skill_index = index
+					selected_action = "skill"
+					_set_planned_skill(index)
+			accept_event()
+			queue_redraw()
+			return
+
+
+func _draw() -> void:
+	if not active:
+		return
+
+	var font := ThemeDB.fallback_font
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#06100b"))
+
+	_draw_battlefield(font)
+	_draw_enemy_area(font)
+	_draw_party_area(font)
+	_draw_effects(font)
+	_draw_command_area(font)
+	_draw_log(font)
+
+	if skill_info_popup_open:
+		_draw_skill_info_popup(font)
+
+	if unit_info_popup_open:
+		_draw_unit_info_popup(font)
+
+	if battle_over:
+		_draw_result(font)
+
+
+func _draw_battlefield(font: Font) -> void:
+	var bottom := _bottom_ui_rect()
+	var field := Rect2(0, 0, size.x, bottom.position.y + 12.0)
+	_draw_cover_texture(BATTLEFIELD_TEXTURE, field)
+	draw_rect(field, Color(0.0, 0.0, 0.0, 0.10))
+	draw_string(font, Vector2(22, 34), _encounter_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#e8edd8"))
+
+
+func _draw_enemy_area(font: Font) -> void:
+	enemy_target_rects.clear()
+	var alive_enemies := _alive_enemy_indices()
+	for slot: int in range(alive_enemies.size()):
+		var enemy_index: int = alive_enemies[slot]
+		var enemy: Dictionary = enemies[enemy_index]
+		var foot := _enemy_position(slot, alive_enemies.size())
+		var texture := enemy.get("texture", ENEMY_BEAST_TEXTURE) as Texture2D
+		var sprite_height := float(enemy.get("sprite_height", 150.0))
+		var hit_effect := _enemy_hit_effect_for(enemy_index)
+		var hit_offset := _enemy_hit_offset(hit_effect)
+		var hit_flash_alpha := _enemy_hit_flash_alpha(hit_effect)
+		enemy_target_rects[enemy_index] = Rect2(foot - Vector2(sprite_height * 0.58, sprite_height + 62.0), Vector2(sprite_height * 1.16, sprite_height + 154.0))
+		_draw_sprite_at_feet(texture, foot + hit_offset, sprite_height, true, hit_flash_alpha)
+		_draw_enemy_hit_burst(foot + hit_offset, sprite_height, hit_flash_alpha)
+		_draw_enemy_intent(enemy_index, enemy, foot + Vector2(0, -sprite_height - 36.0), font)
+		draw_string(font, foot + Vector2(-88, 26), String(enemy["name"]), HORIZONTAL_ALIGNMENT_CENTER, 176, 15, Color("#f1e6d0"))
+		_draw_enemy_vitals_bar(Rect2(foot + Vector2(-70, 43), Vector2(140, 14)), enemy, font)
+
+
+func _draw_party_area(font: Font) -> void:
+	party_actor_rects.clear()
+	for index: int in range(party.size()):
+		var actor: Dictionary = party[index]
+		var foot := _party_position(index, party.size())
+		var draw_foot := _party_draw_foot(foot, index)
+		party_actor_rects[index] = Rect2(draw_foot - Vector2(70.0, 236.0), Vector2(140.0, 260.0))
+		_draw_party_sprite(actor, draw_foot, index)
+		if not battle_over:
+			_draw_party_plan_label(index, draw_foot, font)
+
+	_draw_party_status_panel(font)
+
+
+func _draw_command_area(font: Font) -> void:
+	skill_rects.clear()
+	skill_action_rect = Rect2()
+	mana_recharge_rect = Rect2()
+	turn_end_rect = Rect2()
+	_draw_action_panel(font)
+	var area := _skill_panel_rect()
+	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 3, 14), area)
+	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 10), area.grow(-8))
+
+	if battle_over or actor_index < 0 or actor_index >= party.size():
+		return
+
+	var actor: Dictionary = party[actor_index]
+	var actor_skills: Array[Dictionary] = actor["skills"]
+	selected_skill_index = clampi(selected_skill_index, 0, max(min(actor_skills.size(), 4) - 1, 0))
+	var title := "마나 보충" if selected_action == "mana" else "스킬 선택"
+	var breadcrumb := String(actor["name"]) + " 예약 > " + ("마나 보충" if selected_action == "mana" else _target_name_for_actor(actor_index))
+	draw_string(font, area.position + Vector2(28, 35), title, HORIZONTAL_ALIGNMENT_LEFT, 150, 23, Color("#17253a"))
+	draw_string(font, area.position + Vector2(170, 34), breadcrumb, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 200, 13, Color("#8a7b63"))
+	_draw_separator_line(area.position + Vector2(28, 46), area.size.x - 56)
+
+	if action_locked:
+		draw_string(font, area.position + Vector2(0, area.size.y * 0.58), "행동 중...", HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 26, Color("#17253a"))
+		return
+
+	if selected_action == "mana":
+		var restore := _mana_restore_for_actor(actor)
+		draw_string(font, area.position + Vector2(0, area.size.y * 0.50), "MP " + str(restore) + " 보충", HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 28, Color("#17253a"))
+		return
+
+	var skills: Array[Dictionary] = actor_skills
+	var count: int = min(skills.size(), 4)
+	var inner := area.grow(-30)
+	var grid_origin := Vector2(inner.position.x, area.position.y + 70)
+	var gap := Vector2(16, 12)
+	var card_size := Vector2((inner.size.x - gap.x) * 0.5, (area.end.y - grid_origin.y - 30.0 - gap.y) * 0.5)
+	for index: int in range(count):
+		var skill: Dictionary = skills[index]
+		var column := index % 2
+		var row := index / 2
+		var rect := Rect2(grid_origin + Vector2(column * (card_size.x + gap.x), row * (card_size.y + gap.y)), card_size)
+		skill_rects.append(rect)
+		var enough_mp := int(actor["mp"]) >= int(skill.get("mp_cost", 0))
+		_draw_skill_command_card(rect, skill, actor, enough_mp, index == selected_skill_index, font)
+
+
+func _draw_action_panel(font: Font) -> void:
+	var panel := _action_panel_rect()
+	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 3, 14), panel)
+	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 10), panel.grow(-8))
+	draw_string(font, panel.position + Vector2(0, 35), "행동 선택", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 23, Color("#17253a"))
+	_draw_separator_line(panel.position + Vector2(28, 46), panel.size.x - 56)
+
+	var labels := [
+		{"name": "스킬", "action": "skill", "confirm": false},
+		{"name": "마나 보충", "action": "mana", "confirm": false},
+		{"name": "턴 종료", "action": "turn_end", "confirm": true}
+	]
+	var button_size := Vector2(panel.size.x - 52, 38)
+	for index: int in range(labels.size()):
+		var item: Dictionary = labels[index]
+		var rect := Rect2(panel.position + Vector2(26, 66 + index * 48), button_size)
+		var action := String(item["action"])
+		var selected := action == selected_action
+		var confirm := bool(item["confirm"])
+		if confirm:
+			turn_end_rect = rect
+		elif action == "skill":
+			skill_action_rect = rect
+		elif action == "mana":
+			mana_recharge_rect = rect
+		var fill := Color("#386bd9") if selected else Color("#dff0ff") if confirm else Color("#fffaf0")
+		var border := Color("#24466e") if selected or confirm else Color("#c8b88f")
+		var text_color := Color.WHITE if selected else Color("#17253a")
+		draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
+		draw_string(font, rect.position + Vector2(0, 25), String(item["name"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 17, text_color)
+
+
+func _draw_skill_command_card(rect: Rect2, skill: Dictionary, actor: Dictionary, enough_mp: bool, selected: bool, font: Font) -> void:
+	var fill := Color("#ffffff") if enough_mp else Color("#ece6dc")
+	var border := Color("#64bfff") if selected else Color("#2b3650")
+	if not enough_mp:
+		border = Color("#9aa1aa")
+	draw_style_box(_style(fill, border, 3 if selected else 2, 10), rect)
+
+	var text_color := Color("#17253a") if enough_mp else Color("#79818d")
+	draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 9), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 22, text_color)
+
+
+func _skill_preview_text(actor: Dictionary, skill: Dictionary) -> String:
+	var damage_type := String(skill.get("damage_type", "보조"))
+	var mp_cost := int(skill.get("mp_cost", 0))
+	var mp_text := "MP " + str(mp_cost) if mp_cost > 0 else "MP 없음"
+	if damage_type == "보조":
+		return "보조 / " + mp_text
+	var damage := StudentDatabase.calculate_skill_damage(actor, skill)
+	var target_prefix := "전체 " if StudentDatabase.is_area_skill(skill) else ""
+	return target_prefix + damage_type + " 피해 " + str(damage) + " / " + mp_text
+
+
+func _update_skill_hold() -> bool:
+	if skill_press_index < 0 or skill_press_info_opened:
+		return false
+	if battle_over or action_locked or skill_info_popup_open:
+		return false
+	if Time.get_ticks_msec() - skill_press_started_msec < SKILL_INFO_HOLD_MSEC:
+		return false
+
+	skill_press_info_opened = true
+	_open_skill_info(skill_press_index)
+	return true
+
+
+func _open_skill_info(skill_index: int) -> void:
+	if actor_index < 0 or actor_index >= party.size():
+		return
+	var actor: Dictionary = party[actor_index]
+	var skills: Array[Dictionary] = actor["skills"]
+	if skill_index < 0 or skill_index >= skills.size():
+		return
+	skill_info_actor = actor.duplicate(true)
+	skill_info_skill = skills[skill_index].duplicate(true)
+	skill_info_popup_open = true
+
+
+func _close_skill_info() -> void:
+	skill_info_popup_open = false
+	skill_info_skill.clear()
+	skill_info_actor.clear()
+	skill_info_confirm_rect = Rect2()
+	skill_info_close_rect = Rect2()
+
+
+func _reset_skill_press() -> void:
+	skill_press_index = -1
+	skill_press_started_msec = 0
+	skill_press_info_opened = false
+
+
+func _start_unit_press(kind: String, index: int) -> void:
+	unit_press_kind = kind
+	unit_press_index = index
+	unit_press_started_msec = Time.get_ticks_msec()
+	unit_press_info_opened = false
+	set_process(true)
+
+
+func _update_unit_hold() -> bool:
+	if unit_press_kind == "" or unit_press_info_opened:
+		return false
+	if battle_over or action_locked or skill_info_popup_open or unit_info_popup_open:
+		return false
+	if Time.get_ticks_msec() - unit_press_started_msec < UNIT_INFO_HOLD_MSEC:
+		return false
+
+	unit_press_info_opened = true
+	_open_unit_info(unit_press_kind, unit_press_index)
+	return true
+
+
+func _open_unit_info(kind: String, index: int) -> void:
+	if kind == "enemy" and not _is_enemy_alive(index):
+		return
+	if kind == "party" and (index < 0 or index >= party.size() or int(party[index].get("hp", 0)) <= 0):
+		return
+	if kind != "enemy" and kind != "party":
+		return
+	unit_info_kind = kind
+	unit_info_index = index
+	unit_info_popup_open = true
+
+
+func _close_unit_info() -> void:
+	unit_info_popup_open = false
+	unit_info_kind = ""
+	unit_info_index = -1
+	unit_info_close_rect = Rect2()
+	unit_info_confirm_rect = Rect2()
+
+
+func _reset_unit_press() -> void:
+	unit_press_kind = ""
+	unit_press_index = -1
+	unit_press_started_msec = 0
+	unit_press_info_opened = false
+
+
+func _unit_press_has_point(kind: String, index: int, point: Vector2) -> bool:
+	if kind == "enemy" and enemy_target_rects.has(index):
+		var enemy_rect: Rect2 = enemy_target_rects[index]
+		return enemy_rect.has_point(point)
+	if kind == "party" and party_actor_rects.has(index):
+		var party_rect: Rect2 = party_actor_rects[index]
+		return party_rect.has_point(point)
+	return false
+
+
+func _draw_skill_info_popup(font: Font) -> void:
+	if skill_info_skill.is_empty():
+		return
+
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.56))
+	var panel_size := Vector2(min(760.0, size.x - 96.0), min(500.0, size.y - 96.0))
+	var panel := Rect2((size - panel_size) * 0.5, panel_size)
+	draw_style_box(_style(Color("#071526"), Color("#071526"), 0, 20), panel.grow(8))
+	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 5, 18), panel)
+	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 2, 12), panel.grow(-12))
+	draw_style_box(_style(Color(1, 0.96, 0.84, 0.32), Color("#eadcc2"), 1, 10), panel.grow(-26))
+
+	var skill := skill_info_skill
+	var actor := skill_info_actor
+	var damage_type := String(skill.get("damage_type", "보조"))
+	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	var mp_cost := int(skill.get("mp_cost", 0))
+	var is_area := StudentDatabase.is_area_skill(skill)
+	var target := {}
+	var target_index := _planned_target_for_actor(actor_index)
+	if target_index >= 0 and not is_area:
+		target = enemies[target_index]
+	var damage := StudentDatabase.calculate_skill_damage(actor, skill, target)
+	var damage_relation := StudentDatabase.damage_relation(skill, target)
+
+	skill_info_close_rect = Rect2(panel.end - Vector2(82, panel.size.y - 30), Vector2(52, 52))
+	draw_style_box(_style(Color("#fffaf0"), Color("#9a8a70"), 3, 11), skill_info_close_rect)
+	draw_string(font, skill_info_close_rect.position + Vector2(0, 36), "×", HORIZONTAL_ALIGNMENT_CENTER, skill_info_close_rect.size.x, 32, Color("#8a6f48"))
+
+	var icon_center := panel.position + Vector2(150, 128)
+	draw_circle(icon_center, 68, Color("#d6c49d"))
+	draw_circle(icon_center, 58, Color(type_color, 0.96))
+	draw_circle(icon_center, 43, Color(type_color, 0.82))
+	draw_string(font, icon_center - Vector2(54, -18), String(skill.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, 108, 42, Color.WHITE)
+
+	var title_pos := panel.position + Vector2(300, 144)
+	var title_text := String(skill.get("name", "스킬"))
+	var title_font_size := 44
+	draw_string(font, title_pos, title_text, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 390, title_font_size, Color("#17253a"))
+	var title_width := font.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_font_size).x
+	var chip_pos := title_pos + Vector2(title_width + 24.0, -34.0)
+	if chip_pos.x + 92.0 > panel.end.x - 92.0:
+		chip_pos = title_pos + Vector2(0, 18)
+	var chip := Rect2(chip_pos, Vector2(92, 36))
+	draw_style_box(_style(Color(type_color, 0.92), Color("#273047"), 2, 16), chip)
+	draw_string(font, chip.position + Vector2(0, 25), damage_type, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 16, Color.WHITE)
+
+	var divider_y := panel.position.y + 246
+	draw_line(Vector2(panel.position.x + 64, divider_y), Vector2(panel.end.x - 64, divider_y), Color("#d6c49d"), 2.0, true)
+	draw_string(font, Vector2(panel.get_center().x - 10, divider_y + 8), "✦", HORIZONTAL_ALIGNMENT_CENTER, 20, 22, Color("#d0bd91"))
+
+	var content_x := panel.position.x + 90
+	var content_y := panel.position.y + 312
+	if damage_type == "보조":
+		draw_string(font, Vector2(content_x, content_y), StudentDatabase.skill_effect_text(skill), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 28, Color("#52616f"))
+	else:
+		_draw_popup_damage_sentence(font, Vector2(content_x, content_y), damage, damage_type, damage_relation, is_area)
+
+	var description := String(skill.get("description", ""))
+	draw_string(font, Vector2(content_x, content_y + 48), description, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 20, Color("#52616f"))
+	var mp_label := "소모 MP: " + str(mp_cost) if mp_cost > 0 else "소모 MP 없음"
+	var effect_text := StudentDatabase.skill_effect_text(skill)
+	var bottom_text := mp_label if effect_text == "" else effect_text + " · " + mp_label
+	draw_string(font, Vector2(content_x, content_y + 92), bottom_text, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 26, Color("#248aff" if mp_cost > 0 else "#52616f"))
+
+	skill_info_confirm_rect = Rect2(panel.position + Vector2((panel.size.x - 280.0) * 0.5, panel.size.y - 74), Vector2(280, 48))
+	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 12), skill_info_confirm_rect)
+	draw_string(font, skill_info_confirm_rect.position + Vector2(0, 33), "확인", HORIZONTAL_ALIGNMENT_CENTER, skill_info_confirm_rect.size.x, 26, Color("#17253a"))
+
+
+func _draw_unit_info_popup(font: Font) -> void:
+	var unit: Dictionary = {}
+	if unit_info_kind == "enemy":
+		if unit_info_index < 0 or unit_info_index >= enemies.size():
+			return
+		unit = enemies[unit_info_index]
+	elif unit_info_kind == "party":
+		if unit_info_index < 0 or unit_info_index >= party.size():
+			return
+		unit = party[unit_info_index]
+	else:
+		return
+
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.52))
+	var panel_size := Vector2(min(560.0, size.x - 96.0), min(380.0, size.y - 96.0))
+	var panel := Rect2((size - panel_size) * 0.5, panel_size)
+	draw_style_box(_style(Color("#071526"), Color("#071526"), 0, 18), panel.grow(7))
+	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 4, 16), panel)
+	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 10), panel.grow(-12))
+
+	unit_info_close_rect = Rect2(panel.end - Vector2(72, panel.size.y - 24), Vector2(48, 48))
+	draw_style_box(_style(Color("#fffaf0"), Color("#9a8a70"), 3, 10), unit_info_close_rect)
+	draw_string(font, unit_info_close_rect.position + Vector2(0, 34), "×", HORIZONTAL_ALIGNMENT_CENTER, unit_info_close_rect.size.x, 30, Color("#8a6f48"))
+
+	var title := String(unit.get("name", "정보"))
+	draw_string(font, panel.position + Vector2(42, 66), title, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 116, 34, Color("#17253a"))
+	_draw_separator_line(panel.position + Vector2(42, 86), panel.size.x - 84)
+
+	var content_origin := panel.position + Vector2(58, 126)
+	var content_width := panel.size.x - 116
+	if unit_info_kind == "enemy":
+		_draw_enemy_info_rows(font, unit, content_origin, content_width)
+	else:
+		_draw_party_info_rows(font, unit, content_origin, content_width)
+
+	unit_info_confirm_rect = Rect2(panel.position + Vector2((panel.size.x - 220.0) * 0.5, panel.size.y - 68), Vector2(220, 44))
+	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 11), unit_info_confirm_rect)
+	draw_string(font, unit_info_confirm_rect.position + Vector2(0, 30), "확인", HORIZONTAL_ALIGNMENT_CENTER, unit_info_confirm_rect.size.x, 22, Color("#17253a"))
+
+
+func _draw_enemy_info_rows(font: Font, enemy: Dictionary, origin: Vector2, width: float) -> void:
+	var hp_text := str(int(enemy.get("hp", 0))) + "/" + str(int(enemy.get("max_hp", 1)))
+	var shield := int(enemy.get("shield", 0))
+	_draw_info_row(font, origin + Vector2(0, 0), "HP", hp_text, width)
+	_draw_info_row(font, origin + Vector2(0, 34), "방어", str(shield) if shield > 0 else "없음", width)
+	_draw_info_row(font, origin + Vector2(0, 68), "공격", str(int(enemy.get("attack", 0))), width)
+	_draw_info_row(font, origin + Vector2(0, 102), "약점", String(enemy.get("weakness", "-")), width)
+	_draw_info_row(font, origin + Vector2(0, 136), "내성", String(enemy.get("resistance", "-")), width)
+
+
+func _draw_party_info_rows(font: Font, actor: Dictionary, origin: Vector2, width: float) -> void:
+	var hp_text := str(int(actor.get("hp", 0))) + "/" + str(int(actor.get("max_hp", 1)))
+	var mp_text := str(int(actor.get("mp", 0))) + "/" + str(int(actor.get("max_mp", 1)))
+	var shield := int(actor.get("shield", 0))
+	_draw_info_row(font, origin + Vector2(0, 0), "역할", String(actor.get("role", "-")), width)
+	_draw_info_row(font, origin + Vector2(0, 34), "HP", hp_text, width)
+	_draw_info_row(font, origin + Vector2(0, 68), "MP", mp_text, width)
+	_draw_info_row(font, origin + Vector2(0, 102), "공격", str(int(actor.get("attack", 0))), width)
+	_draw_info_row(font, origin + Vector2(0, 136), "마법", str(int(actor.get("magic", 0))), width)
+	_draw_info_row(font, origin + Vector2(0, 170), "방어", str(shield) if shield > 0 else "없음", width)
+
+
+func _draw_info_row(font: Font, position: Vector2, label: String, value: String, width: float) -> void:
+	draw_string(font, position, label, HORIZONTAL_ALIGNMENT_LEFT, 110, 18, Color("#8a7b63"))
+	draw_string(font, position + Vector2(116, 0), value, HORIZONTAL_ALIGNMENT_LEFT, width - 116, 20, Color("#17253a"))
+
+
+func _draw_popup_damage_sentence(font: Font, origin: Vector2, damage: int, damage_type: String, relation: String = "normal", is_area: bool = false) -> void:
+	var prefix := "모든 적에게 " if is_area else "대상에게 "
+	var damage_text := str(damage)
+	var suffix := "의 " + damage_type + " 피해를 입힙니다."
+	draw_string(font, origin, prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	draw_string(font, origin + Vector2(prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, _damage_relation_text_color(relation))
+	var damage_width := font.get_string_size(damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	draw_string(font, origin + Vector2(prefix_width + damage_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+
+
+func _draw_log(font: Font) -> void:
+	if log_lines.is_empty():
+		return
+
+	var bottom := _bottom_ui_rect()
+	var rect := Rect2(32, bottom.position.y - 54, min(size.x - 64.0, 760.0), 38)
+	draw_style_box(_style(Color(0.02, 0.03, 0.06, 0.74), Color("#d6c49d"), 1, 10), rect)
+	var text := ""
+	for line: String in log_lines:
+		text += line + "   "
+	draw_string(font, rect.position + Vector2(16, 25), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 15, Color("#fff8ea"))
+
+
+func _draw_result(font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.06, 0.56))
+	var panel := Rect2((size - Vector2(480, 220)) * 0.5, Vector2(480, 220))
+	draw_style_box(_style(Color("#fff8ea"), Color("#172033"), 5, 18), panel)
+	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 12), panel.grow(-12))
+	draw_string(font, panel.position + Vector2(0, 72), "전투 승리" if victory else "전투 패배", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 34, Color("#17253a"))
+	draw_string(font, panel.position + Vector2(0, 112), "계속해서 지도를 진행합니다.", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 15, Color("#52616f"))
+	continue_rect = Rect2(panel.position + Vector2(130, 150), Vector2(220, 48))
+	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 12), continue_rect)
+	draw_string(font, continue_rect.position + Vector2(0, 32), "계속", HORIZONTAL_ALIGNMENT_CENTER, continue_rect.size.x, 22, Color("#17253a"))
+
+
+func _bottom_ui_rect() -> Rect2:
+	var height: float = clampf(size.y * 0.42, 300.0, 340.0)
+	return Rect2(0, size.y - height, size.x, height)
+
+
+func _battle_panel_rect() -> Rect2:
+	var bottom := _bottom_ui_rect()
+	return Rect2(Vector2(26, bottom.position.y + 12), Vector2(size.x - 52, bottom.size.y - 24))
+
+
+func _party_panel_rect() -> Rect2:
+	var panel := _battle_panel_rect()
+	var width: float = clampf(panel.size.x * 0.30, 420.0, 520.0)
+	return Rect2(panel.position + Vector2(18, 18), Vector2(width, panel.size.y - 36))
+
+
+func _action_panel_rect() -> Rect2:
+	var panel := _battle_panel_rect()
+	var party_panel := _party_panel_rect()
+	var x := party_panel.end.x + 18.0
+	var width: float = clampf(panel.size.x * 0.15, 178.0, 220.0)
+	return Rect2(Vector2(x, panel.position.y + 18), Vector2(width, panel.size.y - 36))
+
+
+func _skill_panel_rect() -> Rect2:
+	var panel := _battle_panel_rect()
+	var action_panel := _action_panel_rect()
+	var x := action_panel.end.x + 18.0
+	return Rect2(Vector2(x, panel.position.y + 18), Vector2(panel.end.x - x - 18.0, panel.size.y - 36))
+
+
+func _enemy_position(slot: int, total: int) -> Vector2:
+	var field_height: float = _bottom_ui_rect().position.y
+	var x: float = size.x * (0.80 - slot * 0.14)
+	if total == 1:
+		x = size.x * 0.78
+	var y: float = field_height * (0.62 + float(slot % 2) * 0.13)
+	return Vector2(x, y)
+
+
+func _party_position(index: int, total: int) -> Vector2:
+	var field_height: float = _bottom_ui_rect().position.y
+	if total <= 1:
+		return Vector2(size.x * 0.24, field_height * 0.70)
+	var x: float = size.x * (0.22 + index * 0.085)
+	var y: float = field_height * (0.54 + index * 0.13)
+	return Vector2(x, y)
+
+
+func _party_draw_foot(base_foot: Vector2, party_index: int) -> Vector2:
+	var attack_effect := _party_attack_effect_for(party_index)
+	if _is_party_magic_attack_effect(attack_effect):
+		return base_foot + _party_magic_cast_offset(base_foot, attack_effect)
+	if not _is_party_melee_attack_effect(attack_effect):
+		return base_foot
+
+	var duration: float = max(float(attack_effect.get("duration", PARTY_MELEE_ATTACK_DURATION)), 0.01)
+	var progress := clampf(float(attack_effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var target_foot := _party_melee_attack_foot(base_foot, attack_effect)
+	var amount := 0.0
+	if progress < PARTY_MELEE_APPROACH_END:
+		amount = _smooth_step(clampf(progress / PARTY_MELEE_APPROACH_END, 0.0, 1.0))
+	elif progress < PARTY_MELEE_STRIKE_END:
+		amount = 1.0
+	else:
+		var return_progress := clampf((progress - PARTY_MELEE_STRIKE_END) / max(1.0 - PARTY_MELEE_STRIKE_END, 0.01), 0.0, 1.0)
+		amount = 1.0 - _smooth_step(return_progress)
+	return base_foot.lerp(target_foot, amount)
+
+
+func _party_melee_attack_foot(base_foot: Vector2, attack_effect: Dictionary) -> Vector2:
+	var target: Vector2 = attack_effect.get("to", base_foot)
+	var side := 1.0
+	if target.x < base_foot.x:
+		side = -1.0
+	var attack_foot := Vector2(target.x - side * PARTY_MELEE_STOP_DISTANCE, target.y)
+	var margin := 56.0
+	attack_foot.x = clampf(attack_foot.x, margin, max(margin, size.x - margin))
+	return attack_foot
+
+
+func _party_magic_cast_offset(base_foot: Vector2, attack_effect: Dictionary) -> Vector2:
+	var duration: float = max(float(attack_effect.get("duration", PARTY_MAGIC_ATTACK_DURATION)), 0.01)
+	var progress := clampf(float(attack_effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var target: Vector2 = attack_effect.get("to", base_foot)
+	var side := _effect_side_toward_target(base_foot, target)
+	if progress < PARTY_MAGIC_CAST_START:
+		return Vector2.ZERO
+	if progress < PARTY_MAGIC_PROJECTILE_START:
+		var recoil_progress := clampf((progress - PARTY_MAGIC_CAST_START) / max(PARTY_MAGIC_PROJECTILE_START - PARTY_MAGIC_CAST_START, 0.01), 0.0, 1.0)
+		return Vector2(-side * PARTY_MAGIC_RECOIL_DISTANCE * _smooth_step(recoil_progress), 0.0)
+	if progress < PARTY_MAGIC_RELEASE_PEAK:
+		var release_progress := clampf((progress - PARTY_MAGIC_PROJECTILE_START) / max(PARTY_MAGIC_RELEASE_PEAK - PARTY_MAGIC_PROJECTILE_START, 0.01), 0.0, 1.0)
+		var start_x := -side * PARTY_MAGIC_RECOIL_DISTANCE
+		var end_x := side * PARTY_MAGIC_RELEASE_DISTANCE
+		return Vector2(lerpf(start_x, end_x, _smooth_step(release_progress)), 0.0)
+	if progress < PARTY_MAGIC_CAST_END:
+		var settle_progress := clampf((progress - PARTY_MAGIC_RELEASE_PEAK) / max(PARTY_MAGIC_CAST_END - PARTY_MAGIC_RELEASE_PEAK, 0.01), 0.0, 1.0)
+		return Vector2(side * PARTY_MAGIC_RELEASE_DISTANCE * (1.0 - _smooth_step(settle_progress)), 0.0)
+	return Vector2.ZERO
+
+
+func _effect_side_toward_target(from: Vector2, to: Vector2) -> float:
+	if to.x < from.x:
+		return -1.0
+	return 1.0
+
+
+func _enemy_hit_offset(effect: Dictionary) -> Vector2:
+	var hit_progress := _enemy_hit_response_progress(effect)
+	if hit_progress < 0.0:
+		return Vector2.ZERO
+	var from: Vector2 = effect.get("from", Vector2.ZERO)
+	var to: Vector2 = effect.get("to", Vector2.ZERO)
+	var side := _effect_side_toward_target(from, to)
+	var distance := ENEMY_HIT_KNOCKBACK_DISTANCE
+	if _is_party_magic_attack_effect(effect):
+		distance = ENEMY_MAGIC_KNOCKBACK_DISTANCE
+	var knockback := side * distance * (1.0 - _smooth_step(hit_progress))
+	var shake := sin(hit_progress * TAU * 4.0) * ENEMY_HIT_SHAKE_DISTANCE * (1.0 - hit_progress)
+	return Vector2(knockback + shake, 0.0)
+
+
+func _enemy_hit_flash_alpha(effect: Dictionary) -> float:
+	var hit_progress := _enemy_hit_response_progress(effect)
+	if hit_progress < 0.0:
+		return 0.0
+	return ENEMY_HIT_FLASH_ALPHA * (1.0 - _smooth_step(hit_progress))
+
+
+func _enemy_hit_response_progress(effect: Dictionary) -> float:
+	if not _is_party_attack_effect(effect):
+		return -1.0
+	var duration: float = max(float(effect.get("duration", 0.48)), 0.01)
+	var progress := clampf(float(effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var hit_start := 0.0
+	var response_window := ENEMY_HIT_RESPONSE_WINDOW
+	if _is_party_magic_attack_effect(effect):
+		hit_start = ENEMY_MAGIC_HIT_START
+		response_window = 1.0
+	elif _is_party_melee_attack_effect(effect):
+		hit_start = PARTY_MELEE_STRIKE_START
+	if progress < hit_start:
+		return -1.0
+	var raw_progress := clampf((progress - hit_start) / max(1.0 - hit_start, 0.01), 0.0, 1.0)
+	return clampf(raw_progress / response_window, 0.0, 1.0)
+
+
+func _smooth_step(value: float) -> float:
+	var t := clampf(value, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
+	if index < 0 or index >= party.size():
+		return
+	var actor: Dictionary = party[index]
+	var plan := _plan_for_actor(index)
+	var label := "대기"
+	if int(actor.get("hp", 0)) <= 0:
+		label = "전투불능"
+	elif String(plan.get("action", "skill")) == "mana":
+		label = "마나 보충"
+	else:
+		var skills: Array[Dictionary] = actor.get("skills", [])
+		var skill_index := clampi(int(plan.get("skill_index", 0)), 0, max(skills.size() - 1, 0))
+		if not skills.is_empty():
+			label = String(skills[skill_index].get("name", "스킬"))
+	var order_number := _actor_order_number(index)
+	if order_number > 0:
+		label = str(order_number) + ". " + label
+	var rect := Rect2(foot + Vector2(-58, 18), Vector2(116, 28))
+	var selected := index == actor_index
+	draw_style_box(_style(Color("#386bd9") if selected else Color("#fffaf0", 0.95), Color("#64bfff") if selected else Color("#172033"), 2, 10), rect)
+	draw_string(font, rect.position + Vector2(0, 19), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color.WHITE if selected else Color("#17253a"))
+
+
+func _draw_party_sprite(actor: Dictionary, foot: Vector2, party_index: int) -> void:
+	var texture_value: Variant = actor.get("texture", null)
+	if texture_value is Texture2D:
+		var texture: Texture2D = texture_value
+		var source := Rect2(0, 0, texture.get_width(), texture.get_height())
+		var region_value: Variant = actor.get("region", source)
+		if typeof(region_value) == TYPE_RECT2:
+			source = region_value
+		var death_effect := _party_death_effect_for(party_index)
+		var death_texture_value: Variant = actor.get("death_sheet", null)
+		if int(actor.get("hp", 1)) <= 0 and death_texture_value is Texture2D:
+			texture = death_texture_value
+			var death_progress := 0.999
+			if not death_effect.is_empty():
+				death_progress = clampf(float(death_effect.get("age", 0.0)) / max(float(death_effect.get("duration", PARTY_DEATH_ANIMATION_DURATION)), 0.01), 0.0, 0.999)
+			source = _sheet_source_for(texture, int(actor.get("death_frame_count", 1)), death_progress)
+		else:
+			var hit_effect := _party_hit_effect_for(party_index)
+			var hit_texture_value: Variant = actor.get("hit_pose_texture", null)
+			if not hit_effect.is_empty() and hit_texture_value is Texture2D:
+				texture = hit_texture_value
+				source = Rect2(0, 0, texture.get_width(), texture.get_height())
+			else:
+				var attack_effect := _party_attack_effect_for(party_index)
+				var attack_texture_value: Variant = actor.get("attack_sheet", null)
+				var attack_pose_texture_value: Variant = actor.get("attack_pose_texture", null)
+				var magic_pose_texture_value: Variant = actor.get("magic_pose_texture", null)
+				var attack_progress := clampf(float(attack_effect.get("age", 0.0)) / max(float(attack_effect.get("duration", 0.48)), 0.01), 0.0, 0.999)
+				if _is_party_magic_attack_effect(attack_effect):
+					if _party_magic_cast_pose_active(attack_progress) and magic_pose_texture_value is Texture2D:
+						texture = magic_pose_texture_value
+						source = Rect2(0, 0, texture.get_width(), texture.get_height())
+				elif _is_party_melee_attack_effect(attack_effect):
+					if _party_attack_pose_active(attack_progress) and attack_pose_texture_value is Texture2D:
+						texture = attack_pose_texture_value
+						source = Rect2(0, 0, texture.get_width(), texture.get_height())
+				elif not attack_effect.is_empty() and attack_texture_value is Texture2D:
+					texture = attack_texture_value
+					source = _sheet_source_for(texture, int(actor.get("attack_frame_count", 1)), attack_progress)
+		var sprite_height: float = clampf(_bottom_ui_rect().position.y * 0.48, 180.0, 245.0)
+		var sprite_width: float = sprite_height * source.size.x / max(source.size.y, 1.0)
+		var dest := Rect2(foot - Vector2(sprite_width * 0.5, sprite_height + 4.0), Vector2(sprite_width, sprite_height))
+		draw_texture_rect_region(texture, dest, source)
+		return
+
+	var body := Color("#e9edf6")
+	var outline := Color("#172033")
+	draw_line(foot + Vector2(-14, -54), foot + Vector2(-24, -2), outline, 5.0, true)
+	draw_line(foot + Vector2(14, -54), foot + Vector2(24, -2), outline, 5.0, true)
+	draw_rect(Rect2(foot + Vector2(-22, -96), Vector2(44, 54)), body)
+	draw_circle(foot + Vector2(0, -116), 22.0, Color("#f4c89b"))
+	draw_circle(foot + Vector2(0, -123), 24.0, Color("#20252e"))
+
+
+func _sheet_source_for(texture: Texture2D, frame_count: int, progress: float) -> Rect2:
+	var safe_frame_count: int = max(1, frame_count)
+	var frame_width := float(texture.get_width()) / float(safe_frame_count)
+	var frame_index := clampi(int(floor(clampf(progress, 0.0, 0.999) * float(safe_frame_count))), 0, safe_frame_count - 1)
+	return Rect2(frame_width * float(frame_index), 0.0, frame_width, float(texture.get_height()))
+
+
+func _is_party_melee_attack_effect(effect: Dictionary) -> bool:
+	return _is_party_attack_effect(effect) and String(effect.get("damage_type", "")) != "마법"
+
+
+func _is_party_magic_attack_effect(effect: Dictionary) -> bool:
+	return _is_party_attack_effect(effect) and String(effect.get("damage_type", "")) == "마법"
+
+
+func _is_party_attack_effect(effect: Dictionary) -> bool:
+	return not effect.is_empty() and String(effect.get("kind", "attack")) == "attack" and int(effect.get("source_party_index", -1)) >= 0
+
+
+func _party_attack_pose_active(progress: float) -> bool:
+	return progress >= PARTY_MELEE_STRIKE_START and progress < PARTY_MELEE_STRIKE_END
+
+
+func _party_magic_cast_pose_active(progress: float) -> bool:
+	return progress >= PARTY_MAGIC_CAST_START and progress < PARTY_MAGIC_CAST_END
+
+
+func _party_attack_effect_for(party_index: int) -> Dictionary:
+	for effect: Dictionary in effects:
+		if String(effect.get("kind", "attack")) == "attack" and int(effect.get("source_party_index", -1)) == party_index:
+			return effect
+	return {}
+
+
+func _party_hit_effect_for(party_index: int) -> Dictionary:
+	for effect: Dictionary in effects:
+		if String(effect.get("kind", "attack")) == "attack" and int(effect.get("target_party_index", -1)) == party_index:
+			return effect
+	return {}
+
+
+func _enemy_hit_effect_for(enemy_index: int) -> Dictionary:
+	for effect: Dictionary in effects:
+		if String(effect.get("kind", "attack")) == "attack" and int(effect.get("target_enemy_index", -1)) == enemy_index:
+			return effect
+	return {}
+
+
+func _party_death_effect_for(party_index: int) -> Dictionary:
+	for effect: Dictionary in effects:
+		if String(effect.get("kind", "")) == "death" and int(effect.get("target_party_index", -1)) == party_index:
+			return effect
+	return {}
+
+
+func _draw_cover_texture(texture: Texture2D, rect: Rect2) -> void:
+	var texture_size := Vector2(texture.get_width(), texture.get_height())
+	var scale: float = max(rect.size.x / texture_size.x, rect.size.y / texture_size.y)
+	var draw_size := texture_size * scale
+	var draw_pos := rect.position + (rect.size - draw_size) * 0.5
+	draw_texture_rect(texture, Rect2(draw_pos, draw_size), false)
+
+
+func _draw_sprite_at_feet(texture: Texture2D, foot: Vector2, sprite_height: float, flip_h: bool = false, flash_alpha: float = 0.0) -> void:
+	var texture_size := Vector2(texture.get_width(), texture.get_height())
+	var sprite_width: float = sprite_height * texture_size.x / max(texture_size.y, 1.0)
+	var dest := Rect2(foot - Vector2(sprite_width * 0.5, sprite_height), Vector2(sprite_width, sprite_height))
+	if flip_h:
+		draw_set_transform(Vector2(dest.position.x + dest.size.x, dest.position.y), 0.0, Vector2(-1.0, 1.0))
+		draw_texture_rect(texture, Rect2(Vector2.ZERO, dest.size), false)
+		if flash_alpha > 0.0:
+			draw_texture_rect(texture, Rect2(Vector2.ZERO, dest.size), false, Color(2.4, 2.4, 2.4, flash_alpha))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		draw_texture_rect(texture, dest, false)
+		if flash_alpha > 0.0:
+			draw_texture_rect(texture, dest, false, Color(2.4, 2.4, 2.4, flash_alpha))
+
+
+func _draw_enemy_hit_burst(foot: Vector2, sprite_height: float, alpha: float) -> void:
+	if alpha <= 0.0:
+		return
+	var center := foot + Vector2(0.0, -sprite_height * 0.55)
+	var white := Color("#ffffff", alpha * 0.92)
+	var red := Color("#ff6b72", alpha * 0.55)
+	draw_line(center + Vector2(-26, -15), center + Vector2(25, 16), white, 4.0, true)
+	draw_line(center + Vector2(-18, 20), center + Vector2(22, -18), red, 3.0, true)
+	draw_arc(center, 18.0 + (1.0 - alpha / max(ENEMY_HIT_FLASH_ALPHA, 0.01)) * 10.0, -0.4, PI + 0.4, 18, Color("#ffffff", alpha * 0.55), 2.0, true)
+
+
+func _draw_effects(font: Font) -> void:
+	for effect: Dictionary in effects:
+		var kind := String(effect.get("kind", "attack"))
+		match kind:
+			"support":
+				_draw_support_effect(effect, font)
+			"death":
+				pass
+			_:
+				_draw_attack_effect(effect, font)
+
+
+func _draw_attack_effect(effect: Dictionary, font: Font) -> void:
+	var duration: float = max(float(effect.get("duration", 0.45)), 0.01)
+	var progress: float = clampf(float(effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var text_progress := progress
+	var show_damage_text := true
+	if _is_party_melee_attack_effect(effect):
+		if progress < PARTY_MELEE_STRIKE_START:
+			return
+		progress = clampf((progress - PARTY_MELEE_STRIKE_START) / max(1.0 - PARTY_MELEE_STRIKE_START, 0.01), 0.0, 1.0)
+		text_progress = progress
+	elif _is_party_magic_attack_effect(effect):
+		if progress < PARTY_MAGIC_PROJECTILE_START:
+			return
+		progress = clampf((progress - PARTY_MAGIC_PROJECTILE_START) / max(1.0 - PARTY_MAGIC_PROJECTILE_START, 0.01), 0.0, 1.0)
+		show_damage_text = progress >= 0.68
+		text_progress = clampf((progress - 0.68) / 0.32, 0.0, 1.0)
+	var from: Vector2 = effect.get("from", Vector2.ZERO)
+	var to: Vector2 = effect.get("to", Vector2.ZERO)
+	var damage := int(effect.get("damage", 0))
+	var damage_type := String(effect.get("damage_type", "고정"))
+	var relation := String(effect.get("relation", "normal"))
+	var color := _damage_type_color(damage_type)
+
+	var hit_point := to + Vector2(0, -74)
+	if damage_type == "마법":
+		var projectile_start := from + Vector2(0, -80)
+		if _is_party_magic_attack_effect(effect):
+			var magic_side := _effect_side_toward_target(from, to)
+			projectile_start += Vector2(magic_side * PARTY_MAGIC_RELEASE_DISTANCE, -4.0)
+		var projectile_position := projectile_start.lerp(hit_point, min(progress * 1.45, 1.0))
+		draw_line(projectile_start, projectile_position, Color(color, 0.22), 3.0, true)
+		var projectile_amount: float = min(progress * 1.45, 1.0)
+		for trail_index: int in range(1, 4):
+			var trail_amount: float = max(projectile_amount - 0.07 * float(trail_index), 0.0)
+			if trail_amount <= 0.0:
+				continue
+			var trail_position := projectile_start.lerp(hit_point, trail_amount)
+			draw_circle(trail_position, max(1.5, 4.0 - float(trail_index)), Color(color, 0.18 * (4.0 - float(trail_index))))
+		draw_circle(projectile_position, 5.0 + sin(progress * PI) * 2.0, color)
+		if progress > 0.48:
+			var burst: float = (progress - 0.48) / 0.52
+			draw_arc(hit_point, 18.0 + burst * 20.0, 0.0, TAU, 28, Color(color, 1.0 - burst), 3.0, true)
+	else:
+		var slash_alpha: float = 1.0 - progress
+		var slash_offset: float = 34.0 * sin(progress * PI)
+		draw_line(hit_point + Vector2(-42, -24 + slash_offset), hit_point + Vector2(42, 26 - slash_offset), Color(color, slash_alpha), 7.0, true)
+		draw_line(hit_point + Vector2(-28, 28 - slash_offset), hit_point + Vector2(48, -18 + slash_offset), Color("#ffffff", slash_alpha * 0.85), 3.0, true)
+		if damage_type == "고정":
+			draw_arc(hit_point, 28.0 + progress * 18.0, -0.6, PI + 0.6, 24, Color(color, slash_alpha), 4.0, true)
+
+	if show_damage_text:
+		var text_position := hit_point + Vector2(-42, -22 - text_progress * 30.0)
+		var text_color := _damage_relation_text_color(relation)
+		text_color.a = 1.0 - text_progress * 0.35
+		draw_string(font, text_position, str(damage), HORIZONTAL_ALIGNMENT_CENTER, 84, 27, text_color)
+
+
+func _draw_support_effect(effect: Dictionary, font: Font) -> void:
+	var duration: float = max(float(effect.get("duration", 0.5)), 0.01)
+	var progress: float = clampf(float(effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var at: Vector2 = effect.get("to", Vector2.ZERO) + Vector2(0, -78)
+	var label := String(effect.get("label", ""))
+	var color := Color("#70d884") if label == "회복" else Color("#8eb6ff")
+	draw_arc(at, 26.0 + progress * 22.0, 0.0, TAU, 28, Color(color, 1.0 - progress), 4.0, true)
+	draw_circle(at, 10.0 + sin(progress * PI) * 4.0, Color(color, 0.55))
+	if not label.is_empty():
+		draw_string(font, at + Vector2(-42, -24 - progress * 20.0), label, HORIZONTAL_ALIGNMENT_CENTER, 84, 18, Color("#ffffff", 1.0 - progress * 0.35))
+
+
+func _draw_enemy_intent(enemy_index: int, enemy: Dictionary, center: Vector2, font: Font) -> void:
+	var intent := _enemy_intent_for_index(enemy_index, enemy)
+	var value := int(intent.get("value", 0))
+	var kind := String(intent.get("kind", "attack"))
+	match kind:
+		"guard":
+			_draw_guard_intent_icon(center, value, font)
+		"charge":
+			_draw_charge_intent_icon(center, value, font)
+		_:
+			_draw_attack_intent_icon(center, value, font)
+
+
+func _draw_attack_intent_icon(center: Vector2, damage: int, font: Font) -> void:
+	var shadow := Vector2(2, 2)
+	var blade_start := center + Vector2(-13, 14)
+	var blade_end := center + Vector2(15, -17)
+	var guard_a := center + Vector2(-15, 1)
+	var guard_b := center + Vector2(0, 16)
+	var handle_a := center + Vector2(-20, 20)
+	var handle_b := center + Vector2(-11, 11)
+
+	draw_line(blade_start + shadow, blade_end + shadow, Color(0, 0, 0, 0.38), 9.0, true)
+	draw_line(guard_a + shadow, guard_b + shadow, Color(0, 0, 0, 0.38), 7.0, true)
+	draw_line(handle_a + shadow, handle_b + shadow, Color(0, 0, 0, 0.38), 8.0, true)
+	draw_line(blade_start, blade_end, Color("#f0524f"), 7.0, true)
+	draw_line(blade_start + Vector2(3, -3), blade_end + Vector2(0, 0), Color("#ffb0a5"), 2.0, true)
+	draw_line(guard_a, guard_b, Color("#f5cf76"), 5.0, true)
+	draw_line(handle_a, handle_b, Color("#6b3d36"), 5.0, true)
+	_draw_intent_value(font, center + Vector2(-24, 31), str(damage), 48)
+
+
+func _draw_guard_intent_icon(center: Vector2, shield: int, font: Font) -> void:
+	var points := PackedVector2Array([
+		center + Vector2(0, -20),
+		center + Vector2(18, -11),
+		center + Vector2(14, 10),
+		center + Vector2(0, 22),
+		center + Vector2(-14, 10),
+		center + Vector2(-18, -11)
+	])
+	var shadow := PackedVector2Array()
+	for point: Vector2 in points:
+		shadow.append(point + Vector2(2, 2))
+	draw_colored_polygon(shadow, Color(0, 0, 0, 0.34))
+	draw_colored_polygon(points, Color("#5aa6ff"))
+	draw_polyline(PackedVector2Array([points[0], points[1], points[2], points[3], points[4], points[5], points[0]]), Color("#dff0ff"), 3.0, true)
+	_draw_intent_value(font, center + Vector2(-24, 36), str(shield), 48)
+
+
+func _draw_charge_intent_icon(center: Vector2, bonus: int, font: Font) -> void:
+	draw_line(center + Vector2(0, 16), center + Vector2(0, -18), Color("#ffdf7a"), 6.0, true)
+	draw_line(center + Vector2(0, -18), center + Vector2(-13, -4), Color("#ffdf7a"), 6.0, true)
+	draw_line(center + Vector2(0, -18), center + Vector2(13, -4), Color("#ffdf7a"), 6.0, true)
+	draw_line(center + Vector2(0, 16), center + Vector2(0, -18), Color("#8a6f20"), 2.0, true)
+	_draw_intent_value(font, center + Vector2(-28, 36), "+" + str(bonus) + "%", 56)
+
+
+func _draw_intent_value(font: Font, position: Vector2, text: String, width: float) -> void:
+	draw_string(font, position + Vector2(2, 2), text, HORIZONTAL_ALIGNMENT_CENTER, width, 16, Color(0, 0, 0, 0.58))
+	draw_string(font, position, text, HORIZONTAL_ALIGNMENT_CENTER, width, 16, Color("#fff8ea"))
+
+
+func _draw_command_cursor(center: Vector2) -> void:
+	var cursor := PackedVector2Array([
+		center + Vector2(-2, -10),
+		center + Vector2(24, 0),
+		center + Vector2(-2, 10)
+	])
+	draw_colored_polygon(cursor, Color("#64bfff"))
+	draw_polyline(PackedVector2Array([cursor[0], cursor[1], cursor[2], cursor[0]]), Color("#17253a"), 2.0, true)
+
+
+func _draw_party_status_panel(font: Font) -> void:
+	var panel := _battle_panel_rect()
+	draw_style_box(_style(Color(0.02, 0.03, 0.06, 0.72), Color(0.02, 0.03, 0.06, 0.0), 0, 18), panel.grow(5))
+	draw_style_box(_style(Color("#071526"), Color("#172033"), 3, 12), panel)
+
+	var area := _party_panel_rect()
+	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 4, 16), area)
+	draw_style_box(_style(Color("#fffdf7"), Color("#d6c49d"), 1, 12), area.grow(-10))
+
+	var inner := area.grow(-26)
+	draw_string(font, inner.position + Vector2(0, 35), "파티 상태", HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 26, Color("#17253a"))
+	_draw_separator_line(inner.position + Vector2(0, 50), inner.size.x)
+
+	if party.is_empty():
+		return
+
+	var safe_actor_index := clampi(actor_index, 0, party.size() - 1)
+	var actor: Dictionary = party[safe_actor_index]
+
+	var card_height: float = clampf(area.size.y - 104.0, 140.0, 162.0)
+	var card := Rect2(Vector2(inner.position.x, area.end.y - 28.0 - card_height), Vector2(inner.size.x, card_height))
+	draw_style_box(_style(Color("#ffffff"), Color("#64bfff") if not battle_over else Color("#d6c49d"), 3, 12), card)
+
+	var portrait_size: float = clampf(card.size.y - 34.0, 96.0, 116.0)
+	var portrait_center := Vector2(card.position.x + 82.0, card.get_center().y)
+	var portrait := Rect2(portrait_center - Vector2.ONE * portrait_size * 0.5, Vector2(portrait_size, portrait_size))
+	_draw_actor_portrait(actor, portrait, font)
+
+	var text_x: float = portrait.end.x + 34.0
+	var text_width: float = maxf(150.0, card.end.x - text_x - 28.0)
+	var bar_width: float = text_width
+	var name_y: float = card.position.y + 43.0
+	var hp_label_y: float = card.position.y + 72.0
+	var hp_bar_y: float = card.position.y + 79.0
+	var mp_label_y: float = card.position.y + 105.0
+	var mp_bar_y: float = card.position.y + 112.0
+
+	draw_string(font, Vector2(text_x, name_y), String(actor["name"]), HORIZONTAL_ALIGNMENT_LEFT, text_width, 28, Color("#17253a"))
+	var hp_text := "HP " + str(int(actor["hp"])) + "/" + str(int(actor["max_hp"]))
+	draw_string(font, Vector2(text_x, hp_label_y), hp_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 16, Color("#52616f"))
+	var hp_ratio := float(actor["hp"]) / float(max(int(actor["max_hp"]), 1))
+	_draw_soft_bar(Rect2(Vector2(text_x, hp_bar_y), Vector2(bar_width, 13)), hp_ratio, Color("#62c66d"))
+	var mp_text := "MP " + str(int(actor["mp"])) + "/" + str(int(actor["max_mp"]))
+	draw_string(font, Vector2(text_x, mp_label_y), mp_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 16, Color("#52616f"))
+	var mp_ratio := float(actor["mp"]) / float(max(int(actor["max_mp"]), 1))
+	_draw_soft_bar(Rect2(Vector2(text_x, mp_bar_y), Vector2(bar_width, 13)), mp_ratio, Color("#4f8fe8"))
+
+
+func _draw_actor_portrait(actor: Dictionary, rect: Rect2, font: Font) -> void:
+	draw_style_box(_style(Color("#f4ead5"), Color("#d6c49d"), 3, 18), rect)
+	var texture_value: Variant = actor.get("texture", null)
+	if texture_value is Texture2D:
+		var texture: Texture2D = texture_value
+		var source := Rect2(0, 0, texture.get_width(), texture.get_height())
+		var region_value: Variant = actor.get("region", source)
+		if typeof(region_value) == TYPE_RECT2:
+			source = region_value
+		var face_size := source.size.x * 0.62
+		var face_source := Rect2(
+			source.position + Vector2(source.size.x * 0.10, source.size.y * 0.00),
+			Vector2(face_size, face_size)
+		)
+		var draw_rect := rect.grow(-7)
+		var scale: float = max(draw_rect.size.x / face_source.size.x, draw_rect.size.y / face_source.size.y)
+		var draw_size := face_source.size * scale
+		var draw_pos := draw_rect.position + (draw_rect.size - draw_size) * 0.5
+		draw_texture_rect_region(texture, Rect2(draw_pos, draw_size), face_source)
+		draw_style_box(_style(Color(1, 1, 1, 0), Color("#d6c49d"), 3, 18), rect)
+	else:
+		draw_string(font, rect.position + Vector2(0, rect.size.y * 0.62), String(actor.get("name", "?")).substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 42, Color("#17253a"))
+
+
+func _draw_separator_line(origin: Vector2, width: float) -> void:
+	draw_line(origin, origin + Vector2(width, 0), Color("#d6c49d"), 1.2, true)
+
+
+func _draw_soft_bar(rect: Rect2, ratio: float, color: Color) -> void:
+	draw_style_box(_style(Color("#e4dcc8"), Color("#c8b88f"), 0, 4), rect)
+	draw_style_box(_style(color, color, 0, 4), Rect2(rect.position, Vector2(rect.size.x * clampf(ratio, 0.0, 1.0), rect.size.y)))
+
+
+func _mana_restore_for_actor(actor: Dictionary) -> int:
+	return min(MANA_RESTORE_AMOUNT, int(actor.get("max_mp", MANA_RESTORE_AMOUNT)))
+
+
+func _initialize_planned_actions() -> void:
+	planned_actions.clear()
+	planned_order.clear()
+	for index: int in range(party.size()):
+		if int(party[index].get("hp", 0)) > 0:
+			planned_actions[index] = _default_plan_for_actor(index)
+	actor_index = _next_alive_party_index(0)
+	if actor_index >= 0:
+		_load_selected_actor_plan()
+
+
+func _default_plan_for_actor(index: int) -> Dictionary:
+	if index < 0 or index >= party.size():
+		return {"action": "skill", "skill_index": 0, "target_index": _first_alive_enemy_index()}
+	var actor: Dictionary = party[index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	var skill_index := 0
+	var can_use_skill := false
+	for candidate: int in range(min(skills.size(), 4)):
+		var skill: Dictionary = skills[candidate]
+		if int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0)):
+			skill_index = candidate
+			can_use_skill = true
+			break
+	if not can_use_skill:
+		return {"action": "mana", "skill_index": skill_index, "target_index": _first_alive_enemy_index()}
+	return {"action": "skill", "skill_index": skill_index, "target_index": _first_alive_enemy_index()}
+
+
+func _plan_for_actor(index: int) -> Dictionary:
+	if not planned_actions.has(index):
+		planned_actions[index] = _default_plan_for_actor(index)
+	return planned_actions[index]
+
+
+func _select_actor(index: int) -> void:
+	if index < 0 or index >= party.size():
+		return
+	if int(party[index].get("hp", 0)) <= 0:
+		return
+	actor_index = index
+	_mark_actor_in_order(index)
+	_load_selected_actor_plan()
+
+
+func _load_selected_actor_plan() -> void:
+	if actor_index < 0 or actor_index >= party.size():
+		return
+	var plan := _plan_for_actor(actor_index)
+	selected_action = String(plan.get("action", "skill"))
+	if selected_action != "mana":
+		selected_action = "skill"
+	var actor: Dictionary = party[actor_index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	selected_skill_index = clampi(int(plan.get("skill_index", 0)), 0, max(min(skills.size(), 4) - 1, 0))
+
+
+func _mark_actor_in_order(index: int) -> void:
+	if index < 0 or index >= party.size():
+		return
+	if planned_order.has(index):
+		return
+	planned_order.append(index)
+
+
+func _actor_order_number(index: int) -> int:
+	for order_index: int in range(planned_order.size()):
+		if planned_order[order_index] == index:
+			return order_index + 1
+	return 0
+
+
+func _set_planned_skill(skill_index: int) -> void:
+	if actor_index < 0 or actor_index >= party.size():
+		return
+	var actor: Dictionary = party[actor_index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	if skill_index < 0 or skill_index >= min(skills.size(), 4):
+		return
+	var current_plan := _plan_for_actor(actor_index)
+	var target_index := int(current_plan.get("target_index", _first_alive_enemy_index()))
+	if not _is_enemy_alive(target_index):
+		target_index = _first_alive_enemy_index()
+	selected_action = "skill"
+	selected_skill_index = skill_index
+	planned_actions[actor_index] = {
+		"action": "skill",
+		"skill_index": skill_index,
+		"target_index": target_index
+	}
+	_mark_actor_in_order(actor_index)
+
+
+func _set_planned_mana(index: int) -> void:
+	if index < 0 or index >= party.size():
+		return
+	selected_action = "mana"
+	planned_actions[index] = {
+		"action": "mana",
+		"skill_index": selected_skill_index,
+		"target_index": _first_alive_enemy_index()
+	}
+	_mark_actor_in_order(index)
+
+
+func _set_planned_target(enemy_index: int) -> void:
+	if actor_index < 0 or actor_index >= party.size():
+		return
+	if not _is_enemy_alive(enemy_index):
+		return
+	var plan := _plan_for_actor(actor_index)
+	plan["action"] = "skill"
+	plan["skill_index"] = selected_skill_index
+	plan["target_index"] = enemy_index
+	planned_actions[actor_index] = plan
+	selected_action = "skill"
+	_mark_actor_in_order(actor_index)
+
+
+func _planned_target_for_actor(index: int) -> int:
+	if index < 0 or index >= party.size():
+		return _first_alive_enemy_index()
+	var plan := _plan_for_actor(index)
+	var target_index := int(plan.get("target_index", _first_alive_enemy_index()))
+	if not _is_enemy_alive(target_index):
+		return _first_alive_enemy_index()
+	return target_index
+
+
+func _planned_skill_for_actor(index: int) -> Dictionary:
+	if index < 0 or index >= party.size():
+		return {}
+	var plan := _plan_for_actor(index)
+	if String(plan.get("action", "skill")) != "skill":
+		return {}
+	var actor: Dictionary = party[index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	var skill_index := int(plan.get("skill_index", 0))
+	if skill_index < 0 or skill_index >= min(skills.size(), 4):
+		return {}
+	return skills[skill_index]
+
+
+func _planned_skill_hits_all(index: int) -> bool:
+	var skill := _planned_skill_for_actor(index)
+	return not skill.is_empty() and StudentDatabase.is_area_skill(skill)
+
+
+func _target_name_for_actor(index: int) -> String:
+	if _planned_skill_hits_all(index):
+		return "대상 전체"
+	var target_index := _planned_target_for_actor(index)
+	if target_index >= 0 and target_index < enemies.size():
+		return "대상 " + String(enemies[target_index].get("name", "적"))
+	return "대상 없음"
+
+
+func _turn_party_order() -> PackedInt32Array:
+	var order := PackedInt32Array()
+	for index: int in planned_order:
+		if int(index) >= 0 and int(index) < party.size() and int(party[index].get("hp", 0)) > 0 and not order.has(index):
+			order.append(index)
+	for index: int in range(party.size()):
+		if int(party[index].get("hp", 0)) > 0 and not order.has(index):
+			order.append(index)
+	return order
+
+
+func _refresh_enemy_intents() -> void:
+	enemy_intents.clear()
+	for enemy_index: int in _alive_enemy_indices():
+		var enemy: Dictionary = enemies[enemy_index]
+		enemy_intents[enemy_index] = _enemy_intent(enemy)
+
+
+func _enemy_intent_for_index(enemy_index: int, enemy: Dictionary) -> Dictionary:
+	if enemy_intents.has(enemy_index):
+		var cached: Dictionary = enemy_intents[enemy_index]
+		return cached.duplicate(true)
+	return _enemy_intent(enemy)
+
+
+func _enemy_intent(enemy: Dictionary) -> Dictionary:
+	var options := _enemy_intent_options(enemy)
+	var best_intent: Dictionary = options[0]
+	var best_score := -99999.0
+	for option: Dictionary in options:
+		var intent := _normalized_enemy_intent(enemy, option)
+		var score := _score_enemy_intent(enemy, intent)
+		if score > best_score:
+			best_score = score
+			best_intent = intent
+	return best_intent
+
+
+func _enemy_intent_options(enemy: Dictionary) -> Array[Dictionary]:
+	var pattern_value: Variant = enemy.get("pattern", [])
+	var options: Array[Dictionary] = []
+	if typeof(pattern_value) == TYPE_ARRAY:
+		for item: Variant in pattern_value:
+			if typeof(item) == TYPE_DICTIONARY:
+				options.append((item as Dictionary).duplicate(true))
+	if options.is_empty():
+		options.append({"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0})
+	return options
+
+
+func _normalized_enemy_intent(enemy: Dictionary, raw_intent: Dictionary) -> Dictionary:
+	var intent := raw_intent.duplicate(true)
+	var kind := String(intent.get("kind", "attack"))
+	if kind == "guard":
+		intent["value"] = int(intent.get("shield", 6))
+	elif kind == "charge":
+		intent["value"] = int(intent.get("bonus", 50))
+	else:
+		var multiplier := float(intent.get("multiplier", 1.0))
+		var damage: int = max(1, int(round(float(enemy.get("attack", 1)) * multiplier)))
+		var bonus := int(enemy.get("next_attack_bonus_percent", 0))
+		if bonus > 0:
+			damage = max(1, int(ceil(float(damage) * (100.0 + float(bonus)) / 100.0)))
+		intent["value"] = damage
+	return intent
+
+
+func _score_enemy_intent(enemy: Dictionary, intent: Dictionary) -> float:
+	var kind := String(intent.get("kind", "attack"))
+	var enemy_hp_ratio := _enemy_hp_ratio(enemy)
+	var shield := int(enemy.get("shield", 0))
+	var last_kind := String(enemy.get("last_intent_kind", ""))
+	var charged := int(enemy.get("next_attack_bonus_percent", 0)) > 0
+	var score := 0.0
+
+	match kind:
+		"guard":
+			score = 18.0
+			if enemy_hp_ratio <= 0.35:
+				score += 34.0
+			elif enemy_hp_ratio <= 0.60:
+				score += 16.0
+			if shield <= 0:
+				score += 10.0
+			else:
+				score -= float(shield) * 3.0
+			if charged:
+				score -= 28.0
+			if last_kind == "guard":
+				score -= 36.0
+		"charge":
+			score = 16.0
+			if charged:
+				score -= 70.0
+			if enemy_hp_ratio <= 0.35:
+				score -= 24.0
+			if last_kind == "charge":
+				score -= 32.0
+			if _alive_party_count() >= 2:
+				score += 6.0
+			if _best_enemy_attack_damage(enemy) >= _lowest_party_effective_hp():
+				score -= 22.0
+		_:
+			var damage := int(intent.get("value", enemy.get("attack", 1)))
+			score = 22.0 + float(damage) * 0.9
+			if charged:
+				score += 22.0
+			if _can_enemy_kill_party_member(damage):
+				score += 45.0
+			if enemy_hp_ratio <= 0.35:
+				score += 10.0
+			if last_kind == "attack":
+				score -= 3.0
+
+	return score
+
+
+func _enemy_hp_ratio(enemy: Dictionary) -> float:
+	return float(enemy.get("hp", 0)) / float(max(int(enemy.get("max_hp", 1)), 1))
+
+
+func _alive_party_count() -> int:
+	var count := 0
+	for actor: Dictionary in party:
+		if int(actor.get("hp", 0)) > 0:
+			count += 1
+	return count
+
+
+func _lowest_party_effective_hp() -> int:
+	var best := 999999
+	for actor: Dictionary in party:
+		if int(actor.get("hp", 0)) <= 0:
+			continue
+		var effective_hp := int(actor.get("hp", 0)) + int(actor.get("shield", 0))
+		best = min(best, effective_hp)
+	return 0 if best == 999999 else best
+
+
+func _can_enemy_kill_party_member(damage: int) -> bool:
+	for actor: Dictionary in party:
+		if int(actor.get("hp", 0)) <= 0:
+			continue
+		var effective_hp := int(actor.get("hp", 0)) + int(actor.get("shield", 0))
+		if effective_hp <= damage:
+			return true
+	return false
+
+
+func _best_enemy_attack_damage(enemy: Dictionary) -> int:
+	var best := 0
+	for option: Dictionary in _enemy_intent_options(enemy):
+		if String(option.get("kind", "attack")) == "attack":
+			var intent := _normalized_enemy_intent(enemy, option)
+			best = max(best, int(intent.get("value", 0)))
+	return best
+
+
+func _use_skill(skill_index: int) -> void:
+	if action_locked or battle_over:
+		return
+	_set_planned_skill(skill_index)
+	_commit_planned_turn()
+
+
+func _use_mana_recharge() -> void:
+	if action_locked or battle_over:
+		return
+	if actor_index < 0 or actor_index >= party.size():
+		return
+	_set_planned_mana(actor_index)
+	_commit_planned_turn()
+
+
+func _commit_planned_turn() -> void:
+	if action_locked or battle_over:
+		return
+	action_locked = true
+	_reset_skill_press()
+	_reset_unit_press()
+	_close_skill_info()
+	_close_unit_info()
+	await _player_turn_sequence()
+	if not active:
+		action_locked = false
+		return
+	if _check_victory():
+		_finish_battle(true)
+		action_locked = false
+		return
+	await _enemy_turn_sequence()
+	if battle_over:
+		action_locked = false
+		return
+	_initialize_planned_actions()
+	action_locked = false
+	queue_redraw()
+
+
+func _player_turn_sequence() -> void:
+	var order := _turn_party_order()
+	for current_actor_index: int in order:
+		if not active or battle_over:
+			return
+		if current_actor_index < 0 or current_actor_index >= party.size():
+			continue
+		if int(party[current_actor_index].get("hp", 0)) <= 0:
+			continue
+		if _first_alive_enemy_index() < 0:
+			return
+
+		actor_index = current_actor_index
+		_load_selected_actor_plan()
+		var plan := _plan_for_actor(current_actor_index)
+		if String(plan.get("action", "skill")) == "mana":
+			_apply_mana_recharge(current_actor_index)
+		else:
+			_apply_planned_skill(current_actor_index, plan)
+		queue_redraw()
+		await get_tree().create_timer(PLAYER_ACTION_PAUSE).timeout
+		if _check_victory():
+			return
+
+
+func _apply_mana_recharge(user_index: int) -> void:
+	if user_index < 0 or user_index >= party.size():
+		return
+	var actor: Dictionary = party[user_index]
+	var restore := _mana_restore_for_actor(actor)
+	var before_mp := int(actor["mp"])
+	actor["mp"] = min(int(actor["max_mp"]), before_mp + restore)
+	party[user_index] = actor
+	var gained := int(actor["mp"]) - before_mp
+	_spawn_support_effect(_party_position(user_index, party.size()), "마나 +" + str(gained))
+	_push_log(String(actor["name"]) + " · 마나 보충 " + str(gained))
+
+
+func _apply_planned_skill(user_index: int, plan: Dictionary) -> void:
+	if user_index < 0 or user_index >= party.size():
+		return
+	var actor: Dictionary = party[user_index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	var skill_index := int(plan.get("skill_index", 0))
+	if skill_index < 0 or skill_index >= min(skills.size(), 4):
+		_apply_mana_recharge(user_index)
+		return
+	var skill: Dictionary = skills[skill_index]
+	var mp_cost := int(skill.get("mp_cost", 0))
+	if int(actor["mp"]) < mp_cost:
+		_push_log(String(actor["name"]) + " · MP 부족")
+		_apply_mana_recharge(user_index)
+		return
+
+	actor["mp"] = int(actor["mp"]) - mp_cost
+	party[user_index] = actor
+
+	if String(skill.get("damage_type", "보조")) == "보조":
+		_apply_support_skill(user_index, skill)
+	else:
+		_apply_attack_skill(user_index, skill, int(plan.get("target_index", -1)))
+
+
+func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int = -1) -> void:
+	if StudentDatabase.is_area_skill(skill):
+		_apply_area_attack_skill(user_index, skill)
+		return
+
+	if not _is_enemy_alive(target_index):
+		target_index = _first_alive_enemy_index()
+	if target_index < 0:
+		return
+
+	var actor: Dictionary = party[user_index]
+	var enemy: Dictionary = enemies[target_index]
+	var alive_before := _alive_enemy_indices()
+	var target_slot := _enemy_slot_for_index(target_index, alive_before)
+	var from_position := _party_position(user_index, party.size())
+	var target_position := _enemy_position(target_slot, max(alive_before.size(), 1))
+	var damage_type := String(skill.get("damage_type", "고정"))
+	var relation := StudentDatabase.damage_relation(skill, enemy)
+	var damage := StudentDatabase.calculate_skill_damage(actor, skill, enemy)
+	damage = _apply_next_damage_bonus(user_index, actor, damage)
+	var extra_log := PackedStringArray()
+	var shield_break := int(StudentDatabase.skill_utility(skill, "break_shield", 0))
+	if shield_break > 0 and int(enemy.get("shield", 0)) > 0:
+		var broken: int = min(int(enemy.get("shield", 0)), shield_break)
+		enemy["shield"] = int(enemy.get("shield", 0)) - broken
+		extra_log.append("방어 -" + str(broken))
+
+	var shield := int(enemy.get("shield", 0))
+	if shield > 0 and not bool(StudentDatabase.skill_utility(skill, "pierce_shield", false)):
+		var blocked: int = min(shield, damage)
+		damage -= blocked
+		enemy["shield"] = shield - blocked
+	elif shield > 0:
+		extra_log.append("방어 무시")
+
+	enemy["hp"] = max(0, int(enemy["hp"]) - damage)
+	enemies[target_index] = enemy
+
+	actor = party[user_index]
+	var self_shield := int(StudentDatabase.skill_utility(skill, "self_shield", 0))
+	if self_shield > 0:
+		actor["shield"] = int(actor.get("shield", 0)) + self_shield
+		extra_log.append("방어 +" + str(self_shield))
+	var restore_mp := int(StudentDatabase.skill_utility(skill, "restore_mp_on_hit", 0))
+	if restore_mp > 0:
+		var before_mp := int(actor.get("mp", 0))
+		actor["mp"] = min(int(actor.get("max_mp", before_mp)), before_mp + restore_mp)
+		var gained_mp := int(actor.get("mp", 0)) - before_mp
+		if gained_mp > 0:
+			extra_log.append("MP +" + str(gained_mp))
+	party[user_index] = actor
+
+	_spawn_attack_effect(from_position, target_position, damage, damage_type, relation, user_index, -1, target_index)
+	var suffix := ""
+	if not extra_log.is_empty():
+		suffix = " (" + ", ".join(extra_log) + ")"
+	_push_log(String(actor["name"]) + " · " + String(skill["name"]) + " " + str(damage) + suffix)
+
+
+func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
+	if _first_alive_enemy_index() < 0:
+		return
+
+	var actor: Dictionary = party[user_index]
+	var alive_before := _alive_enemy_indices()
+	var from_position := _party_position(user_index, party.size())
+	var damage_type := String(skill.get("damage_type", "고정"))
+	var bonus := int(actor.get("damage_bonus_percent", 0))
+	if bonus > 0:
+		actor["damage_bonus_percent"] = 0
+		party[user_index] = actor
+
+	var total_damage := 0
+	var hit_count := 0
+	var shield_broken_total := 0
+	var pierced_shield := false
+	for slot: int in range(alive_before.size()):
+		var current_target_index: int = alive_before[slot]
+		if not _is_enemy_alive(current_target_index):
+			continue
+		var enemy: Dictionary = enemies[current_target_index]
+		var relation := StudentDatabase.damage_relation(skill, enemy)
+		var damage := StudentDatabase.calculate_skill_damage(actor, skill, enemy)
+		if bonus > 0:
+			damage = max(1, int(ceil(float(damage) * (100.0 + float(bonus)) / 100.0)))
+
+		var shield_break := int(StudentDatabase.skill_utility(skill, "break_shield", 0))
+		if shield_break > 0 and int(enemy.get("shield", 0)) > 0:
+			var broken: int = min(int(enemy.get("shield", 0)), shield_break)
+			enemy["shield"] = int(enemy.get("shield", 0)) - broken
+			shield_broken_total += broken
+
+		var shield := int(enemy.get("shield", 0))
+		if shield > 0 and not bool(StudentDatabase.skill_utility(skill, "pierce_shield", false)):
+			var blocked: int = min(shield, damage)
+			damage -= blocked
+			enemy["shield"] = shield - blocked
+		elif shield > 0:
+			pierced_shield = true
+
+		enemy["hp"] = max(0, int(enemy["hp"]) - damage)
+		enemies[current_target_index] = enemy
+		total_damage += damage
+		hit_count += 1
+
+		var target_position := _enemy_position(slot, max(alive_before.size(), 1))
+		_spawn_attack_effect(from_position, target_position, damage, damage_type, relation, user_index, -1, current_target_index)
+
+	if hit_count <= 0:
+		return
+
+	actor = party[user_index]
+	var extra_log := PackedStringArray()
+	extra_log.append("전체 " + str(hit_count) + "명")
+	if shield_broken_total > 0:
+		extra_log.append("방어 -" + str(shield_broken_total))
+	if pierced_shield:
+		extra_log.append("방어 무시")
+	var self_shield := int(StudentDatabase.skill_utility(skill, "self_shield", 0))
+	if self_shield > 0:
+		actor["shield"] = int(actor.get("shield", 0)) + self_shield
+		extra_log.append("방어 +" + str(self_shield))
+	var restore_mp := int(StudentDatabase.skill_utility(skill, "restore_mp_on_hit", 0))
+	if restore_mp > 0:
+		var before_mp := int(actor.get("mp", 0))
+		actor["mp"] = min(int(actor.get("max_mp", before_mp)), before_mp + restore_mp)
+		var gained_mp := int(actor.get("mp", 0)) - before_mp
+		if gained_mp > 0:
+			extra_log.append("MP +" + str(gained_mp))
+	party[user_index] = actor
+
+	_push_log(String(actor["name"]) + " · " + String(skill["name"]) + " 총 " + str(total_damage) + " (" + ", ".join(extra_log) + ")")
+
+
+func _apply_support_skill(user_index: int, skill: Dictionary) -> void:
+	var actor: Dictionary = party[user_index]
+	match String(skill.get("effect_type", "shield")):
+		"heal":
+			var target_index := _lowest_hp_party_index()
+			if target_index >= 0:
+				var target: Dictionary = party[target_index]
+				var heal := int(skill.get("heal", 14))
+				target["hp"] = min(int(target["max_hp"]), int(target["hp"]) + heal)
+				party[target_index] = target
+				_spawn_support_effect(_party_position(target_index, party.size()), "회복")
+				_push_log(String(actor["name"]) + " · 회복 " + str(heal))
+		"mp_restore":
+			var restore := int(skill.get("restore_mp", 0))
+			var before_mp := int(actor["mp"])
+			actor["mp"] = min(int(actor["max_mp"]), before_mp + restore)
+			party[user_index] = actor
+			_spawn_support_effect(_party_position(user_index, party.size()), "MP +" + str(int(actor["mp"]) - before_mp))
+			_push_log(String(actor["name"]) + " · MP 회복 " + str(int(actor["mp"]) - before_mp))
+		"damage_reduction":
+			var reduction := int(skill.get("damage_reduction_percent", 0))
+			actor["damage_reduction_percent"] = max(int(actor.get("damage_reduction_percent", 0)), reduction)
+			party[user_index] = actor
+			_spawn_support_effect(_party_position(user_index, party.size()), "피해 -" + str(reduction) + "%")
+			_push_log(String(actor["name"]) + " · 피해 " + str(reduction) + "% 감소")
+		"damage_bonus":
+			var bonus := int(skill.get("damage_bonus_percent", 0))
+			actor["damage_bonus_percent"] = max(int(actor.get("damage_bonus_percent", 0)), bonus)
+			party[user_index] = actor
+			_spawn_support_effect(_party_position(user_index, party.size()), "피해 +" + str(bonus) + "%")
+			_push_log(String(actor["name"]) + " · 다음 공격 +" + str(bonus) + "%")
+		_:
+			var shield := int(skill.get("shield", 6))
+			actor["shield"] = int(actor.get("shield", 0)) + shield
+			party[user_index] = actor
+			_spawn_support_effect(_party_position(user_index, party.size()), "방어 +" + str(shield))
+			_push_log(String(actor["name"]) + " · 피해 " + str(shield) + " 감소")
+
+
+func _apply_next_damage_bonus(user_index: int, actor: Dictionary, damage: int) -> int:
+	var bonus := int(actor.get("damage_bonus_percent", 0))
+	if bonus <= 0:
+		return damage
+	var boosted: int = max(1, int(ceil(float(damage) * (100.0 + float(bonus)) / 100.0)))
+	actor["damage_bonus_percent"] = 0
+	party[user_index] = actor
+	return boosted
+
+
+func _advance_turn_after_player() -> void:
+	await _enemy_turn_sequence()
+	if battle_over:
+		action_locked = false
+		return
+	var next_index := _next_alive_party_index(actor_index + 1)
+	if next_index < 0:
+		next_index = _next_alive_party_index(0)
+	actor_index = next_index
+	selected_skill_index = 0
+	selected_action = "skill"
+	action_locked = false
+	queue_redraw()
+
+
+func _enemy_turn_sequence() -> void:
+	var alive_enemies := _alive_enemy_indices()
+	for enemy_slot: int in range(alive_enemies.size()):
+		var enemy_index: int = alive_enemies[enemy_slot]
+		var enemy: Dictionary = enemies[enemy_index]
+		var intent := _enemy_intent_for_index(enemy_index, enemy)
+		var kind := String(intent.get("kind", "attack"))
+		if kind == "guard":
+			var guard_value := int(intent.get("value", 6))
+			enemy["shield"] = int(enemy.get("shield", 0)) + guard_value
+			enemy["turn_index"] = int(enemy.get("turn_index", 0)) + 1
+			enemy["last_intent_kind"] = kind
+			enemies[enemy_index] = enemy
+			_spawn_support_effect(_enemy_position(enemy_slot, alive_enemies.size()), "방어 +" + str(guard_value))
+			_push_log(String(enemy["name"]) + " 방어 +" + str(guard_value))
+		elif kind == "charge":
+			var bonus := int(intent.get("value", 50))
+			enemy["next_attack_bonus_percent"] = int(enemy.get("next_attack_bonus_percent", 0)) + bonus
+			enemy["turn_index"] = int(enemy.get("turn_index", 0)) + 1
+			enemy["last_intent_kind"] = kind
+			enemies[enemy_index] = enemy
+			_spawn_support_effect(_enemy_position(enemy_slot, alive_enemies.size()), "공격 +" + str(bonus) + "%")
+			_push_log(String(enemy["name"]) + " 힘 모으기")
+		else:
+			var damage := int(intent.get("value", enemy.get("attack", 1)))
+			var target_index := _enemy_target_index_for_damage(damage)
+			if target_index < 0:
+				_finish_battle(false)
+				return
+			var target: Dictionary = party[target_index]
+			var was_alive := int(target.get("hp", 0)) > 0
+			if int(enemy.get("next_attack_bonus_percent", 0)) > 0:
+				enemy["next_attack_bonus_percent"] = 0
+			var shield := int(target.get("shield", 0))
+			if shield > 0:
+				var blocked: int = min(shield, damage)
+				damage -= blocked
+				target["shield"] = shield - blocked
+			var reduction := int(target.get("damage_reduction_percent", 0))
+			if reduction > 0:
+				damage = max(0, int(ceil(float(damage) * (100.0 - float(reduction)) / 100.0)))
+			target["hp"] = max(0, int(target["hp"]) - damage)
+			party[target_index] = target
+			enemy["turn_index"] = int(enemy.get("turn_index", 0)) + 1
+			enemy["last_intent_kind"] = kind
+			enemies[enemy_index] = enemy
+			var damage_type := String(intent.get("damage_type", "물리"))
+			_spawn_attack_effect(_enemy_position(enemy_slot, alive_enemies.size()), _party_position(target_index, party.size()), damage, damage_type, "normal", -1, target_index)
+			if was_alive and int(target["hp"]) <= 0:
+				_spawn_death_effect(target_index)
+			_push_log(String(enemy["name"]) + " 공격 " + str(damage))
+		queue_redraw()
+		await get_tree().create_timer(ENEMY_ACTION_PAUSE).timeout
+		if _first_alive_party_index() < 0:
+			_finish_battle(false)
+			return
+	_clear_turn_damage_reductions()
+	_refresh_enemy_intents()
+
+
+func _clear_turn_damage_reductions() -> void:
+	for index: int in range(party.size()):
+		var actor: Dictionary = party[index]
+		if int(actor.get("damage_reduction_percent", 0)) > 0:
+			actor["damage_reduction_percent"] = 0
+			party[index] = actor
+
+
+func _finish_battle(result: bool) -> void:
+	battle_over = true
+	victory = result
+	action_locked = false
+	_push_log("승리" if result else "패배")
+	queue_redraw()
+
+
+func _close_battle() -> void:
+	active = false
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reset_skill_press()
+	_reset_unit_press()
+	_close_skill_info()
+	_close_unit_info()
+	battle_finished.emit(victory)
+
+
+func _build_party(party_ids: PackedStringArray, ayoung_skill_ids: PackedStringArray, student_states: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for student_id: String in party_ids:
+		var student := StudentDatabase.get_student_by_id(student_id)
+		if student.is_empty():
+			continue
+		result.append(_party_actor_from_student(student_id, student, ayoung_skill_ids, student_states))
+	if result.is_empty():
+		var fallback := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+		result.append(_party_actor_from_student(ROOT_STUDENT_ID, fallback, ayoung_skill_ids, student_states))
+	return result
+
+
+func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_skill_ids: PackedStringArray, student_states: Dictionary) -> Dictionary:
+	var state: Dictionary = student_states.get(student_id, {})
+	var max_hp := int(state.get("max_hp", student["max_hp"]))
+	var max_mp := int(state.get("max_mp", student["max_mp"]))
+	var hp := clampi(int(state.get("hp", student["hp"])), 0, max_hp)
+	var mp := clampi(int(state.get("mp", student["mp"])), 0, max_mp)
+	return {
+		"id": student_id,
+		"name": String(student["name"]),
+		"role": String(student["fantasy_class"]),
+		"level": int(state.get("level", student["level"])),
+		"hp": hp,
+		"max_hp": max_hp,
+		"mp": mp,
+		"max_mp": max_mp,
+		"attack": int(state.get("attack", student.get("attack", 1))),
+		"magic": int(state.get("magic", student.get("magic", 1))),
+		"shield": 0,
+		"damage_reduction_percent": 0,
+		"damage_bonus_percent": 0,
+		"texture": student.get("texture", null),
+		"region": student.get("region", Rect2()),
+		"attack_sheet": student.get("attack_sheet", null),
+		"attack_frame_count": int(student.get("attack_frame_count", 0)),
+		"attack_pose_texture": student.get("attack_pose_texture", null),
+		"magic_pose_texture": student.get("magic_pose_texture", null),
+		"magic_sheet": student.get("magic_sheet", null),
+		"magic_frame_count": int(student.get("magic_frame_count", 0)),
+		"hit_pose_texture": student.get("hit_pose_texture", null),
+		"death_sheet": student.get("death_sheet", null),
+		"death_frame_count": int(student.get("death_frame_count", 0)),
+		"skills": _equipped_skills(student, ayoung_skill_ids)
+	}
+
+
+func _equipped_skills(student: Dictionary, ayoung_skill_ids: PackedStringArray) -> Array[Dictionary]:
+	var student_id := String(student.get("id", ""))
+	if student_id != ROOT_STUDENT_ID or ayoung_skill_ids.is_empty():
+		return StudentDatabase.get_equipped_skills(student)
+
+	var skills: Array[Dictionary] = []
+	for skill_id: String in ayoung_skill_ids:
+		var skill := StudentDatabase.get_skill_by_id(student, skill_id)
+		if not skill.is_empty():
+			skills.append(skill)
+	return skills if not skills.is_empty() else StudentDatabase.get_equipped_skills(student)
+
+
+func _build_enemies(kind: String, floor: int) -> Array[Dictionary]:
+	var routed := _build_enemy_set(kind, floor, encounter_battle_index)
+	if not routed.is_empty():
+		return routed
+
+	var result: Array[Dictionary] = []
+	var level_bonus: int = max(floor, 0)
+	match kind:
+		"boss":
+			result.append(_enemy("균열 문지기", 150 + level_bonus * 7, 13 + level_bonus / 3, "마법", "물리", [
+				{"kind": "attack", "label": "균열타", "damage_type": "마법", "multiplier": 1.0},
+				{"kind": "guard", "label": "보호막", "shield": 10},
+				{"kind": "attack", "label": "붕괴", "damage_type": "마법", "multiplier": 1.6}
+			], ENEMY_BOSS_TEXTURE, 270.0))
+		"elite":
+			result.append(_enemy("검은 완장", 62 + level_bonus * 5, 9 + level_bonus / 4, "물리", "마법", [
+				{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
+				{"kind": "guard", "label": "방어", "shield": 7},
+				{"kind": "attack", "label": "강공격", "damage_type": "물리", "multiplier": 1.45}
+			], ENEMY_ELITE_TEXTURE, 235.0))
+			result.append(_enemy("그림자 짐승", 48 + level_bonus * 4, 7 + level_bonus / 4, "마법", "물리", [
+				{"kind": "attack", "label": "할퀴기", "damage_type": "물리", "multiplier": 1.0},
+				{"kind": "charge", "label": "힘 모으기", "bonus": 50},
+				{"kind": "attack", "label": "덮치기", "damage_type": "물리", "multiplier": 1.25}
+			], ENEMY_BEAST_TEXTURE, 150.0))
+		_:
+			var weakness := "물리" if floor % 2 == 0 else "마법"
+			var resistance := "마법" if weakness == "물리" else "물리"
+			result.append(_enemy("낯선 그림자", 34 + level_bonus * 4, 6 + level_bonus / 5, weakness, resistance, [
+				{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
+				{"kind": "guard", "label": "웅크림", "shield": 4},
+				{"kind": "attack", "label": "강공격", "damage_type": "물리", "multiplier": 1.3}
+			], ENEMY_BEAST_TEXTURE, 145.0))
+			if floor >= 5:
+				result.append(_enemy("작은 균열", 24 + level_bonus * 3, 5 + level_bonus / 5, "마법", "물리", [
+					{"kind": "attack", "label": "마력탄", "damage_type": "마법", "multiplier": 1.0},
+					{"kind": "attack", "label": "불안정 폭발", "damage_type": "마법", "multiplier": 1.35}
+				], ENEMY_BEAST_TEXTURE, 118.0))
+	return result
+
+
+func _build_enemy_set(kind: String, floor: int, battle_index: int) -> Array[Dictionary]:
+	var level_bonus: int = max(floor, 0)
+	if kind == "boss":
+		return _boss_enemy_set(level_bonus)
+	if kind == "elite":
+		return _elite_enemy_set(level_bonus, battle_index)
+	if battle_index < 3:
+		return _easy_enemy_set(battle_index, level_bonus)
+	return _normal_enemy_set(level_bonus, battle_index)
+
+
+func _easy_enemy_set(battle_index: int, level_bonus: int) -> Array[Dictionary]:
+	var set_index := battle_index % 3
+	match set_index:
+		0:
+			return [
+				_enemy("흐릿한 그림자", 24 + level_bonus * 2, 4 + level_bonus / 6, "물리", "마법", [
+					{"kind": "attack", "label": "툭 치기", "damage_type": "물리", "multiplier": 0.85},
+					{"kind": "guard", "label": "웅크림", "shield": 2},
+					{"kind": "attack", "label": "할퀴기", "damage_type": "물리", "multiplier": 1.0}
+				], ENEMY_BEAST_TEXTURE, 122.0)
+			]
+		1:
+			return [
+				_enemy("작은 균열", 22 + level_bonus * 2, 4 + level_bonus / 6, "마법", "물리", [
+					{"kind": "attack", "label": "작은 빛", "damage_type": "마법", "multiplier": 0.85},
+					{"kind": "attack", "label": "공격", "damage_type": "마법", "multiplier": 1.0}
+				], ENEMY_BEAST_TEXTURE, 112.0)
+			]
+		_:
+			return [
+				_enemy("희미한 그림자", 18 + level_bonus * 2, 3 + level_bonus / 7, "물리", "마법", [
+					{"kind": "attack", "label": "치기", "damage_type": "물리", "multiplier": 0.8},
+					{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0}
+				], ENEMY_BEAST_TEXTURE, 104.0),
+				_enemy("균열 조각", 16 + level_bonus * 2, 3 + level_bonus / 7, "마법", "물리", [
+					{"kind": "attack", "label": "마력 조각", "damage_type": "마법", "multiplier": 0.8},
+					{"kind": "guard", "label": "방어", "shield": 1}
+				], ENEMY_BEAST_TEXTURE, 96.0)
+			]
+
+
+func _normal_enemy_set(level_bonus: int, battle_index: int) -> Array[Dictionary]:
+	var tier := 0
+	if level_bonus >= 9:
+		tier = 2
+	elif level_bonus >= 5:
+		tier = 1
+	var set_index := (level_bonus + battle_index * 2) % (4 + tier)
+	match set_index:
+		0:
+			return [
+				_enemy("복도 그림자", 34 + level_bonus * 4, 6 + level_bonus / 5, "물리", "마법", [
+					{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
+					{"kind": "guard", "label": "웅크림", "shield": 4 + tier},
+					{"kind": "attack", "label": "강공격", "damage_type": "물리", "multiplier": 1.25}
+				], ENEMY_BEAST_TEXTURE, 145.0 + tier * 8.0)
+			]
+		1:
+			return [
+				_enemy("작은 균열", 24 + level_bonus * 3, 5 + level_bonus / 5, "마법", "물리", [
+					{"kind": "attack", "label": "마력탄", "damage_type": "마법", "multiplier": 1.0},
+					{"kind": "attack", "label": "불안정 폭발", "damage_type": "마법", "multiplier": 1.25}
+				], ENEMY_BEAST_TEXTURE, 118.0),
+				_enemy("떠도는 그림자", 26 + level_bonus * 3, 5 + level_bonus / 5, "물리", "마법", [
+					{"kind": "attack", "label": "할퀴기", "damage_type": "물리", "multiplier": 0.95},
+					{"kind": "guard", "label": "방어", "shield": 3 + tier}
+				], ENEMY_BEAST_TEXTURE, 126.0)
+			]
+		2:
+			return [
+				_enemy("뒤틀린 책상", 42 + level_bonus * 4, 5 + level_bonus / 6, "마법", "물리", [
+					{"kind": "guard", "label": "책상 방어", "shield": 7 + tier * 2},
+					{"kind": "attack", "label": "밀치기", "damage_type": "물리", "multiplier": 1.05},
+					{"kind": "attack", "label": "찍어누르기", "damage_type": "물리", "multiplier": 1.35}
+				], ENEMY_ELITE_TEXTURE, 154.0)
+			]
+		3:
+			return [
+				_enemy("검은 불빛", 30 + level_bonus * 4, 6 + level_bonus / 5, "물리", "마법", [
+					{"kind": "attack", "label": "마력 깜빡임", "damage_type": "마법", "multiplier": 1.0},
+					{"kind": "charge", "label": "빛 모으기", "bonus": 35},
+					{"kind": "attack", "label": "섬광", "damage_type": "마법", "multiplier": 1.2}
+				], ENEMY_BEAST_TEXTURE, 136.0)
+			]
+		4:
+			return [
+				_enemy("균열 파편", 24 + level_bonus * 3, 5 + level_bonus / 5, "마법", "물리", [
+					{"kind": "attack", "label": "마력탄", "damage_type": "마법", "multiplier": 1.0}
+				], ENEMY_BEAST_TEXTURE, 112.0),
+				_enemy("복도 그림자", 32 + level_bonus * 3, 6 + level_bonus / 5, "물리", "마법", [
+					{"kind": "attack", "label": "할퀴기", "damage_type": "물리", "multiplier": 1.0},
+					{"kind": "attack", "label": "덮치기", "damage_type": "물리", "multiplier": 1.2}
+				], ENEMY_BEAST_TEXTURE, 140.0)
+			]
+		_:
+			return [
+				_enemy("작은 균열", 22 + level_bonus * 3, 5 + level_bonus / 5, "마법", "물리", [
+					{"kind": "attack", "label": "마력탄", "damage_type": "마법", "multiplier": 0.95}
+				], ENEMY_BEAST_TEXTURE, 108.0),
+				_enemy("작은 그림자", 22 + level_bonus * 3, 5 + level_bonus / 5, "물리", "마법", [
+					{"kind": "attack", "label": "치기", "damage_type": "물리", "multiplier": 0.95}
+				], ENEMY_BEAST_TEXTURE, 108.0),
+				_enemy("검은 불빛", 25 + level_bonus * 3, 5 + level_bonus / 5, "물리", "마법", [
+					{"kind": "charge", "label": "빛 모으기", "bonus": 25},
+					{"kind": "attack", "label": "섬광", "damage_type": "마법", "multiplier": 1.1}
+				], ENEMY_BEAST_TEXTURE, 112.0)
+			]
+
+
+func _elite_enemy_set(level_bonus: int, battle_index: int) -> Array[Dictionary]:
+	var set_index := (level_bonus + battle_index) % 3
+	match set_index:
+		0:
+			return [
+				_enemy("검은 완장", 62 + level_bonus * 5, 9 + level_bonus / 4, "물리", "마법", [
+					{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
+					{"kind": "guard", "label": "방어", "shield": 7},
+					{"kind": "attack", "label": "강공격", "damage_type": "물리", "multiplier": 1.45}
+				], ENEMY_ELITE_TEXTURE, 235.0)
+			]
+		1:
+			return [
+				_enemy("검은 완장", 52 + level_bonus * 5, 8 + level_bonus / 4, "마법", "물리", [
+					{"kind": "guard", "label": "지휘", "shield": 6},
+					{"kind": "attack", "label": "제압", "damage_type": "물리", "multiplier": 1.35}
+				], ENEMY_ELITE_TEXTURE, 218.0),
+				_enemy("그림자 짐승", 36 + level_bonus * 4, 7 + level_bonus / 4, "마법", "물리", [
+					{"kind": "attack", "label": "할퀴기", "damage_type": "물리", "multiplier": 1.0},
+					{"kind": "charge", "label": "힘 모으기", "bonus": 40}
+				], ENEMY_BEAST_TEXTURE, 142.0)
+			]
+		_:
+			return [
+				_enemy("균열 감시자", 58 + level_bonus * 5, 8 + level_bonus / 4, "물리", "마법", [
+					{"kind": "attack", "label": "마력타", "damage_type": "마법", "multiplier": 1.0},
+					{"kind": "charge", "label": "균열 집중", "bonus": 50},
+					{"kind": "attack", "label": "균열파", "damage_type": "마법", "multiplier": 1.5}
+				], ENEMY_ELITE_TEXTURE, 222.0)
+			]
+
+
+func _boss_enemy_set(level_bonus: int) -> Array[Dictionary]:
+	return [
+		_enemy("균열 문지기", 150 + level_bonus * 7, 13 + level_bonus / 3, "마법", "물리", [
+			{"kind": "attack", "label": "균열타", "damage_type": "마법", "multiplier": 1.0},
+			{"kind": "guard", "label": "보호막", "shield": 10},
+			{"kind": "charge", "label": "문 개방", "bonus": 45},
+			{"kind": "attack", "label": "붕괴", "damage_type": "마법", "multiplier": 1.6}
+		], ENEMY_BOSS_TEXTURE, 270.0)
+	]
+
+
+func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistance: String, pattern: Array, texture: Texture2D, sprite_height: float) -> Dictionary:
+	return {
+		"name": enemy_name,
+		"hp": hp,
+		"max_hp": hp,
+		"attack": attack,
+		"weakness": weakness,
+		"resistance": resistance,
+		"pattern": pattern,
+		"turn_index": 0,
+		"shield": 0,
+		"next_attack_bonus_percent": 0,
+		"texture": texture,
+		"sprite_height": sprite_height
+	}
+
+
+func _encounter_title() -> String:
+	match encounter_kind:
+		"boss":
+			return "보스전"
+		"elite":
+			return "엘리트 전투"
+		_:
+			return "전투"
+
+
+func _check_victory() -> bool:
+	return _first_alive_enemy_index() < 0
+
+
+func _alive_enemy_indices() -> PackedInt32Array:
+	var result := PackedInt32Array()
+	for index: int in range(enemies.size()):
+		if int(enemies[index]["hp"]) > 0:
+			result.append(index)
+	return result
+
+
+func _first_alive_enemy_index() -> int:
+	for index: int in range(enemies.size()):
+		if int(enemies[index]["hp"]) > 0:
+			return index
+	return -1
+
+
+func _is_enemy_alive(index: int) -> bool:
+	return index >= 0 and index < enemies.size() and int(enemies[index].get("hp", 0)) > 0
+
+
+func _first_alive_party_index() -> int:
+	return _next_alive_party_index(0)
+
+
+func _next_alive_party_index(start_index: int) -> int:
+	for index: int in range(start_index, party.size()):
+		if int(party[index]["hp"]) > 0:
+			return index
+	return -1
+
+
+func _lowest_hp_party_index() -> int:
+	var best_index := -1
+	var best_ratio := 999.0
+	for index: int in range(party.size()):
+		var actor: Dictionary = party[index]
+		if int(actor["hp"]) <= 0:
+			continue
+		var ratio := float(actor["hp"]) / float(max(int(actor["max_hp"]), 1))
+		if ratio < best_ratio:
+			best_ratio = ratio
+			best_index = index
+	return best_index
+
+
+func _enemy_target_index_for_damage(damage: int) -> int:
+	var kill_index := -1
+	var kill_hp := 999999
+	var best_index := -1
+	var best_ratio := 999.0
+	for index: int in range(party.size()):
+		var actor: Dictionary = party[index]
+		if int(actor.get("hp", 0)) <= 0:
+			continue
+		var effective_hp := int(actor.get("hp", 0)) + int(actor.get("shield", 0))
+		if effective_hp <= damage and effective_hp < kill_hp:
+			kill_hp = effective_hp
+			kill_index = index
+		var ratio := float(actor.get("hp", 0)) / float(max(int(actor.get("max_hp", 1)), 1))
+		if ratio < best_ratio:
+			best_ratio = ratio
+			best_index = index
+	if kill_index >= 0:
+		return kill_index
+	return best_index
+
+
+func _enemy_slot_for_index(enemy_index: int, alive_indices: PackedInt32Array) -> int:
+	for slot: int in range(alive_indices.size()):
+		if alive_indices[slot] == enemy_index:
+			return slot
+	return 0
+
+
+func _spawn_attack_effect(from: Vector2, to: Vector2, damage: int, damage_type: String, relation: String = "normal", source_party_index: int = -1, target_party_index: int = -1, target_enemy_index: int = -1) -> void:
+	var duration: float = 0.48
+	if source_party_index >= 0:
+		if damage_type == "마법":
+			duration = PARTY_MAGIC_ATTACK_DURATION
+		else:
+			duration = PARTY_MELEE_ATTACK_DURATION
+	effects.append({
+		"kind": "attack",
+		"from": from,
+		"to": to,
+		"damage": damage,
+		"damage_type": damage_type,
+		"relation": relation,
+		"source_party_index": source_party_index,
+		"target_party_index": target_party_index,
+		"target_enemy_index": target_enemy_index,
+		"age": 0.0,
+		"duration": duration
+	})
+	set_process(true)
+	queue_redraw()
+
+
+func _spawn_death_effect(party_index: int) -> void:
+	for index: int in range(effects.size() - 1, -1, -1):
+		var effect: Dictionary = effects[index]
+		if String(effect.get("kind", "")) == "death" and int(effect.get("target_party_index", -1)) == party_index:
+			effects.remove_at(index)
+	effects.append({
+		"kind": "death",
+		"target_party_index": party_index,
+		"age": 0.0,
+		"duration": PARTY_DEATH_ANIMATION_DURATION
+	})
+	set_process(true)
+	queue_redraw()
+
+
+func _spawn_support_effect(to: Vector2, label: String) -> void:
+	effects.append({
+		"kind": "support",
+		"to": to,
+		"label": label,
+		"age": 0.0,
+		"duration": 0.56
+	})
+	set_process(true)
+	queue_redraw()
+
+
+func _push_log(message: String) -> void:
+	log_lines.append(message)
+	while log_lines.size() > 3:
+		log_lines.remove_at(0)
+
+
+func _draw_enemy_symbol(center: Vector2, radius: float, weakness: String, font: Font) -> void:
+	var fill := Color("#2e2147")
+	var edge := Color("#6f3d89") if encounter_kind == "elite" or encounter_kind == "boss" else Color("#4b3d68")
+	var eye := Color("#ef4d65")
+	var body := PackedVector2Array([
+		center + Vector2(-radius * 1.25, radius * 0.10),
+		center + Vector2(-radius * 0.62, -radius * 0.56),
+		center + Vector2(radius * 0.30, -radius * 0.46),
+		center + Vector2(radius * 1.05, radius * 0.02),
+		center + Vector2(radius * 0.54, radius * 0.48),
+		center + Vector2(-radius * 0.38, radius * 0.54)
+	])
+	var tail := PackedVector2Array([
+		center + Vector2(-radius * 1.02, -radius * 0.02),
+		center + Vector2(-radius * 1.80, -radius * 0.32),
+		center + Vector2(-radius * 1.25, radius * 0.22)
+	])
+	draw_colored_polygon(tail, edge)
+	draw_colored_polygon(body, fill)
+	draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[4], body[5], body[0]]), edge, 4.0, true)
+	draw_circle(center + Vector2(radius * 0.58, -radius * 0.17), radius * 0.25, fill)
+	draw_circle(center + Vector2(radius * 0.66, -radius * 0.20), radius * 0.06, eye)
+	draw_line(center + Vector2(-radius * 0.42, radius * 0.44), center + Vector2(-radius * 0.70, radius * 0.86), edge, 5.0, true)
+	draw_line(center + Vector2(radius * 0.20, radius * 0.48), center + Vector2(radius * 0.08, radius * 0.90), edge, 5.0, true)
+	draw_string(font, center + Vector2(-radius, -radius - 20), weakness, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 13, Color("#d9e0d2"))
+
+
+func _draw_bar(rect: Rect2, value: int, max_value: int, color: Color) -> void:
+	draw_rect(rect, Color("#303744"))
+	var ratio := 0.0
+	if max_value > 0:
+		ratio = clampf(float(value) / float(max_value), 0.0, 1.0)
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x * ratio, rect.size.y)), color)
+
+
+func _draw_enemy_vitals_bar(rect: Rect2, enemy: Dictionary, font: Font) -> void:
+	var hp: int = max(0, int(enemy.get("hp", 0)))
+	var max_hp: int = max(1, int(enemy.get("max_hp", 1)))
+	var shield: int = max(0, int(enemy.get("shield", 0)))
+	var scale_max: int = max(max_hp, hp + shield)
+	var hp_width: float = rect.size.x * clampf(float(hp) / float(scale_max), 0.0, 1.0)
+	var shield_width: float = rect.size.x * clampf(float(shield) / float(scale_max), 0.0, 1.0)
+
+	draw_rect(rect, Color("#202733"))
+	draw_rect(Rect2(rect.position, Vector2(hp_width, rect.size.y)), Color("#d85b5b"))
+	if shield > 0:
+		draw_rect(Rect2(rect.position + Vector2(hp_width, 0), Vector2(minf(shield_width, rect.size.x - hp_width), rect.size.y)), Color("#4f9ee8"))
+	draw_rect(rect, Color("#fff8ea", 0.24), false, 1.0)
+
+	var hp_text := str(hp) + "/" + str(max_hp)
+	var text_pos := rect.position + Vector2(0, 12)
+	draw_string(font, text_pos + Vector2(1, 1), hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color(0, 0, 0, 0.72))
+	draw_string(font, text_pos, hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color("#fff8ea"))
+	if shield > 0:
+		var shield_text := "+" + str(shield)
+		var shield_width_for_text := 40.0
+		var shield_text_pos := rect.end + Vector2(4, 12)
+		draw_string(font, shield_text_pos + Vector2(1, 1), shield_text, HORIZONTAL_ALIGNMENT_CENTER, shield_width_for_text, 12, Color(0, 0, 0, 0.72))
+		draw_string(font, shield_text_pos, shield_text, HORIZONTAL_ALIGNMENT_CENTER, shield_width_for_text, 12, Color("#dff0ff"))
+
+
+func _draw_ratio_bar(rect: Rect2, ratio: float, color: Color) -> void:
+	draw_rect(rect, Color("#161a28"))
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x * clampf(ratio, 0.0, 1.0), rect.size.y)), color)
+	draw_rect(rect, Color(1.0, 1.0, 1.0, 0.18), false, 1.0)
+
+
+func _damage_type_color(damage_type: String) -> Color:
+	match damage_type:
+		"물리":
+			return Color("#f2d06b")
+		"마법":
+			return Color("#66b7ff")
+		"고정":
+			return Color("#b891ff")
+		_:
+			return Color("#ffffff")
+
+
+func _damage_relation_text_color(relation: String) -> Color:
+	match relation:
+		"strong":
+			return Color("#ff3b30")
+		"weak":
+			return Color("#248aff")
+		_:
+			return Color("#fff0b8")
+
+
+func _style(fill: Color, border: Color, border_width: int, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.border_width_left = border_width
+	style.border_width_top = border_width
+	style.border_width_right = border_width
+	style.border_width_bottom = border_width
+	style.border_color = border
+	return style

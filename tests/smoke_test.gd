@@ -1,0 +1,173 @@
+extends SceneTree
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var packed_scene := load("res://scenes/main.tscn") as PackedScene
+	if packed_scene == null:
+		push_error("main.tscn could not be loaded")
+		quit(1)
+		return
+
+	var main := packed_scene.instantiate()
+	root.add_child(main)
+	await process_frame
+	await physics_frame
+
+	var route_map := main.get_node_or_null("Interface/ProgressionMap")
+	if route_map == null:
+		push_error("ProgressionMap was not instantiated")
+		quit(1)
+		return
+
+	var battle_view := main.get_node_or_null("Interface/BattleView")
+	if battle_view == null:
+		push_error("BattleView was not instantiated")
+		quit(1)
+		return
+
+	var character_view := main.get_node_or_null("Interface/CharacterView")
+	if character_view == null:
+		push_error("CharacterView was not instantiated")
+		quit(1)
+		return
+
+	var start_flow := main.get_node_or_null("Interface/StartFlow")
+	if start_flow != null and start_flow.has_method("force_complete_for_tests"):
+		start_flow.call("force_complete_for_tests")
+		await process_frame
+	elif route_map.has_method("force_open_for_tests"):
+		route_map.call("force_open_for_tests")
+		await process_frame
+
+	if route_map is CanvasItem and not (route_map as CanvasItem).visible:
+		push_error("ProgressionMap did not open")
+		quit(1)
+		return
+
+	if route_map.has_method("available_node_count_for_tests") and int(route_map.call("available_node_count_for_tests")) <= 0:
+		push_error("ProgressionMap has no available starting nodes")
+		quit(1)
+		return
+
+	if route_map.has_method("map_node_count_for_tests") and int(route_map.call("map_node_count_for_tests")) < 20:
+		push_error("ProgressionMap generated too few nodes")
+		quit(1)
+		return
+
+	if route_map.has_method("force_skill_reward_for_tests"):
+		var old_first_skill := ""
+		if route_map.has_method("equipped_skill_id_for_tests"):
+			old_first_skill = String(route_map.call("equipped_skill_id_for_tests", 0))
+
+		route_map.call("force_skill_reward_for_tests")
+		await process_frame
+		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
+			push_error("ProgressionMap has no skill reward options")
+			quit(1)
+			return
+
+		if route_map.has_method("apply_reward_option_for_tests"):
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
+			if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "skill_replace":
+				push_error("ProgressionMap did not enter skill replace mode")
+				quit(1)
+				return
+			if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) != 4:
+				push_error("ProgressionMap did not show four replace slots")
+				quit(1)
+				return
+
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
+			if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "":
+				push_error("ProgressionMap did not close skill replacement")
+				quit(1)
+				return
+			if route_map.has_method("equipped_skill_id_for_tests") and String(route_map.call("equipped_skill_id_for_tests", 0)) == old_first_skill:
+				push_error("ProgressionMap did not replace selected skill slot")
+				quit(1)
+				return
+
+	if character_view.has_method("open_menu_for_tests"):
+		character_view.call("open_menu_for_tests")
+		await process_frame
+		if character_view.has_method("menu_open_for_tests") and not bool(character_view.call("menu_open_for_tests")):
+			push_error("CharacterView did not open")
+			quit(1)
+			return
+		if character_view.has_method("close_menu_for_tests"):
+			character_view.call("close_menu_for_tests")
+			await process_frame
+
+	var ayoung := StudentDatabase.get_student_by_id("go_ayoung")
+	var shadow_step := StudentDatabase.get_skill_by_id(ayoung, "shadow_step")
+	var expected_fixed_damage := int(round((float(ayoung["attack"]) * float(shadow_step["power"]) + float(ayoung["magic"]) * float(shadow_step["power"])) * 0.5))
+	if StudentDatabase.calculate_skill_damage(ayoung, shadow_step) != expected_fixed_damage:
+		push_error("Skill damage formula is not using attack/magic power")
+		quit(1)
+		return
+
+	if battle_view.has_method("start_battle"):
+		var battle_states := {
+			"go_ayoung": {
+				"level": 6,
+				"hp": 17,
+				"max_hp": 45,
+				"mp": 18,
+				"max_mp": 19,
+				"attack": 12,
+				"magic": 9
+			}
+		}
+		battle_view.call(
+			"start_battle",
+			{"kind": "enemy", "floor": 1},
+			PackedStringArray(["go_ayoung"]),
+			PackedStringArray(["shadow_step", "aimed_shot", "wind_arrow", "hawk_eye"]),
+			battle_states
+		)
+		await process_frame
+
+		if battle_view.has_method("battle_active_for_tests") and not bool(battle_view.call("battle_active_for_tests")):
+			push_error("BattleView did not start")
+			quit(1)
+			return
+
+		if battle_view.has_method("party_count_for_tests") and int(battle_view.call("party_count_for_tests")) < 1:
+			push_error("BattleView has no party")
+			quit(1)
+			return
+
+		if battle_view.has_method("enemy_count_for_tests") and int(battle_view.call("enemy_count_for_tests")) < 1:
+			push_error("BattleView has no enemies")
+			quit(1)
+			return
+
+		if battle_view.has_method("skill_count_for_tests") and int(battle_view.call("skill_count_for_tests")) < 4:
+			push_error("BattleView did not load four skills")
+			quit(1)
+			return
+
+		if battle_view.has_method("party_snapshots_after_battle"):
+			var snapshots: Dictionary = battle_view.call("party_snapshots_after_battle")
+			var snapshot: Dictionary = snapshots.get("go_ayoung", {})
+			if int(snapshot.get("hp", 0)) != 17 or int(snapshot.get("level", 0)) != 6:
+				push_error("BattleView did not load persisted HP/level state")
+				quit(1)
+				return
+
+		if battle_view.has_method("use_first_skill_for_tests"):
+			battle_view.call("use_first_skill_for_tests")
+			await process_frame
+			if battle_view.has_method("effect_count_for_tests") and int(battle_view.call("effect_count_for_tests")) <= 0:
+				push_error("BattleView did not spawn attack effects")
+				quit(1)
+				return
+
+	print("SMOKE_TEST_OK map_open=true character_view=true battle_view=true battle_start=true available_nodes=", route_map.call("available_node_count_for_tests"), " map_nodes=", route_map.call("map_node_count_for_tests"))
+	quit(0)

@@ -1,0 +1,1250 @@
+extends Control
+
+const ROOT_STUDENT_ID := "go_ayoung"
+const COLUMN_COUNT := 7
+const PATH_COUNT := 6
+const BOSS_FLOOR := 15
+const CONTENT_HEIGHT_MIN := 2700.0
+const CONTENT_TOP_PAD := 150.0
+const CONTENT_BOTTOM_PAD := 160.0
+const MAP_SIDE_MARGIN := 48.0
+const LEGEND_WIDTH := 172.0
+const MAP_ICON_TEXTURES := {
+	"enemy": preload("res://assets/map_icons/enemy.png"),
+	"elite": preload("res://assets/map_icons/elite.png"),
+	"mystery": preload("res://assets/map_icons/mystery.png"),
+	"shop": preload("res://assets/map_icons/shop.png"),
+	"treasure": preload("res://assets/map_icons/treasure.png"),
+	"rest": preload("res://assets/map_icons/rest.png"),
+	"boss": preload("res://assets/map_icons/boss.png")
+}
+
+@export var start_open := false
+@export var battle_path: NodePath
+
+var rng := RandomNumberGenerator.new()
+var map_open := false
+var scroll_y := 0.0
+var drag_active := false
+var drag_last_y := 0.0
+var drag_distance := 0.0
+
+var map_nodes: Array[Dictionary] = []
+var node_index_by_id: Dictionary = {}
+var cleared_node_ids := PackedStringArray()
+var available_node_ids := PackedStringArray()
+var owned_student_ids := PackedStringArray([ROOT_STUDENT_ID])
+var owned_costume_ids_go_ayoung := PackedStringArray(["basic_uniform"])
+var equipped_skill_ids_go_ayoung := PackedStringArray()
+var student_runtime_states: Dictionary = {}
+var battle_win_count := 0
+
+var node_rects: Dictionary = {}
+var option_rects: Array[Rect2] = []
+var reward_skip_rect := Rect2()
+var pending_node_id := ""
+var reward_mode := ""
+var reward_options: Array[Dictionary] = []
+var pending_skill_reward: Dictionary = {}
+var level_up_entries: Array[Dictionary] = []
+var field_message := "경로를 선택하세요."
+var battle_node: Node
+var active_battle_node_id := ""
+
+
+func _ready() -> void:
+	_init_default_skills()
+	_generate_map()
+	_resolve_battle_node()
+	map_open = start_open
+	visible = start_open
+	mouse_filter = Control.MOUSE_FILTER_STOP if start_open else Control.MOUSE_FILTER_IGNORE
+	if start_open:
+		call_deferred("_scroll_to_start")
+	queue_redraw()
+
+
+func open_main_map() -> void:
+	map_open = true
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_scroll_to_start()
+	queue_redraw()
+
+
+func force_open_for_tests() -> void:
+	open_main_map()
+
+
+func available_node_count_for_tests() -> int:
+	return available_node_ids.size()
+
+
+func map_node_count_for_tests() -> int:
+	return map_nodes.size()
+
+
+func force_skill_reward_for_tests() -> void:
+	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
+	reward_mode = "skill"
+	pending_skill_reward.clear()
+	reward_options = _skill_reward_options(1)
+	queue_redraw()
+
+
+func apply_reward_option_for_tests(index: int) -> void:
+	_apply_reward_option(index)
+
+
+func reward_mode_for_tests() -> String:
+	return reward_mode
+
+
+func reward_option_count_for_tests() -> int:
+	return reward_options.size()
+
+
+func equipped_skill_id_for_tests(slot: int) -> String:
+	_init_default_skills()
+	if slot < 0 or slot >= equipped_skill_ids_go_ayoung.size():
+		return ""
+	return equipped_skill_ids_go_ayoung[slot]
+
+
+func owned_student_ids_for_hud() -> PackedStringArray:
+	return owned_student_ids
+
+
+func equipped_skill_ids_for_hud(student_id: String) -> PackedStringArray:
+	if student_id == ROOT_STUDENT_ID:
+		_init_default_skills()
+		return equipped_skill_ids_go_ayoung
+	var student := StudentDatabase.get_student_by_id(student_id)
+	var result := PackedStringArray()
+	if student.is_empty():
+		return result
+	for skill: Dictionary in StudentDatabase.get_equipped_skills(student):
+		result.append(String(skill["id"]))
+	return result
+
+
+func student_runtime_state_for_hud(student_id: String) -> Dictionary:
+	return _ensure_student_state(student_id).duplicate(true)
+
+
+func _generate_map() -> void:
+	rng.randomize()
+	map_nodes.clear()
+	node_index_by_id.clear()
+	cleared_node_ids.clear()
+	available_node_ids.clear()
+
+	var current_columns := PackedInt32Array()
+	for path_index: int in range(PATH_COUNT):
+		current_columns.append(rng.randi_range(0, COLUMN_COUNT - 1))
+
+	for floor: int in range(BOSS_FLOOR):
+		var next_columns := PackedInt32Array()
+		for path_index: int in range(PATH_COUNT):
+			var column: int = current_columns[path_index]
+			var node_id := _node_id(floor, column)
+			_ensure_node(floor, column)
+
+			if floor < BOSS_FLOOR - 1:
+				var next_column: int = clampi(column + rng.randi_range(-1, 1), 0, COLUMN_COUNT - 1)
+				next_columns.append(next_column)
+				var child_id := _node_id(floor + 1, next_column)
+				_ensure_node(floor + 1, next_column)
+				_connect_nodes(node_id, child_id)
+			else:
+				_ensure_boss_node()
+				_connect_nodes(node_id, "boss")
+		current_columns = next_columns
+
+	for node: Dictionary in map_nodes:
+		if int(node["floor"]) == 0 and not available_node_ids.has(String(node["id"])):
+			available_node_ids.append(String(node["id"]))
+
+
+func _ensure_node(floor: int, column: int) -> void:
+	var id := _node_id(floor, column)
+	if node_index_by_id.has(id):
+		return
+
+	var node := {
+		"id": id,
+		"floor": floor,
+		"column": column,
+		"x_jitter": rng.randf_range(-0.035, 0.035),
+		"kind": _roll_kind_for_floor(floor),
+		"title": "",
+		"parents": PackedStringArray(),
+		"children": PackedStringArray()
+	}
+	node["title"] = _kind_label(String(node["kind"]))
+	node_index_by_id[id] = map_nodes.size()
+	map_nodes.append(node)
+
+
+func _ensure_boss_node() -> void:
+	if node_index_by_id.has("boss"):
+		return
+	var node := {
+		"id": "boss",
+		"floor": BOSS_FLOOR,
+		"column": COLUMN_COUNT / 2,
+		"x_jitter": 0.0,
+		"kind": "boss",
+		"title": "보스",
+		"parents": PackedStringArray(),
+		"children": PackedStringArray()
+	}
+	node_index_by_id["boss"] = map_nodes.size()
+	map_nodes.append(node)
+
+
+func _connect_nodes(parent_id: String, child_id: String) -> void:
+	var parent := _node_by_id(parent_id)
+	var child := _node_by_id(child_id)
+	if parent.is_empty() or child.is_empty():
+		return
+
+	var children: PackedStringArray = parent["children"]
+	if not children.has(child_id):
+		children.append(child_id)
+		parent["children"] = children
+
+	var parents: PackedStringArray = child["parents"]
+	if not parents.has(parent_id):
+		parents.append(parent_id)
+		child["parents"] = parents
+
+
+func _roll_kind_for_floor(floor: int) -> String:
+	if floor == 0:
+		return "enemy"
+	if floor == 7:
+		return "treasure"
+	if floor == BOSS_FLOOR - 1:
+		return "rest"
+
+	var roll := rng.randf()
+	if floor <= 2:
+		if roll < 0.38:
+			return "enemy"
+		if roll < 0.68:
+			return "mystery"
+		if roll < 0.84:
+			return "treasure"
+		return "rest"
+	if floor >= 5 and roll < 0.07:
+		return "elite"
+	if roll < 0.35:
+		return "enemy"
+	if roll < 0.66:
+		return "mystery"
+	if roll < 0.80:
+		return "shop"
+	if roll < 0.92:
+		return "rest"
+	return "treasure"
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not map_open:
+		return
+	if event is InputEventMouseButton:
+		_handle_mouse_button(event as InputEventMouseButton)
+	elif event is InputEventMouseMotion:
+		_handle_mouse_motion(event as InputEventMouseMotion)
+
+
+func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+		_set_scroll(scroll_y + 120.0)
+		accept_event()
+		return
+	if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+		_set_scroll(scroll_y - 120.0)
+		accept_event()
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+
+	if reward_mode != "":
+		if event.pressed:
+			if reward_skip_rect.has_point(event.position):
+				_skip_reward()
+				accept_event()
+				queue_redraw()
+				return
+			for index: int in range(option_rects.size()):
+				if option_rects[index].has_point(event.position):
+					_apply_reward_option(index)
+					accept_event()
+					queue_redraw()
+					return
+			accept_event()
+		return
+
+	if event.pressed:
+		drag_active = true
+		drag_last_y = event.position.y
+		drag_distance = 0.0
+		accept_event()
+		return
+
+	if drag_active:
+		drag_active = false
+		if drag_distance < 8.0:
+			_try_activate_node_at(event.position)
+		accept_event()
+		queue_redraw()
+
+
+func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
+	if not drag_active or reward_mode != "":
+		return
+	var delta_y := event.position.y - drag_last_y
+	drag_last_y = event.position.y
+	drag_distance += abs(delta_y)
+	_set_scroll(scroll_y + delta_y)
+	accept_event()
+
+
+func _try_activate_node_at(position: Vector2) -> void:
+	for node_id: Variant in node_rects.keys():
+		var id := String(node_id)
+		var rect: Rect2 = node_rects[node_id]
+		if rect.has_point(position) and _is_node_available(id):
+			_activate_node(id)
+			return
+
+
+func _draw() -> void:
+	if not map_open:
+		return
+	var font := ThemeDB.fallback_font
+	_draw_backdrop()
+	_draw_paper()
+	_draw_route_lines()
+	_draw_route_nodes(font)
+	_draw_overlay(font)
+	if reward_mode != "":
+		_draw_reward_popup(font)
+
+
+func _draw_backdrop() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#080a10"))
+	draw_rect(Rect2(0, 0, size.x, size.y), Color(0.02, 0.03, 0.05, 0.72))
+
+
+func _draw_paper() -> void:
+	var rect := _map_content_rect()
+	var screen_rect := Rect2(rect.position - Vector2(0, scroll_y), rect.size)
+	draw_style_box(_rounded_style(Color("#c8c0b3"), Color("#171923"), 5, 18), screen_rect)
+	draw_style_box(_rounded_style(Color("#d8d0c3"), Color("#7b746a"), 1, 10), screen_rect.grow(-16))
+
+	for index: int in range(180):
+		var x := screen_rect.position.x + fposmod(float(index * 91 + 17), screen_rect.size.x)
+		var y := screen_rect.position.y + fposmod(float(index * 47 + 31), screen_rect.size.y)
+		var alpha := 0.025 + 0.025 * sin(float(index) * 1.33)
+		draw_circle(Vector2(x, y), 1.2 + float(index % 3), Color(0.18, 0.16, 0.13, alpha))
+
+
+func _draw_route_lines() -> void:
+	var content_rect := _map_content_rect()
+	for node: Dictionary in map_nodes:
+		var to_pos := _node_screen_position(node, content_rect)
+		for parent_id: String in _node_parents(node):
+			var parent := _node_by_id(parent_id)
+			if parent.is_empty():
+				continue
+			var from_pos := _node_screen_position(parent, content_rect)
+			var active := cleared_node_ids.has(parent_id) and (_is_node_available(String(node["id"])) or cleared_node_ids.has(String(node["id"])))
+			var line_color := Color("#1f2230") if active else Color(0.22, 0.21, 0.23, 0.36)
+			_draw_dashed_line(from_pos, to_pos, line_color, 4.2 if active else 2.5, 12.0, 9.0)
+
+
+func _draw_route_nodes(font: Font) -> void:
+	node_rects.clear()
+	var content_rect := _map_content_rect()
+	for node: Dictionary in map_nodes:
+		var node_id := String(node["id"])
+		var kind := String(node["kind"])
+		var position := _node_screen_position(node, content_rect)
+		var radius := _node_radius(kind)
+		var selected := _is_node_available(node_id)
+		var cleared := cleared_node_ids.has(node_id)
+		node_rects[node_id] = Rect2(position - Vector2(radius + 16, radius + 16), Vector2(radius * 2.0 + 32.0, radius * 2.0 + 32.0))
+
+		var symbol := Color("#201e22")
+		if not selected and not cleared:
+			symbol = Color(0.22, 0.21, 0.23, 0.42)
+		if cleared:
+			symbol = Color(0.22, 0.21, 0.23, 0.58)
+
+		_draw_symbol(kind, position, radius, symbol, font)
+
+
+func _draw_symbol(kind: String, center: Vector2, radius: float, color: Color, font: Font) -> void:
+	var icon_texture: Texture2D = MAP_ICON_TEXTURES.get(kind, null)
+	if icon_texture != null:
+		var icon_size := Vector2.ONE * radius * 2.0
+		var icon_rect := Rect2(center - icon_size * 0.5, icon_size)
+		draw_texture_rect(icon_texture, icon_rect, false, Color(1, 1, 1, color.a))
+		return
+
+	match kind:
+		"enemy":
+			draw_circle(center + Vector2(-radius * 0.32, -radius * 0.08), radius * 0.15, color)
+			draw_circle(center + Vector2(radius * 0.32, -radius * 0.08), radius * 0.15, color)
+			draw_line(center + Vector2(-radius * 0.42, radius * 0.28), center + Vector2(radius * 0.42, radius * 0.28), color, 4.0, true)
+			draw_arc(center + Vector2(-radius * 0.58, -radius * 0.30), radius * 0.26, -PI * 0.1, PI * 1.0, 18, color, 4.0, true)
+			draw_arc(center + Vector2(radius * 0.58, -radius * 0.30), radius * 0.26, 0.0, PI * 1.1, 18, color, 4.0, true)
+		"elite":
+			draw_circle(center + Vector2(-radius * 0.30, -radius * 0.04), radius * 0.14, Color("#8f2f3f"))
+			draw_circle(center + Vector2(radius * 0.30, -radius * 0.04), radius * 0.14, Color("#8f2f3f"))
+			draw_line(center + Vector2(-radius * 0.46, radius * 0.30), center + Vector2(radius * 0.46, radius * 0.30), color, 5.0, true)
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(0, -radius * 0.72),
+				center + Vector2(radius * 0.16, -radius * 0.30),
+				center + Vector2(-radius * 0.16, -radius * 0.30)
+			]), Color("#8f2f3f"))
+		"mystery":
+			draw_string(font, center + Vector2(-radius * 0.42, radius * 0.42), "?", HORIZONTAL_ALIGNMENT_CENTER, radius * 0.84, int(radius * 1.28), color)
+		"shop":
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-radius * 0.48, radius * 0.30),
+				center + Vector2(radius * 0.48, radius * 0.30),
+				center + Vector2(radius * 0.34, -radius * 0.12),
+				center + Vector2(-radius * 0.34, -radius * 0.12)
+			]), color)
+			draw_arc(center + Vector2(0, -radius * 0.12), radius * 0.30, PI, TAU, 20, color, 4.0, true)
+		"treasure":
+			draw_rect(Rect2(center + Vector2(-radius * 0.48, -radius * 0.10), Vector2(radius * 0.96, radius * 0.48)), color)
+			draw_line(center + Vector2(-radius * 0.44, -radius * 0.10), center + Vector2(radius * 0.44, -radius * 0.10), Color("#d8d0c3"), 2.0, true)
+			draw_circle(center + Vector2(0, radius * 0.12), radius * 0.08, Color("#d8d0c3"))
+		"rest":
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(0, -radius * 0.62),
+				center + Vector2(radius * 0.34, radius * 0.12),
+				center + Vector2(0, radius * 0.50),
+				center + Vector2(-radius * 0.34, radius * 0.12)
+			]), Color("#9b4031"))
+			draw_line(center + Vector2(-radius * 0.42, radius * 0.42), center + Vector2(radius * 0.42, radius * 0.42), color, 4.0, true)
+		"boss":
+			draw_rect(Rect2(center + Vector2(-radius * 0.42, -radius * 0.34), Vector2(radius * 0.84, radius * 0.74)), color)
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-radius * 0.52, -radius * 0.34),
+				center + Vector2(0, -radius * 0.72),
+				center + Vector2(radius * 0.52, -radius * 0.34)
+			]), color)
+			draw_rect(Rect2(center + Vector2(-radius * 0.14, radius * 0.04), Vector2(radius * 0.28, radius * 0.36)), Color("#d8d0c3"))
+
+
+func _draw_overlay(font: Font) -> void:
+	var header := Rect2(24, 20, 320, 54)
+	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.78), Color("#3d4050"), 1, 8), header)
+	draw_string(font, header.position + Vector2(16, 34), "이세계 경로", HORIZONTAL_ALIGNMENT_LEFT, 130, 22, Color("#eee4d0"))
+	draw_string(font, header.position + Vector2(142, 34), field_message, HORIZONTAL_ALIGNMENT_LEFT, 160, 13, Color("#aaa391"))
+
+	var legend := Rect2(size.x - LEGEND_WIDTH - 18, 72, LEGEND_WIDTH, 278)
+	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.72), Color("#3d4050"), 1, 10), legend)
+	var entries := [["enemy", "적"], ["elite", "엘리트"], ["mystery", "미지"], ["shop", "상점"], ["treasure", "보물"], ["rest", "휴식"]]
+	for index: int in range(entries.size()):
+		var y := legend.position.y + 34 + index * 38
+		var kind := String(entries[index][0])
+		_draw_symbol(kind, Vector2(legend.position.x + 30, y - 6), 13, Color("#201e22"), font)
+		draw_string(font, Vector2(legend.position.x + 56, y), String(entries[index][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#eee4d0"))
+
+	var hint := Rect2(size.x - LEGEND_WIDTH - 18, size.y - 62, LEGEND_WIDTH, 38)
+	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.72), Color("#3d4050"), 1, 8), hint)
+	draw_string(font, hint.position + Vector2(0, 25), "드래그 / 휠", HORIZONTAL_ALIGNMENT_CENTER, hint.size.x, 13, Color("#cfc7b8"))
+
+
+func _draw_reward_popup(font: Font) -> void:
+	option_rects.clear()
+	reward_skip_rect = Rect2()
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.06, 0.60))
+
+	if reward_mode == "level_up" or reward_mode == "level_up_rest":
+		_draw_level_up_popup(font)
+		return
+
+	if reward_mode == "skill" or reward_mode == "skill_replace":
+		_draw_skill_card_popup(font)
+		return
+
+	var popup_height: float = max(300.0, 146.0 + reward_options.size() * 58.0)
+	var popup := Rect2((size - Vector2(610, popup_height)) * 0.5, Vector2(610, popup_height))
+	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 12), popup)
+	draw_style_box(_rounded_style(Color("#f3eddd"), Color("#8c7f67"), 1, 8), popup.grow(-10))
+
+	draw_string(font, popup.position + Vector2(32, 54), _reward_popup_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("#1f2230"))
+	draw_string(font, popup.position + Vector2(32, 80), _reward_popup_subtitle(), HORIZONTAL_ALIGNMENT_LEFT, popup.size.x - 64, 14, Color("#596070"))
+
+	for index: int in range(reward_options.size()):
+		var option: Dictionary = reward_options[index]
+		var rect := Rect2(popup.position + Vector2(32, 106 + index * 58), Vector2(popup.size.x - 64, 46))
+		option_rects.append(rect)
+		draw_style_box(_rounded_style(Color("#f7f2e6"), Color("#34405c"), 2, 7), rect)
+		draw_string(font, rect.position + Vector2(18, 29), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, 210, 19, Color("#1f2230"))
+		draw_string(font, rect.position + Vector2(238, 29), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 252, 14, Color("#596070"))
+
+
+func _reward_popup_title() -> String:
+	match reward_mode:
+		"mystery_event":
+			return "미지 이벤트"
+		"rest_event":
+			return "휴식 지점"
+		"companion":
+			return "동료 선택"
+		_:
+			return "이벤트"
+
+
+func _reward_popup_subtitle() -> String:
+	match reward_mode:
+		"mystery_event":
+			return "무슨 일이 일어날지 모릅니다. 행동을 고르세요."
+		"rest_event":
+			return "회복할지, 다음 전투를 위해 강화할지 고르세요."
+		"companion":
+			return "함께 움직일 학생을 고르세요."
+		_:
+			return ""
+
+
+func _draw_level_up_popup(font: Font) -> void:
+	var row_height := 62.0
+	var popup_height: float = max(330.0, 162.0 + row_height * float(level_up_entries.size()))
+	var popup := Rect2((size - Vector2(680, popup_height)) * 0.5, Vector2(680, popup_height))
+	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 14), popup)
+	draw_style_box(_rounded_style(Color("#f8f1df"), Color("#c8b88f"), 1, 10), popup.grow(-10))
+	draw_string(font, popup.position + Vector2(36, 58), "레벨업", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("#1f2230"))
+	draw_string(font, popup.position + Vector2(36, 88), "전투 경험으로 능력치가 올랐습니다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#596070"))
+
+	for index: int in range(level_up_entries.size()):
+		var entry: Dictionary = level_up_entries[index]
+		var rect := Rect2(popup.position + Vector2(36, 116 + index * row_height), Vector2(popup.size.x - 72, 50))
+		draw_style_box(_rounded_style(Color("#fffaf0"), Color("#d5c39b"), 1, 9), rect)
+		draw_string(font, rect.position + Vector2(18, 31), String(entry.get("name", "")) + "  Lv." + str(int(entry.get("from_level", 1))) + " → " + str(int(entry.get("to_level", 2))), HORIZONTAL_ALIGNMENT_LEFT, 230, 18, Color("#1f2230"))
+		var stat_text := "HP +" + str(int(entry.get("max_hp_gain", 0))) + "   MP +" + str(int(entry.get("max_mp_gain", 0))) + "   공격 +" + str(int(entry.get("attack_gain", 0))) + "   마력 +" + str(int(entry.get("magic_gain", 0)))
+		draw_string(font, rect.position + Vector2(260, 31), stat_text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 278, 16, Color("#c54b38"))
+
+	var confirm_rect := Rect2(popup.position + Vector2((popup.size.x - 220.0) * 0.5, popup.size.y - 68.0), Vector2(220, 44))
+	option_rects.append(confirm_rect)
+	draw_style_box(_rounded_style(Color("#dff0ff"), Color("#24466e"), 3, 12), confirm_rect)
+	draw_string(font, confirm_rect.position + Vector2(0, 31), "확인", HORIZONTAL_ALIGNMENT_CENTER, confirm_rect.size.x, 22, Color("#1f2230"))
+
+
+func _draw_skill_card_popup(font: Font) -> void:
+	var popup_size := Vector2(min(size.x - 72.0, 900.0), 430.0)
+	if reward_mode == "skill_replace":
+		popup_size = Vector2(min(size.x - 72.0, 940.0), 520.0)
+	var popup := Rect2((size - popup_size) * 0.5, popup_size)
+	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 14), popup)
+	draw_style_box(_rounded_style(Color("#f8f1df"), Color("#c8b88f"), 1, 10), popup.grow(-10))
+
+	if reward_mode == "skill":
+		draw_string(font, popup.position + Vector2(32, 54), "새 스킬 선택", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#1f2230"))
+		draw_string(font, popup.position + Vector2(32, 82), "획득할 스킬 카드를 고르세요. 필요 없으면 넘길 수 있습니다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#596070"))
+		var card_width: float = (popup.size.x - 96.0) / 3.0
+		for index: int in range(reward_options.size()):
+			var option: Dictionary = reward_options[index]
+			var rect := Rect2(popup.position + Vector2(32.0 + index * (card_width + 16.0), 116.0), Vector2(card_width, 250.0))
+			option_rects.append(rect)
+			_draw_skill_card(option, rect, font, "획득")
+		reward_skip_rect = Rect2(popup.position + Vector2(popup.size.x - 188.0, popup.size.y - 52.0), Vector2(156, 34))
+		_draw_skip_button(reward_skip_rect, font)
+		return
+
+	draw_string(font, popup.position + Vector2(32, 54), "스킬 카드 교체", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#1f2230"))
+	draw_string(font, popup.position + Vector2(32, 82), "왼쪽 새 카드를 오른쪽 4칸 중 하나와 교체합니다. 원하면 그냥 넘기세요.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#596070"))
+
+	var new_card_rect := Rect2(popup.position + Vector2(32, 122), Vector2(250, 318))
+	_draw_skill_card(pending_skill_reward, new_card_rect, font, "새 스킬")
+
+	var replace_origin := popup.position + Vector2(312, 122)
+	var card_size := Vector2((popup.size.x - 360.0) * 0.5, 148.0)
+	for index: int in range(reward_options.size()):
+		var option: Dictionary = reward_options[index]
+		var column := index % 2
+		var row := index / 2
+		var rect := Rect2(replace_origin + Vector2(column * (card_size.x + 16.0), row * (card_size.y + 16.0)), card_size)
+		option_rects.append(rect)
+		_draw_skill_card(option, rect, font, "교체")
+	reward_skip_rect = Rect2(popup.position + Vector2(popup.size.x - 188.0, popup.size.y - 52.0), Vector2(156, 34))
+	_draw_skip_button(reward_skip_rect, font)
+
+
+func _draw_skip_button(rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#8c7f67"), 2, 10), rect)
+	draw_string(font, rect.position + Vector2(0, 24), "교체 안 함", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, Color("#596070"))
+
+
+func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String) -> void:
+	var damage_type := String(option.get("damage_type", "보조"))
+	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
+	draw_style_box(_rounded_style(Color(type_color, 0.08), Color(type_color, 0.36), 1, 9), rect.grow(-8))
+
+	var badge_rect := Rect2(rect.position + Vector2(14, 13), Vector2(76, 24))
+	draw_style_box(_rounded_style(Color(type_color, 0.92), Color("#2b3650"), 2, 12), badge_rect)
+	draw_string(font, badge_rect.position + Vector2(0, 17), damage_type, HORIZONTAL_ALIGNMENT_CENTER, badge_rect.size.x, 13, Color.WHITE)
+
+	draw_string(font, rect.position + Vector2(rect.size.x - 86, 31), badge, HORIZONTAL_ALIGNMENT_RIGHT, 72, 12, Color("#596070"))
+
+	var icon := String(option.get("icon", "◆"))
+	draw_string(font, rect.position + Vector2(15, 76), icon, HORIZONTAL_ALIGNMENT_CENTER, 48, 38, Color(type_color, 0.95))
+	draw_string(font, rect.position + Vector2(70, 64), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 22, Color("#1f2230"))
+	draw_string(font, rect.position + Vector2(70, 91), _skill_card_stat_text(option), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 14, Color("#596070"))
+
+	var description := String(option.get("description", option.get("detail", "")))
+	var description_rect := Rect2(rect.position + Vector2(16, 116), Vector2(rect.size.x - 32, max(28.0, rect.size.y - 136.0)))
+	draw_style_box(_rounded_style(Color("#f4ead5"), Color("#d5c39b"), 1, 8), description_rect)
+	_draw_wrapped_text(font, description, description_rect.grow(-10), 13, 20.0, Color("#42505d"))
+
+
+func _draw_wrapped_text(font: Font, text: String, rect: Rect2, font_size: int, line_height: float, color: Color) -> void:
+	var lines := _wrap_text(font, text, rect.size.x, font_size)
+	var max_lines: int = max(1, int(floor(rect.size.y / line_height)))
+	for index: int in range(min(lines.size(), max_lines)):
+		var line := String(lines[index])
+		if index == max_lines - 1 and lines.size() > max_lines:
+			line = line.substr(0, max(0, line.length() - 1)) + "…"
+		draw_string(font, rect.position + Vector2(0, font_size + index * line_height), line, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, font_size, color)
+
+
+func _wrap_text(font: Font, text: String, width: float, font_size: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var words := text.split(" ", false)
+	var current := ""
+	for word: String in words:
+		var candidate := word if current == "" else current + " " + word
+		if font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+			current = candidate
+		else:
+			if current != "":
+				lines.append(current)
+			current = word
+	if current != "":
+		lines.append(current)
+	if lines.is_empty():
+		lines.append(text)
+	return lines
+
+
+func _activate_node(node_id: String) -> void:
+	var node := _node_by_id(node_id)
+	if node.is_empty():
+		return
+
+	match String(node["kind"]):
+		"enemy", "elite":
+			_start_battle_node(node_id)
+		"mystery":
+			pending_node_id = node_id
+			reward_mode = "mystery_event"
+			reward_options = _mystery_event_options(int(node["floor"]))
+		"shop":
+			_complete_node(node_id, "상점 방문")
+		"treasure":
+			_complete_node(node_id, "보물 획득")
+		"rest":
+			pending_node_id = node_id
+			reward_mode = "rest_event"
+			reward_options = _rest_event_options()
+		"boss":
+			_start_battle_node(node_id)
+
+
+func _start_battle_node(node_id: String) -> void:
+	_resolve_battle_node()
+	var node := _node_by_id(node_id)
+	if node.is_empty():
+		return
+	if battle_node == null or not battle_node.has_method("start_battle"):
+		pending_node_id = node_id
+		reward_mode = "skill"
+		reward_options = _skill_reward_options(int(node["floor"]))
+		return
+
+	active_battle_node_id = node_id
+	map_open = false
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	battle_node.call("start_battle", {
+		"kind": String(node["kind"]),
+		"floor": int(node["floor"]),
+		"battle_index": battle_win_count
+	}, owned_student_ids, equipped_skill_ids_go_ayoung, _party_state_payload())
+
+
+func _on_battle_finished(won: bool) -> void:
+	map_open = true
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	if active_battle_node_id == "":
+		return
+
+	var node_id := active_battle_node_id
+	active_battle_node_id = ""
+	var node := _node_by_id(node_id)
+	if node.is_empty():
+		return
+
+	_sync_party_state_from_battle()
+	var gained_levels := _level_up_owned_students()
+
+	if not won:
+		field_message = "전투 패배"
+		queue_redraw()
+		return
+	battle_win_count += 1
+
+	if not gained_levels.is_empty():
+		pending_node_id = node_id
+		level_up_entries = gained_levels
+		reward_mode = "level_up"
+		reward_options = [{"name": "확인"}]
+		field_message = "레벨업"
+		queue_redraw()
+		return
+
+	if String(node["kind"]) == "boss":
+		_complete_node(node_id, "보스전 승리")
+	else:
+		pending_node_id = node_id
+		reward_mode = "skill"
+		reward_options = _skill_reward_options(int(node["floor"]))
+		field_message = "전투 승리"
+	queue_redraw()
+
+
+func _apply_reward_option(index: int) -> void:
+	if index < 0 or index >= reward_options.size():
+		return
+
+	var option: Dictionary = reward_options[index]
+	if reward_mode == "level_up":
+		_continue_after_level_up()
+		return
+	if reward_mode == "level_up_rest":
+		_complete_node(pending_node_id, "강화 완료")
+		_cancel_reward()
+		return
+	if reward_mode == "mystery_event":
+		_apply_mystery_event_option(option)
+		return
+	if reward_mode == "rest_event":
+		_apply_rest_event_option(option)
+		return
+	if reward_mode == "skill":
+		pending_skill_reward = option.duplicate(true)
+		reward_mode = "skill_replace"
+		reward_options = _equipped_skill_replace_options()
+		field_message = "교체할 스킬을 선택하세요."
+		queue_redraw()
+		return
+	elif reward_mode == "skill_replace":
+		if pending_skill_reward.is_empty():
+			_cancel_reward()
+			return
+		var slot := int(option.get("slot", 0))
+		_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot)
+		_complete_node(pending_node_id, "스킬 교체 · " + String(pending_skill_reward["name"]))
+	elif reward_mode == "companion":
+		_add_owned_student(String(option["id"]))
+		_complete_node(pending_node_id, String(option["name"]) + " 합류")
+	_cancel_reward()
+
+
+func _apply_mystery_event_option(option: Dictionary) -> void:
+	var action := String(option.get("action", "skip"))
+	var node := _node_by_id(pending_node_id)
+	var floor := int(node.get("floor", 1))
+	match action:
+		"companion":
+			var companion_options := _companion_reward_options()
+			if companion_options.is_empty():
+				_complete_node(pending_node_id, "아무도 만나지 못함")
+				_cancel_reward()
+			else:
+				reward_mode = "companion"
+				reward_options = companion_options
+				field_message = "동료 후보 발견"
+				queue_redraw()
+		"skill":
+			var skill_options := _skill_reward_options(floor)
+			if skill_options.is_empty():
+				_complete_node(pending_node_id, "빈 상자")
+				_cancel_reward()
+			else:
+				reward_mode = "skill"
+				pending_skill_reward.clear()
+				reward_options = skill_options
+				field_message = "상자 발견"
+				queue_redraw()
+		_:
+			_complete_node(pending_node_id, "미지 통과")
+			_cancel_reward()
+
+
+func _apply_rest_event_option(option: Dictionary) -> void:
+	match String(option.get("action", "rest")):
+		"strengthen":
+			level_up_entries = _level_up_owned_students()
+			reward_mode = "level_up_rest"
+			reward_options = [{"name": "확인"}]
+			field_message = "강화"
+			queue_redraw()
+		_:
+			_heal_owned_students()
+			_complete_node(pending_node_id, "휴식 완료")
+			_cancel_reward()
+
+
+func _complete_node(node_id: String, message: String) -> void:
+	if node_id != "" and not cleared_node_ids.has(node_id):
+		cleared_node_ids.append(node_id)
+	var node := _node_by_id(node_id)
+	available_node_ids.clear()
+	if not node.is_empty():
+		var children: PackedStringArray = node["children"]
+		for child_id: String in children:
+			available_node_ids.append(child_id)
+	field_message = message
+	_auto_scroll_to_available()
+
+
+func _auto_scroll_to_available() -> void:
+	if available_node_ids.is_empty():
+		return
+	var node := _node_by_id(available_node_ids[0])
+	if node.is_empty():
+		return
+	var screen_y := _node_screen_position(node, _map_content_rect()).y
+	if screen_y < 120.0:
+		_set_scroll(scroll_y - (120.0 - screen_y))
+
+
+func _cancel_reward() -> void:
+	pending_node_id = ""
+	reward_mode = ""
+	reward_options.clear()
+	option_rects.clear()
+	reward_skip_rect = Rect2()
+	pending_skill_reward.clear()
+	level_up_entries.clear()
+
+
+func _skip_reward() -> void:
+	var node_id := pending_node_id
+	if node_id != "":
+		_complete_node(node_id, "스킬 유지")
+	_cancel_reward()
+
+
+func _continue_after_level_up() -> void:
+	var node := _node_by_id(pending_node_id)
+	level_up_entries.clear()
+	if node.is_empty():
+		_cancel_reward()
+		return
+	if String(node["kind"]) == "boss":
+		_complete_node(pending_node_id, "보스전 승리")
+		_cancel_reward()
+		return
+
+	reward_mode = "skill"
+	reward_options = _skill_reward_options(int(node["floor"]))
+	if reward_options.is_empty():
+		_complete_node(pending_node_id, "전투 승리")
+		_cancel_reward()
+		return
+	field_message = "전투 승리"
+	queue_redraw()
+
+
+func _skill_reward_options(floor: int) -> Array[Dictionary]:
+	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	_init_default_skills()
+	var candidate_skills := StudentDatabase.get_costume_skills(student, owned_costume_ids_go_ayoung)
+	var unlocked_level: int = max(5, floor + 4)
+	var candidates: Array[Dictionary] = []
+	for skill: Dictionary in candidate_skills:
+		var skill_id := String(skill.get("id", ""))
+		if equipped_skill_ids_go_ayoung.has(skill_id):
+			continue
+		if int(skill.get("learn_level", 1)) > unlocked_level:
+			continue
+		candidates.append(skill)
+
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a.get("learn_level", 1)) == int(b.get("learn_level", 1)):
+			return String(a.get("id", "")) < String(b.get("id", ""))
+		return int(a.get("learn_level", 1)) < int(b.get("learn_level", 1))
+	)
+
+	var options: Array[Dictionary] = []
+	if candidates.is_empty():
+		return options
+	var start_index := floor % candidates.size()
+	for offset: int in range(min(3, candidates.size())):
+		options.append(_skill_reward_option_from_skill(candidates[(start_index + offset) % candidates.size()]))
+	return options
+
+
+func _mystery_event_options(floor: int) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if not _companion_reward_options().is_empty():
+		options.append({
+			"name": "동료 찾기",
+			"detail": "이세계로 떨어진 학생의 흔적을 따라갑니다.",
+			"action": "companion"
+		})
+	options.append({
+		"name": "상자 열기",
+		"detail": "낡은 상자를 열어 스킬 카드를 확인합니다.",
+		"action": "skill"
+	})
+	options.append({
+		"name": "그냥 지나가기",
+		"detail": "위험해 보입니다. 아무 일 없이 지나갑니다.",
+		"action": "skip"
+	})
+	return options
+
+
+func _rest_event_options() -> Array[Dictionary]:
+	return [
+		{
+			"name": "휴식",
+			"detail": "보유 학생 전원의 HP와 MP를 모두 회복합니다.",
+			"action": "rest"
+		},
+		{
+			"name": "강화",
+			"detail": "보유 학생 전원이 레벨업합니다.",
+			"action": "strengthen"
+		}
+	]
+
+
+func _skill_reward_option_from_skill(skill: Dictionary) -> Dictionary:
+	var option := skill.duplicate(true)
+	option["detail"] = _skill_card_stat_text(skill)
+	return option
+
+
+func _skill_card_stat_text(skill: Dictionary) -> String:
+	var damage_type := String(skill.get("damage_type", "보조"))
+	var mp_cost := int(skill.get("mp_cost", 0))
+	var damage_text := StudentDatabase.skill_effect_text(skill) if damage_type == "보조" else "보조"
+	if damage_type != "보조":
+		var damage := StudentDatabase.calculate_skill_damage(_ayoung_damage_preview_actor(), skill)
+		var target_prefix := "전체 " if StudentDatabase.is_area_skill(skill) else ""
+		damage_text = target_prefix + damage_type + " 피해 " + str(damage)
+		var effect_text := StudentDatabase.skill_effect_text(skill)
+		if effect_text != "":
+			damage_text += " · " + effect_text
+	var mp_text := "MP " + str(mp_cost)
+	if mp_cost <= 0:
+		mp_text = "MP 없음"
+	return damage_text + " · " + mp_text
+
+
+func _ayoung_damage_preview_actor() -> Dictionary:
+	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	var actor := student.duplicate(true)
+	var state := _ensure_student_state(ROOT_STUDENT_ID)
+	for key: Variant in state.keys():
+		actor[key] = state[key]
+	return actor
+
+
+func _equipped_skill_replace_options() -> Array[Dictionary]:
+	_init_default_skills()
+	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	var options: Array[Dictionary] = []
+	while equipped_skill_ids_go_ayoung.size() < 4:
+		equipped_skill_ids_go_ayoung.append("")
+	for slot: int in range(4):
+		var skill_id := String(equipped_skill_ids_go_ayoung[slot])
+		var skill := StudentDatabase.get_skill_by_id(student, skill_id)
+		if skill.is_empty():
+			options.append({
+				"slot": slot,
+				"id": "",
+				"name": str(slot + 1) + ". 빈 슬롯",
+				"icon": "＋",
+				"damage_type": "보조",
+				"damage": 0,
+				"power": 0.0,
+				"mp_cost": 0,
+				"description": "이 칸에 새 스킬을 장착합니다.",
+				"detail": "이 칸에 장착"
+			})
+		else:
+			var option := _skill_reward_option_from_skill(skill)
+			option["slot"] = slot
+			option["name"] = str(slot + 1) + ". " + String(skill["name"])
+			option["detail"] = _skill_card_stat_text(skill) + "  → 교체"
+			options.append(option)
+	return options
+
+
+func _companion_reward_options() -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	for student_id: String in PackedStringArray(["oh_heemin"]):
+		if owned_student_ids.has(student_id):
+			continue
+		var student := StudentDatabase.get_student_by_id(student_id)
+		if student.is_empty():
+			continue
+		options.append({
+			"id": student_id,
+			"name": String(student["name"]),
+			"detail": String(student["fantasy_class"]) + " · " + String(student["battle_role"])
+		})
+	return options
+
+
+func _equip_ayoung_skill(skill_id: String) -> void:
+	_equip_ayoung_skill_at(skill_id, 3)
+
+
+func _equip_ayoung_skill_at(skill_id: String, slot: int) -> void:
+	_init_default_skills()
+	while equipped_skill_ids_go_ayoung.size() < 4:
+		equipped_skill_ids_go_ayoung.append("")
+	var safe_slot := clampi(slot, 0, 3)
+	equipped_skill_ids_go_ayoung[safe_slot] = skill_id
+
+
+func _add_owned_student(student_id: String) -> void:
+	if student_id != "" and not owned_student_ids.has(student_id):
+		owned_student_ids.append(student_id)
+		_ensure_student_state(student_id)
+
+
+func _init_default_skills() -> void:
+	if not equipped_skill_ids_go_ayoung.is_empty():
+		return
+	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	for skill: Dictionary in StudentDatabase.get_equipped_skills(student):
+		equipped_skill_ids_go_ayoung.append(String(skill["id"]))
+
+
+func _ensure_student_state(student_id: String) -> Dictionary:
+	if student_runtime_states.has(student_id):
+		return student_runtime_states[student_id]
+	var student := StudentDatabase.get_student_by_id(student_id)
+	if student.is_empty():
+		return {}
+	student_runtime_states[student_id] = {
+		"level": int(student["level"]),
+		"hp": int(student["hp"]),
+		"max_hp": int(student["max_hp"]),
+		"mp": int(student["mp"]),
+		"max_mp": int(student["max_mp"]),
+		"attack": int(student.get("attack", 1)),
+		"magic": int(student.get("magic", 1))
+	}
+	return student_runtime_states[student_id]
+
+
+func _party_state_payload() -> Dictionary:
+	var payload := {}
+	for student_id: String in owned_student_ids:
+		payload[student_id] = _ensure_student_state(student_id).duplicate(true)
+	return payload
+
+
+func _sync_party_state_from_battle() -> void:
+	if battle_node == null or not battle_node.has_method("party_snapshots_after_battle"):
+		return
+	var snapshots: Variant = battle_node.call("party_snapshots_after_battle")
+	if typeof(snapshots) != TYPE_DICTIONARY:
+		return
+	for student_id: String in snapshots.keys():
+		var snapshot: Dictionary = snapshots[student_id]
+		var state := _ensure_student_state(student_id)
+		if state.is_empty():
+			continue
+		state["hp"] = clampi(int(snapshot.get("hp", state["hp"])), 0, int(snapshot.get("max_hp", state["max_hp"])))
+		state["max_hp"] = int(snapshot.get("max_hp", state["max_hp"]))
+		state["mp"] = int(snapshot.get("mp", state["mp"]))
+		state["max_mp"] = int(snapshot.get("max_mp", state["max_mp"]))
+		state["attack"] = int(snapshot.get("attack", state["attack"]))
+		state["magic"] = int(snapshot.get("magic", state["magic"]))
+
+
+func _level_up_owned_students() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for student_id: String in owned_student_ids:
+		var state := _ensure_student_state(student_id)
+		if state.is_empty():
+			continue
+		var student := StudentDatabase.get_student_by_id(student_id)
+		var old_level := int(state.get("level", 1))
+		var old_max_hp := int(state.get("max_hp", 1))
+		var old_max_mp := int(state.get("max_mp", 0))
+		var old_attack := int(state.get("attack", 1))
+		var old_magic := int(state.get("magic", 1))
+		state["level"] = int(state.get("level", 1)) + 1
+		state["max_hp"] = int(state.get("max_hp", 1)) + 3
+		state["max_mp"] = int(state.get("max_mp", 0)) + 1
+		state["attack"] = int(state.get("attack", 1)) + 1
+		state["magic"] = int(state.get("magic", 1)) + 1
+		state["hp"] = clampi(int(state.get("hp", 0)), 0, int(state["max_hp"]))
+		state["mp"] = int(state["max_mp"])
+		entries.append({
+			"id": student_id,
+			"name": String(student.get("name", student_id)),
+			"from_level": old_level,
+			"to_level": int(state["level"]),
+			"max_hp_gain": int(state["max_hp"]) - old_max_hp,
+			"max_mp_gain": int(state["max_mp"]) - old_max_mp,
+			"attack_gain": int(state["attack"]) - old_attack,
+			"magic_gain": int(state["magic"]) - old_magic
+		})
+	return entries
+
+
+func _heal_owned_students() -> void:
+	for student_id: String in owned_student_ids:
+		var state := _ensure_student_state(student_id)
+		if state.is_empty():
+			continue
+		state["hp"] = int(state["max_hp"])
+		state["mp"] = int(state["max_mp"])
+
+
+func _is_node_available(node_id: String) -> bool:
+	return available_node_ids.has(node_id)
+
+
+func _node_by_id(node_id: String) -> Dictionary:
+	if not node_index_by_id.has(node_id):
+		return {}
+	return map_nodes[int(node_index_by_id[node_id])]
+
+
+func _node_parents(node: Dictionary) -> PackedStringArray:
+	var value: Variant = node.get("parents", PackedStringArray())
+	if typeof(value) == TYPE_PACKED_STRING_ARRAY:
+		return value
+	var parents := PackedStringArray()
+	if typeof(value) == TYPE_ARRAY:
+		for item: Variant in value:
+			parents.append(String(item))
+	return parents
+
+
+func _node_id(floor: int, column: int) -> String:
+	return "f" + str(floor) + "_c" + str(column)
+
+
+func _kind_label(kind: String) -> String:
+	match kind:
+		"enemy":
+			return "적"
+		"elite":
+			return "엘리트"
+		"mystery":
+			return "미지"
+		"shop":
+			return "상점"
+		"treasure":
+			return "보물"
+		"rest":
+			return "휴식"
+		"boss":
+			return "보스"
+		_:
+			return "?"
+
+
+func _map_content_rect() -> Rect2:
+	var width: float = max(size.x - LEGEND_WIDTH - MAP_SIDE_MARGIN * 3.0, 720.0)
+	var height: float = max(CONTENT_HEIGHT_MIN, size.y * 3.4)
+	return Rect2(Vector2(MAP_SIDE_MARGIN, 0), Vector2(width, height))
+
+
+func _max_scroll() -> float:
+	return max(_map_content_rect().size.y - size.y, 0.0)
+
+
+func _scroll_to_start() -> void:
+	scroll_y = _max_scroll()
+
+
+func _set_scroll(value: float) -> void:
+	scroll_y = clampf(value, 0.0, _max_scroll())
+	queue_redraw()
+
+
+func _node_content_position(node: Dictionary, content_rect: Rect2) -> Vector2:
+	var floor := float(int(node["floor"]))
+	var column := float(int(node["column"]))
+	var x_jitter := float(node["x_jitter"])
+	var usable_width := content_rect.size.x - 190.0
+	var x := content_rect.position.x + 95.0 + (usable_width / float(COLUMN_COUNT - 1)) * column + usable_width * x_jitter
+	var route_height := content_rect.size.y - CONTENT_TOP_PAD - CONTENT_BOTTOM_PAD
+	var y := content_rect.position.y + content_rect.size.y - CONTENT_BOTTOM_PAD - floor * (route_height / float(BOSS_FLOOR))
+	return Vector2(x, y)
+
+
+func _node_screen_position(node: Dictionary, content_rect: Rect2) -> Vector2:
+	return _node_content_position(node, content_rect) - Vector2(0, scroll_y)
+
+
+func _node_radius(kind: String) -> float:
+	match kind:
+		"boss":
+			return 46.0
+		"elite":
+			return 31.0
+		_:
+			return 27.0
+
+
+func _draw_dashed_line(from: Vector2, to: Vector2, color: Color, width: float, dash: float, gap: float) -> void:
+	var delta := to - from
+	var length := delta.length()
+	if length <= 0.01:
+		return
+	var direction := delta / length
+	var cursor := 0.0
+	while cursor < length:
+		var segment_end: float = min(cursor + dash, length)
+		draw_line(from + direction * cursor, from + direction * segment_end, color, width, true)
+		cursor += dash + gap
+
+
+func _rounded_style(fill: Color, border: Color, border_width: int, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.border_width_left = border_width
+	style.border_width_top = border_width
+	style.border_width_right = border_width
+	style.border_width_bottom = border_width
+	style.border_color = border
+	return style
+
+
+func _resolve_battle_node() -> void:
+	if battle_node == null and str(battle_path) != "":
+		battle_node = get_node_or_null(battle_path)
+		if battle_node != null and battle_node.has_signal("battle_finished"):
+			var callback := Callable(self, "_on_battle_finished")
+			if not battle_node.is_connected("battle_finished", callback):
+				battle_node.connect("battle_finished", callback)
