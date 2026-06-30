@@ -83,3 +83,4 @@
 - 2026-06-24 14:57:59: Add particle effects for explosions
 - 2026-06-25 18:47:18: Tweak background music volume
 - 2026-06-25 19:12:20: Refactor health management
+- 2026-06-30 19:02:23: Add game over screen
