@@ -44,7 +44,7 @@ static func get_all_students() -> Array[Dictionary]:
 			"id": "go_ayoung",
 			"name": "고아영",
 			"school_role": "나들목고 학생",
-			"fantasy_class": "쿠노이치",
+			"fantasy_class": "기본 폼",
 			"level": 5,
 			"hp": 42,
 			"max_hp": 42,
@@ -52,16 +52,16 @@ static func get_all_students() -> Array[Dictionary]:
 			"max_mp": 7,
 			"attack": 11,
 			"magic": 8,
-			"texture": preload("res://assets/costumes/ayoung_kunoichi/idle.png"),
-			"region": Rect2(0, 0, 609, 1237),
-			"attack_pose_texture": preload("res://assets/costumes/ayoung_kunoichi/attack_pose.png"),
-			"magic_pose_texture": preload("res://assets/costumes/ayoung_kunoichi/magic_pose.png"),
-			"hit_pose_texture": preload("res://assets/costumes/ayoung_kunoichi/hit_pose.png"),
-			"death_sheet": preload("res://assets/costumes/ayoung_kunoichi/death_pose.png"),
-			"death_frame_count": 1,
-			"battle_role": "저MP 단일 암살",
-			"owned_costume_ids": PackedStringArray(["ayoung_kunoichi"]),
-			"equipped_skill_ids": PackedStringArray(["kunoichi_shuriken_throw", "kunoichi_shadow_mark", "kunoichi_smoke_screen", "kunoichi_vital_cut"]),
+			"texture": preload("res://assets/고아영.png"),
+			"region": Rect2(410, 240, 700, 1660),
+			"attack_pose_texture": preload("res://assets/battle/ayoung_attack_pose.png"),
+			"magic_pose_texture": preload("res://assets/battle/ayoung_magic_pose.png"),
+			"hit_pose_texture": preload("res://assets/battle/ayoung_hit_pose.png"),
+			"death_sheet": preload("res://assets/battle/ayoung_death_sheet.png"),
+			"death_frame_count": 6,
+			"battle_role": "기본형",
+			"owned_costume_ids": PackedStringArray(["basic_uniform"]),
+			"equipped_skill_ids": PackedStringArray(["bag_swing", "chalk_dust", "backpack_guard", "weak_spot_poke"]),
 			"learnable_skills": [
 				{
 					"id": "bag_swing",
@@ -1108,6 +1108,91 @@ static func get_student_by_index(index: int) -> Dictionary:
 		return {}
 	var safe_index := clampi(index, 0, students.size() - 1)
 	return students[safe_index]
+
+
+static func get_costumes_for_student(student_id: String) -> Array[Dictionary]:
+	if student_id != "go_ayoung":
+		return []
+	return [
+		{
+			"id": "basic_uniform",
+			"name": "학생",
+			"rarity": "기본",
+			"fantasy_class": "기본 폼",
+			"battle_role": "기본형",
+			"description": "가방과 교실 물건으로 버티는 기본 전투복.",
+			"texture": preload("res://assets/고아영.png"),
+			"region": Rect2(410, 240, 700, 1660),
+			"attack_pose_texture": preload("res://assets/battle/ayoung_attack_pose.png"),
+			"magic_pose_texture": preload("res://assets/battle/ayoung_magic_pose.png"),
+			"hit_pose_texture": preload("res://assets/battle/ayoung_hit_pose.png"),
+			"death_sheet": preload("res://assets/battle/ayoung_death_sheet.png"),
+			"death_frame_count": 6,
+			"equipped_skill_ids": PackedStringArray(["bag_swing", "chalk_dust", "backpack_guard", "weak_spot_poke"])
+		},
+		{
+			"id": "ayoung_kunoichi",
+			"name": "쿠노이치",
+			"rarity": "레어",
+			"fantasy_class": "쿠노이치",
+			"battle_role": "저MP 단일 암살",
+			"description": "낮은 MP로 단일 적을 빠르게 끊는 암살형 코스튬.",
+			"texture": preload("res://assets/costumes/ayoung_kunoichi/idle.png"),
+			"region": Rect2(0, 0, 609, 1237),
+			"attack_pose_texture": preload("res://assets/costumes/ayoung_kunoichi/attack_pose.png"),
+			"magic_pose_texture": preload("res://assets/costumes/ayoung_kunoichi/magic_pose.png"),
+			"hit_pose_texture": preload("res://assets/costumes/ayoung_kunoichi/hit_pose.png"),
+			"death_sheet": preload("res://assets/costumes/ayoung_kunoichi/death_pose.png"),
+			"death_frame_count": 1,
+			"equipped_skill_ids": PackedStringArray(["kunoichi_shuriken_throw", "kunoichi_shadow_mark", "kunoichi_smoke_screen", "kunoichi_vital_cut"])
+		}
+	]
+
+
+static func get_costume_by_id(student_id: String, costume_id: String) -> Dictionary:
+	for costume: Dictionary in get_costumes_for_student(student_id):
+		if String(costume.get("id", "")) == costume_id:
+			return costume
+	return {}
+
+
+static func apply_costume_to_student(student: Dictionary, costume_id: String) -> Dictionary:
+	var applied := student.duplicate(true)
+	var student_id := String(student.get("id", ""))
+	var costume := get_costume_by_id(student_id, costume_id)
+	if costume.is_empty():
+		return applied
+
+	for key: String in PackedStringArray([
+		"fantasy_class",
+		"battle_role",
+		"texture",
+		"region",
+		"attack_pose_texture",
+		"magic_pose_texture",
+		"hit_pose_texture",
+		"death_sheet",
+		"death_frame_count"
+	]):
+		if costume.has(key):
+			applied[key] = costume[key]
+	applied["equipped_costume_id"] = String(costume["id"])
+	applied["costume_name"] = String(costume["name"])
+	return applied
+
+
+static func get_costume_default_skill_ids(student_id: String, costume_id: String) -> PackedStringArray:
+	var costume := get_costume_by_id(student_id, costume_id)
+	var skill_ids := PackedStringArray()
+	if costume.is_empty():
+		return skill_ids
+	var value: Variant = costume.get("equipped_skill_ids", PackedStringArray())
+	if typeof(value) == TYPE_PACKED_STRING_ARRAY:
+		return value
+	if typeof(value) == TYPE_ARRAY:
+		for item: Variant in value:
+			skill_ids.append(String(item))
+	return skill_ids
 
 
 static func get_equipped_skills(student: Dictionary) -> Array[Dictionary]:

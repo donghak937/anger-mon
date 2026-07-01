@@ -8,6 +8,8 @@ var selected_skill_index := 0
 var state_source_node: Node
 var skill_button_rects: Array[Rect2] = []
 var student_row_rects: Array[Rect2] = []
+var costume_button_rects: Array[Rect2] = []
+var costume_button_ids := PackedStringArray()
 var close_button_rect := Rect2()
 var skill_popup_open := false
 var skill_popup_rect := Rect2()
@@ -43,6 +45,13 @@ func _gui_input(event: InputEvent) -> void:
 		_set_menu_open(false)
 		accept_event()
 		return
+
+	for index in costume_button_rects.size():
+		if costume_button_rects[index].has_point(mouse_event.position):
+			_equip_costume_for_selected_student(String(costume_button_ids[index]))
+			accept_event()
+			queue_redraw()
+			return
 
 	for index in skill_button_rects.size():
 		if skill_button_rects[index].has_point(mouse_event.position):
@@ -237,6 +246,10 @@ func _draw_detail_card(student: Dictionary, rect: Rect2, font: Font) -> void:
 	draw_string(font, rect.position + Vector2(36, 360), "▣ 스킬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
 	_draw_skill_buttons(student, Rect2(rect.position + Vector2(36, 382), Vector2(rect.size.x - 72, 72)), font)
 
+	_draw_separator(rect.position + Vector2(34, 470), rect.size.x - 68)
+	draw_string(font, rect.position + Vector2(36, 496), "▣ 코스튬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
+	_draw_costume_buttons(student, Rect2(rect.position + Vector2(36, 518), Vector2(rect.size.x - 72, max(70.0, rect.size.y - 538.0))), font)
+
 
 func _draw_vitals(student: Dictionary, origin: Vector2, width: float, font: Font) -> void:
 	_draw_vital_bar(origin, width, "HP", int(student["hp"]), int(student["max_hp"]), Color("#78c96d"), font)
@@ -278,6 +291,48 @@ func _draw_skill_buttons(student: Dictionary, rect: Rect2, font: Font) -> Array[
 		draw_string(font, button.position + Vector2(0, 23), label, HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 14, Color("#17253a"))
 		skill_button_rects.append(button)
 	return skills
+
+
+func _draw_costume_buttons(student: Dictionary, rect: Rect2, font: Font) -> void:
+	costume_button_rects.clear()
+	costume_button_ids.clear()
+	var costumes := _owned_costumes_for_student(student)
+	if costumes.is_empty():
+		draw_string(font, rect.position + Vector2(0, 24), "보유 코스튬 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, 15, Color("#52616f"))
+		return
+
+	var equipped_costume_id := _equipped_costume_id_for_student(student)
+	var card_width: float = min(190.0, max(130.0, (rect.size.x - 12.0) / 2.0))
+	for index: int in range(costumes.size()):
+		var costume: Dictionary = costumes[index]
+		var column := index % 2
+		var row := index / 2
+		var card := Rect2(rect.position + Vector2(column * (card_width + 12.0), row * 62.0), Vector2(card_width, 52))
+		var costume_id := String(costume.get("id", ""))
+		var equipped := costume_id == equipped_costume_id
+		var fill := Color("#fffdf6") if equipped else Color("#f6f1e6")
+		var border := Color("#65bcff") if equipped else Color("#d6c49d")
+		draw_style_box(_rounded_style(fill, border, 3 if equipped else 1, 8), card)
+		_draw_costume_thumb(costume, Rect2(card.position + Vector2(8, 6), Vector2(34, 40)))
+		draw_string(font, card.position + Vector2(52, 24), String(costume.get("name", "코스튬")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 60, 15, Color("#17253a"))
+		draw_string(font, card.position + Vector2(52, 43), "장착중" if equipped else "장착", HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 60, 12, Color("#52616f"))
+		costume_button_rects.append(card)
+		costume_button_ids.append(costume_id)
+
+
+func _draw_costume_thumb(costume: Dictionary, rect: Rect2) -> void:
+	var texture_value: Variant = costume.get("texture", null)
+	if not (texture_value is Texture2D):
+		return
+	var texture := texture_value as Texture2D
+	var source: Rect2 = costume.get("region", Rect2(0, 0, texture.get_width(), texture.get_height()))
+	var scale: float = min(rect.size.x / source.size.x, rect.size.y / source.size.y)
+	var draw_size := source.size * scale
+	var draw_pos := Vector2(
+		rect.position.x + (rect.size.x - draw_size.x) * 0.5,
+		rect.position.y + rect.size.y - draw_size.y
+	)
+	draw_texture_rect_region(texture, Rect2(draw_pos, draw_size), source)
 
 
 func _draw_skill_popup(student: Dictionary, font: Font) -> void:
@@ -376,10 +431,10 @@ func _draw_student_art(student: Dictionary, target_rect: Rect2) -> void:
 func _owned_students() -> Array[Dictionary]:
 	var students: Array[Dictionary] = []
 	for student_id: String in _owned_student_ids():
-		var student := StudentDatabase.get_student_by_id(student_id)
+		var student := _student_data_for_hud(student_id)
 		if not student.is_empty():
 			var live_student := student.duplicate(true)
-			if state_source_node != null and state_source_node.has_method("student_runtime_state_for_hud"):
+			if not (state_source_node != null and state_source_node.has_method("student_data_for_hud")) and state_source_node != null and state_source_node.has_method("student_runtime_state_for_hud"):
 				var state_value: Variant = state_source_node.call("student_runtime_state_for_hud", student_id)
 				if typeof(state_value) == TYPE_DICTIONARY:
 					var state: Dictionary = state_value
@@ -387,6 +442,15 @@ func _owned_students() -> Array[Dictionary]:
 						live_student[key] = state[key]
 			students.append(live_student)
 	return students
+
+
+func _student_data_for_hud(student_id: String) -> Dictionary:
+	_resolve_state_source()
+	if state_source_node != null and state_source_node.has_method("student_data_for_hud"):
+		var value: Variant = state_source_node.call("student_data_for_hud", student_id)
+		if typeof(value) == TYPE_DICTIONARY:
+			return value
+	return StudentDatabase.get_student_by_id(student_id)
 
 
 func _owned_student_ids() -> PackedStringArray:
@@ -418,6 +482,55 @@ func _owned_student_ids() -> PackedStringArray:
 		if selected_id != "":
 			ids.append(selected_id)
 	return ids
+
+
+func _owned_costumes_for_student(student: Dictionary) -> Array[Dictionary]:
+	_resolve_state_source()
+	var student_id := String(student.get("id", ""))
+	var costume_ids := PackedStringArray()
+	if state_source_node != null and state_source_node.has_method("owned_costume_ids_for_hud"):
+		var value: Variant = state_source_node.call("owned_costume_ids_for_hud", student_id)
+		if typeof(value) == TYPE_PACKED_STRING_ARRAY:
+			costume_ids = value
+		elif typeof(value) == TYPE_ARRAY:
+			for item: Variant in value:
+				costume_ids.append(String(item))
+	if costume_ids.is_empty() and student.has("owned_costume_ids"):
+		var owned_value: Variant = student["owned_costume_ids"]
+		if typeof(owned_value) == TYPE_PACKED_STRING_ARRAY:
+			costume_ids = owned_value
+		elif typeof(owned_value) == TYPE_ARRAY:
+			for item: Variant in owned_value:
+				costume_ids.append(String(item))
+
+	var costumes: Array[Dictionary] = []
+	for costume_id: String in costume_ids:
+		var costume := StudentDatabase.get_costume_by_id(student_id, costume_id)
+		if not costume.is_empty():
+			costumes.append(costume)
+	return costumes
+
+
+func _equipped_costume_id_for_student(student: Dictionary) -> String:
+	_resolve_state_source()
+	var student_id := String(student.get("id", ""))
+	if state_source_node != null and state_source_node.has_method("equipped_costume_id_for_hud"):
+		var value: Variant = state_source_node.call("equipped_costume_id_for_hud", student_id)
+		var costume_id := String(value)
+		if costume_id != "":
+			return costume_id
+	return String(student.get("equipped_costume_id", "basic_uniform"))
+
+
+func _equip_costume_for_selected_student(costume_id: String) -> void:
+	var students := _owned_students()
+	if selected_owned_index < 0 or selected_owned_index >= students.size():
+		return
+	var student_id := String(students[selected_owned_index].get("id", ""))
+	if state_source_node != null and state_source_node.has_method("equip_costume_for_hud"):
+		state_source_node.call("equip_costume_for_hud", student_id, costume_id)
+	selected_skill_index = 0
+	skill_popup_open = false
 
 
 func _equipped_skills_for_student(student: Dictionary) -> Array[Dictionary]:

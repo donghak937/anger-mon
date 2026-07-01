@@ -2020,14 +2020,18 @@ func _build_party(party_ids: PackedStringArray, ayoung_skill_ids: PackedStringAr
 
 func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_skill_ids: PackedStringArray, student_states: Dictionary) -> Dictionary:
 	var state: Dictionary = student_states.get(student_id, {})
+	var actor_student := student
+	var costume_id := String(state.get("costume_id", ""))
+	if costume_id != "":
+		actor_student = StudentDatabase.apply_costume_to_student(student, costume_id)
 	var max_hp := int(state.get("max_hp", student["max_hp"]))
 	var max_mp := int(state.get("max_mp", student["max_mp"]))
 	var hp := clampi(int(state.get("hp", student["hp"])), 0, max_hp)
 	var mp := clampi(int(state.get("mp", student["mp"])), 0, max_mp)
 	return {
 		"id": student_id,
-		"name": String(student["name"]),
-		"role": String(student["fantasy_class"]),
+		"name": String(actor_student["name"]),
+		"role": String(actor_student["fantasy_class"]),
 		"level": int(state.get("level", student["level"])),
 		"hp": hp,
 		"max_hp": max_hp,
@@ -2038,17 +2042,17 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"shield": 0,
 		"damage_reduction_percent": 0,
 		"damage_bonus_percent": 0,
-		"texture": student.get("texture", null),
-		"region": student.get("region", Rect2()),
-		"attack_sheet": student.get("attack_sheet", null),
-		"attack_frame_count": int(student.get("attack_frame_count", 0)),
-		"attack_pose_texture": student.get("attack_pose_texture", null),
-		"magic_pose_texture": student.get("magic_pose_texture", null),
-		"magic_sheet": student.get("magic_sheet", null),
-		"magic_frame_count": int(student.get("magic_frame_count", 0)),
-		"hit_pose_texture": student.get("hit_pose_texture", null),
-		"death_sheet": student.get("death_sheet", null),
-		"death_frame_count": int(student.get("death_frame_count", 0)),
+		"texture": actor_student.get("texture", null),
+		"region": actor_student.get("region", Rect2()),
+		"attack_sheet": actor_student.get("attack_sheet", null),
+		"attack_frame_count": int(actor_student.get("attack_frame_count", 0)),
+		"attack_pose_texture": actor_student.get("attack_pose_texture", null),
+		"magic_pose_texture": actor_student.get("magic_pose_texture", null),
+		"magic_sheet": actor_student.get("magic_sheet", null),
+		"magic_frame_count": int(actor_student.get("magic_frame_count", 0)),
+		"hit_pose_texture": actor_student.get("hit_pose_texture", null),
+		"death_sheet": actor_student.get("death_sheet", null),
+		"death_frame_count": int(actor_student.get("death_frame_count", 0)),
 		"skills": _equipped_skills(student, ayoung_skill_ids)
 	}
 

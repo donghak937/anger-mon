@@ -34,7 +34,8 @@ var node_index_by_id: Dictionary = {}
 var cleared_node_ids := PackedStringArray()
 var available_node_ids := PackedStringArray()
 var owned_student_ids := PackedStringArray([ROOT_STUDENT_ID])
-var owned_costume_ids_go_ayoung := PackedStringArray(["ayoung_kunoichi"])
+var owned_costume_ids_go_ayoung := PackedStringArray(["basic_uniform"])
+var equipped_costume_id_go_ayoung := "basic_uniform"
 var equipped_skill_ids_go_ayoung := PackedStringArray()
 var student_runtime_states: Dictionary = {}
 var battle_win_count := 0
@@ -111,8 +112,56 @@ func equipped_skill_id_for_tests(slot: int) -> String:
 	return equipped_skill_ids_go_ayoung[slot]
 
 
+func force_costume_reward_for_tests() -> void:
+	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
+	reward_mode = "costume"
+	pending_skill_reward.clear()
+	reward_options = _costume_reward_options()
+	queue_redraw()
+
+
+func equipped_costume_id_for_tests() -> String:
+	return equipped_costume_id_go_ayoung
+
+
+func owned_costume_ids_for_tests() -> PackedStringArray:
+	return owned_costume_ids_go_ayoung
+
+
+func equip_costume_for_tests(costume_id: String) -> void:
+	_equip_ayoung_costume(costume_id)
+
+
 func owned_student_ids_for_hud() -> PackedStringArray:
 	return owned_student_ids
+
+
+func student_data_for_hud(student_id: String) -> Dictionary:
+	var student := _student_with_equipped_costume(student_id)
+	if student.is_empty():
+		return {}
+	var live_student := student.duplicate(true)
+	var state := _ensure_student_state(student_id)
+	for key: Variant in state.keys():
+		live_student[key] = state[key]
+	return live_student
+
+
+func owned_costume_ids_for_hud(student_id: String) -> PackedStringArray:
+	if student_id == ROOT_STUDENT_ID:
+		return owned_costume_ids_go_ayoung
+	return PackedStringArray()
+
+
+func equipped_costume_id_for_hud(student_id: String) -> String:
+	if student_id == ROOT_STUDENT_ID:
+		return equipped_costume_id_go_ayoung
+	return ""
+
+
+func equip_costume_for_hud(student_id: String, costume_id: String) -> void:
+	if student_id == ROOT_STUDENT_ID:
+		_equip_ayoung_costume(costume_id)
 
 
 func equipped_skill_ids_for_hud(student_id: String) -> PackedStringArray:
@@ -476,6 +525,10 @@ func _draw_reward_popup(font: Font) -> void:
 		_draw_skill_card_popup(font)
 		return
 
+	if reward_mode == "costume":
+		_draw_costume_card_popup(font)
+		return
+
 	var popup_height: float = max(300.0, 146.0 + reward_options.size() * 58.0)
 	var popup := Rect2((size - Vector2(610, popup_height)) * 0.5, Vector2(610, popup_height))
 	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 12), popup)
@@ -608,6 +661,53 @@ func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String
 	_draw_wrapped_text(font, description, description_rect.grow(-10), 13, 20.0, Color("#42505d"))
 
 
+func _draw_costume_card_popup(font: Font) -> void:
+	var popup_size := Vector2(min(size.x - 72.0, 820.0), 420.0)
+	var popup := Rect2((size - popup_size) * 0.5, popup_size)
+	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 14), popup)
+	draw_style_box(_rounded_style(Color("#f8f1df"), Color("#c8b88f"), 1, 10), popup.grow(-10))
+
+	draw_string(font, popup.position + Vector2(32, 54), "코스튬 획득", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#1f2230"))
+	draw_string(font, popup.position + Vector2(32, 82), "새 코스튬은 C 메뉴에서 장착할 수 있습니다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#596070"))
+
+	var card_width: float = (popup.size.x - 96.0) / max(float(reward_options.size()), 1.0)
+	card_width = min(card_width, 230.0)
+	var total_width: float = float(reward_options.size()) * card_width + max(float(reward_options.size() - 1), 0.0) * 18.0
+	var start_x: float = popup.position.x + (popup.size.x - total_width) * 0.5
+	for index: int in range(reward_options.size()):
+		var option: Dictionary = reward_options[index]
+		var rect := Rect2(Vector2(start_x + index * (card_width + 18.0), popup.position.y + 120.0), Vector2(card_width, 244.0))
+		option_rects.append(rect)
+		_draw_costume_card(option, rect, font)
+
+
+func _draw_costume_card(option: Dictionary, rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
+	draw_style_box(_rounded_style(Color("#e9f3ff"), Color("#75a6d8"), 1, 9), rect.grow(-8))
+	var art_rect := Rect2(rect.position + Vector2(18, 18), Vector2(rect.size.x - 36, 122))
+	_draw_costume_art(option, art_rect)
+	draw_string(font, rect.position + Vector2(16, 168), String(option.get("name", "코스튬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 23, Color("#17253a"))
+	draw_string(font, rect.position + Vector2(16, 194), String(option.get("rarity", "")) + " · " + String(option.get("battle_role", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 14, Color("#596070"))
+	draw_string(font, rect.position + Vector2(16, 224), "획득", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 32, 15, Color("#2b5c8f"))
+
+
+func _draw_costume_art(costume: Dictionary, target_rect: Rect2) -> void:
+	var texture_value: Variant = costume.get("texture", null)
+	if not (texture_value is Texture2D):
+		return
+	var texture := texture_value as Texture2D
+	var source: Rect2 = costume.get("region", Rect2(0, 0, texture.get_width(), texture.get_height()))
+	var scale_x: float = target_rect.size.x / source.size.x
+	var scale_y: float = target_rect.size.y / source.size.y
+	var scale: float = min(scale_x, scale_y)
+	var draw_size: Vector2 = source.size * scale
+	var draw_position := Vector2(
+		target_rect.position.x + (target_rect.size.x - draw_size.x) * 0.5,
+		target_rect.position.y + target_rect.size.y - draw_size.y
+	)
+	draw_texture_rect_region(texture, Rect2(draw_position, draw_size), source)
+
+
 func _draw_wrapped_text(font: Font, text: String, rect: Rect2, font_size: int, line_height: float, color: Color) -> void:
 	var lines := _wrap_text(font, text, rect.size.x, font_size)
 	var max_lines: int = max(1, int(floor(rect.size.y / line_height)))
@@ -652,7 +752,8 @@ func _activate_node(node_id: String) -> void:
 		"shop":
 			_complete_node(node_id, "상점 방문")
 		"treasure":
-			_complete_node(node_id, "보물 획득")
+			pending_node_id = node_id
+			_open_chest_reward(int(node["floor"]))
 		"rest":
 			pending_node_id = node_id
 			reward_mode = "rest_event"
@@ -742,6 +843,11 @@ func _apply_reward_option(index: int) -> void:
 	if reward_mode == "rest_event":
 		_apply_rest_event_option(option)
 		return
+	if reward_mode == "costume":
+		_add_owned_ayoung_costume(String(option.get("id", "")))
+		_complete_node(pending_node_id, "코스튬 획득 · " + String(option.get("name", "")))
+		_cancel_reward()
+		return
 	if reward_mode == "skill":
 		pending_skill_reward = option.duplicate(true)
 		reward_mode = "skill_replace"
@@ -778,16 +884,7 @@ func _apply_mystery_event_option(option: Dictionary) -> void:
 				field_message = "동료 후보 발견"
 				queue_redraw()
 		"skill":
-			var skill_options := _skill_reward_options(floor)
-			if skill_options.is_empty():
-				_complete_node(pending_node_id, "빈 상자")
-				_cancel_reward()
-			else:
-				reward_mode = "skill"
-				pending_skill_reward.clear()
-				reward_options = skill_options
-				field_message = "상자 발견"
-				queue_redraw()
+			_open_chest_reward(floor)
 		_:
 			_complete_node(pending_node_id, "미지 통과")
 			_cancel_reward()
@@ -869,10 +966,42 @@ func _continue_after_level_up() -> void:
 	queue_redraw()
 
 
+func _open_chest_reward(floor: int) -> void:
+	var costume_options := _costume_reward_options()
+	if not costume_options.is_empty():
+		reward_mode = "costume"
+		pending_skill_reward.clear()
+		reward_options = costume_options
+		field_message = "코스튬 상자"
+		queue_redraw()
+		return
+
+	var skill_options := _skill_reward_options(floor)
+	if skill_options.is_empty():
+		_complete_node(pending_node_id, "빈 상자")
+		_cancel_reward()
+		return
+	reward_mode = "skill"
+	pending_skill_reward.clear()
+	reward_options = skill_options
+	field_message = "상자 발견"
+	queue_redraw()
+
+
+func _costume_reward_options() -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	for costume: Dictionary in StudentDatabase.get_costumes_for_student(ROOT_STUDENT_ID):
+		var costume_id := String(costume.get("id", ""))
+		if costume_id == "" or owned_costume_ids_go_ayoung.has(costume_id):
+			continue
+		options.append(costume.duplicate(true))
+	return options
+
+
 func _skill_reward_options(floor: int) -> Array[Dictionary]:
-	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
 	_init_default_skills()
-	var candidate_skills := StudentDatabase.get_costume_skills(student, owned_costume_ids_go_ayoung)
+	var candidate_skills := StudentDatabase.get_costume_skills(student, PackedStringArray([equipped_costume_id_go_ayoung]))
 	var unlocked_level: int = max(5, floor + 4)
 	var candidates: Array[Dictionary] = []
 	for skill: Dictionary in candidate_skills:
@@ -958,7 +1087,7 @@ func _skill_card_stat_text(skill: Dictionary) -> String:
 
 
 func _ayoung_damage_preview_actor() -> Dictionary:
-	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
 	var actor := student.duplicate(true)
 	var state := _ensure_student_state(ROOT_STUDENT_ID)
 	for key: Variant in state.keys():
@@ -968,7 +1097,7 @@ func _ayoung_damage_preview_actor() -> Dictionary:
 
 func _equipped_skill_replace_options() -> Array[Dictionary]:
 	_init_default_skills()
-	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
 	var options: Array[Dictionary] = []
 	while equipped_skill_ids_go_ayoung.size() < 4:
 		equipped_skill_ids_go_ayoung.append("")
@@ -1025,6 +1154,21 @@ func _equip_ayoung_skill_at(skill_id: String, slot: int) -> void:
 	equipped_skill_ids_go_ayoung[safe_slot] = skill_id
 
 
+func _add_owned_ayoung_costume(costume_id: String) -> void:
+	if costume_id != "" and not owned_costume_ids_go_ayoung.has(costume_id):
+		owned_costume_ids_go_ayoung.append(costume_id)
+
+
+func _equip_ayoung_costume(costume_id: String) -> void:
+	if costume_id == "" or not owned_costume_ids_go_ayoung.has(costume_id):
+		return
+	if StudentDatabase.get_costume_by_id(ROOT_STUDENT_ID, costume_id).is_empty():
+		return
+	equipped_costume_id_go_ayoung = costume_id
+	equipped_skill_ids_go_ayoung = StudentDatabase.get_costume_default_skill_ids(ROOT_STUDENT_ID, costume_id)
+	queue_redraw()
+
+
 func _add_owned_student(student_id: String) -> void:
 	if student_id != "" and not owned_student_ids.has(student_id):
 		owned_student_ids.append(student_id)
@@ -1057,10 +1201,22 @@ func _ensure_student_state(student_id: String) -> Dictionary:
 	return student_runtime_states[student_id]
 
 
+func _student_with_equipped_costume(student_id: String) -> Dictionary:
+	var student := StudentDatabase.get_student_by_id(student_id)
+	if student.is_empty():
+		return {}
+	if student_id == ROOT_STUDENT_ID:
+		return StudentDatabase.apply_costume_to_student(student, equipped_costume_id_go_ayoung)
+	return student
+
+
 func _party_state_payload() -> Dictionary:
 	var payload := {}
 	for student_id: String in owned_student_ids:
-		payload[student_id] = _ensure_student_state(student_id).duplicate(true)
+		var state := _ensure_student_state(student_id).duplicate(true)
+		if student_id == ROOT_STUDENT_ID:
+			state["costume_id"] = equipped_costume_id_go_ayoung
+		payload[student_id] = state
 	return payload
 
 

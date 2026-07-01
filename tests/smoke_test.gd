@@ -93,6 +93,44 @@ func _run() -> void:
 				quit(1)
 				return
 
+	if route_map.has_method("force_costume_reward_for_tests"):
+		route_map.call("force_costume_reward_for_tests")
+		await process_frame
+		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
+			push_error("ProgressionMap has no costume reward options")
+			quit(1)
+			return
+		if route_map.has_method("apply_reward_option_for_tests"):
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
+			if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "":
+				push_error("ProgressionMap did not close costume reward")
+				quit(1)
+				return
+		if route_map.has_method("owned_costume_ids_for_tests"):
+			var costume_ids_value: Variant = route_map.call("owned_costume_ids_for_tests")
+			var costume_ids := PackedStringArray()
+			if typeof(costume_ids_value) == TYPE_PACKED_STRING_ARRAY:
+				costume_ids = costume_ids_value
+			elif typeof(costume_ids_value) == TYPE_ARRAY:
+				for item: Variant in costume_ids_value:
+					costume_ids.append(String(item))
+			if not costume_ids.has("ayoung_kunoichi"):
+				push_error("ProgressionMap did not add Kunoichi costume")
+				quit(1)
+				return
+		if route_map.has_method("equip_costume_for_tests"):
+			route_map.call("equip_costume_for_tests", "ayoung_kunoichi")
+			await process_frame
+			if route_map.has_method("equipped_costume_id_for_tests") and String(route_map.call("equipped_costume_id_for_tests")) != "ayoung_kunoichi":
+				push_error("ProgressionMap did not equip Kunoichi costume")
+				quit(1)
+				return
+			if route_map.has_method("equipped_skill_id_for_tests") and String(route_map.call("equipped_skill_id_for_tests", 0)) != "kunoichi_shuriken_throw":
+				push_error("ProgressionMap did not switch to Kunoichi skills")
+				quit(1)
+				return
+
 	if character_view.has_method("open_menu_for_tests"):
 		character_view.call("open_menu_for_tests")
 		await process_frame
