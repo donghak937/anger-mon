@@ -61,7 +61,7 @@ static func get_all_students() -> Array[Dictionary]:
 			"death_frame_count": 6,
 			"battle_role": "기본형",
 			"owned_costume_ids": PackedStringArray(["basic_uniform"]),
-			"equipped_skill_ids": PackedStringArray(["bag_swing", "pencil_case_throw", "chalk_dust", "backpack_guard"]),
+			"equipped_skill_ids": PackedStringArray(["bag_swing", "chalk_dust", "backpack_guard", "weak_spot_poke"]),
 			"learnable_skills": [
 				{
 					"id": "bag_swing",
@@ -570,7 +570,7 @@ static func get_all_students() -> Array[Dictionary]:
 			"death_sheet": preload("res://assets/battle/heemin_death_sheet.png"),
 			"death_frame_count": 5,
 			"battle_role": "마법 딜러",
-			"equipped_skill_ids": PackedStringArray(["heemin_book_tap", "heemin_chalk_line", "heemin_pen_throw", "heemin_hide_desk"]),
+			"equipped_skill_ids": PackedStringArray(["heemin_book_tap", "heemin_chalk_line", "heemin_hide_desk", "heemin_fluorescent_flicker"]),
 			"learnable_skills": [
 				{
 					"id": "heemin_book_tap",
@@ -932,7 +932,7 @@ static func get_all_students() -> Array[Dictionary]:
 			"texture": preload("res://assets/정동현.png"),
 			"region": Rect2(390, 130, 720, 1710),
 			"battle_role": "전열 탱커",
-			"equipped_skill_ids": PackedStringArray(["iron_punch", "taunt", "flame_fist", "guard_stance"]),
+			"equipped_skill_ids": PackedStringArray(["iron_punch", "flame_fist", "guard_stance", "taunt"]),
 			"learnable_skills": [
 				{
 					"id": "iron_punch",
