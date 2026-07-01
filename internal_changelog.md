@@ -88,3 +88,4 @@
 - 2026-06-30 13:51:30: Fix typo in variable name
 - 2026-07-01 20:48:13: Update godot project settings
 - 2026-07-01 22:11:01: Fix collision detection bug in Level 1
+- 2026-07-01 17:55:42: Add support for gamepad
