@@ -31,6 +31,8 @@ const ENEMY_HIT_RESPONSE_WINDOW := 0.36
 const ENEMY_HIT_KNOCKBACK_DISTANCE := 14.0
 const ENEMY_HIT_SHAKE_DISTANCE := 4.0
 const ENEMY_HIT_FLASH_ALPHA := 0.62
+const TARGET_LINK_ACTIVE_COLOR := Color("#64bfff")
+const TARGET_LINK_PLANNED_COLOR := Color("#f2d06b")
 
 var active := false
 var battle_over := false
@@ -321,6 +323,7 @@ func _draw() -> void:
 	_draw_battlefield(font)
 	_draw_enemy_area(font)
 	_draw_party_area(font)
+	_draw_targeting_links(font)
 	_draw_effects(font)
 	_draw_command_area(font)
 
@@ -374,6 +377,121 @@ func _draw_party_area(font: Font) -> void:
 			_draw_party_plan_label(index, draw_foot, font)
 
 	_draw_party_status_panel(font)
+
+
+func _draw_targeting_links(font: Font) -> void:
+	if battle_over or action_locked:
+		return
+	var alive_enemies := _alive_enemy_indices()
+	if alive_enemies.is_empty():
+		return
+
+	for index: int in range(party.size()):
+		if int(party[index].get("hp", 0)) <= 0:
+			continue
+		var plan := _plan_for_actor(index)
+		if String(plan.get("action", "")) != "skill":
+			continue
+		var skill := _planned_skill_for_actor(index)
+		if skill.is_empty():
+			continue
+		var active_link := index == actor_index
+		var color := TARGET_LINK_ACTIVE_COLOR if active_link else TARGET_LINK_PLANNED_COLOR
+		var order_number := _actor_order_number(index)
+		if StudentDatabase.is_area_skill(skill):
+			_draw_area_targeting_link(index, alive_enemies, color, active_link, order_number, font)
+		else:
+			var target_index := _planned_target_for_actor(index)
+			if not _is_enemy_alive(target_index):
+				continue
+			var target_slot := _enemy_slot_for_index(target_index, alive_enemies)
+			_draw_single_targeting_link(index, target_slot, alive_enemies.size(), color, active_link, order_number, font)
+
+
+func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool, order_number: int, font: Font) -> void:
+	var start := _targeting_start_for_actor(actor_slot)
+	var target := _targeting_center_for_enemy(target_slot, enemy_count)
+	_draw_targeting_line(start, target, color, active_link)
+	_draw_targeting_reticle(target, color, active_link)
+	_draw_targeting_source(start, color, active_link, order_number, font)
+
+
+func _draw_area_targeting_link(actor_slot: int, alive_enemies: PackedInt32Array, color: Color, active_link: bool, order_number: int, font: Font) -> void:
+	var start := _targeting_start_for_actor(actor_slot)
+	var center := Vector2.ZERO
+	for slot: int in range(alive_enemies.size()):
+		center += _targeting_center_for_enemy(slot, alive_enemies.size())
+	center /= float(max(alive_enemies.size(), 1))
+	_draw_targeting_line(start, center, color, active_link)
+	for slot: int in range(alive_enemies.size()):
+		_draw_targeting_reticle(_targeting_center_for_enemy(slot, alive_enemies.size()), color, active_link)
+	_draw_targeting_source(start, color, active_link, order_number, font)
+
+
+func _targeting_start_for_actor(index: int) -> Vector2:
+	var foot := _party_draw_foot(_party_position(index, party.size()), index)
+	return foot + Vector2(46.0, -118.0)
+
+
+func _targeting_center_for_enemy(slot: int, total: int) -> Vector2:
+	var safe_total: int = max(total, 1)
+	var foot := _enemy_position(slot, safe_total)
+	var alive_enemies := _alive_enemy_indices()
+	var enemy_index := -1
+	if slot >= 0 and slot < alive_enemies.size():
+		enemy_index = alive_enemies[slot]
+	var sprite_height := 150.0
+	if enemy_index >= 0 and enemy_index < enemies.size():
+		sprite_height = float(enemies[enemy_index].get("sprite_height", 150.0))
+	return foot + Vector2(-10.0, -sprite_height * 0.46)
+
+
+func _draw_targeting_line(start: Vector2, target: Vector2, color: Color, active_link: bool) -> void:
+	var direction := target - start
+	if direction.length() < 1.0:
+		return
+	var normal := Vector2(-direction.y, direction.x).normalized()
+	var unit := direction.normalized()
+	var end := target - unit * (24.0 if active_link else 20.0)
+	var width := 4.0 if active_link else 2.4
+	var alpha := 0.82 if active_link else 0.42
+	draw_line(start, end, Color(0.02, 0.03, 0.05, alpha * 0.58), width + 2.0, true)
+	draw_line(start, end, Color(color, alpha), width, true)
+
+	var tip := end
+	var arrow := PackedVector2Array([
+		tip,
+		tip - unit * 20.0 + normal * 8.0,
+		tip - unit * 20.0 - normal * 8.0
+	])
+	draw_colored_polygon(arrow, Color(color, alpha))
+
+
+func _draw_targeting_reticle(center: Vector2, color: Color, active_link: bool) -> void:
+	var radius := 25.0 if active_link else 19.0
+	var alpha := 0.90 if active_link else 0.48
+	var points := PackedVector2Array([
+		center + Vector2(0, -radius),
+		center + Vector2(radius, 0),
+		center + Vector2(0, radius),
+		center + Vector2(-radius, 0),
+		center + Vector2(0, -radius)
+	])
+	draw_polyline(points, Color(0.02, 0.03, 0.05, alpha * 0.60), 4.5 if active_link else 3.0, true)
+	draw_polyline(points, Color(color, alpha), 2.6 if active_link else 1.8, true)
+	draw_line(center + Vector2(-radius * 0.42, 0), center + Vector2(radius * 0.42, 0), Color(color, alpha), 1.6, true)
+	draw_line(center + Vector2(0, -radius * 0.42), center + Vector2(0, radius * 0.42), Color(color, alpha), 1.6, true)
+
+
+func _draw_targeting_source(center: Vector2, color: Color, active_link: bool, order_number: int, font: Font) -> void:
+	var alpha := 0.92 if active_link else 0.56
+	draw_circle(center, 8.0 if active_link else 6.0, Color(0.02, 0.03, 0.05, alpha * 0.64))
+	draw_circle(center, 5.0 if active_link else 4.0, Color(color, alpha))
+	if order_number <= 0:
+		return
+	var badge := Rect2(center + Vector2(-13.0, -33.0), Vector2(26.0, 22.0))
+	draw_style_box(_style(Color("#fffaf0", alpha), Color(color, alpha), 2, 8), badge)
+	draw_string(font, badge.position + Vector2(0, 16), str(order_number), HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 12, Color("#17253a"))
 
 
 func _draw_command_area(font: Font) -> void:
