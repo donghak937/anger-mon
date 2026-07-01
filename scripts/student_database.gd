@@ -936,47 +936,51 @@ static func get_all_students() -> Array[Dictionary]:
 			"learnable_skills": [
 				{
 					"id": "iron_punch",
-					"name": "철권",
-					"icon": "✦",
+					"name": "책상 밀치기",
+					"icon": "▰",
 					"damage_type": "물리",
 					"learn_level": 1,
 					"damage": 8,
 					"power": 0.65,
 					"mp_cost": 0,
-					"description": "무거운 주먹으로 단일 적을 친다."
+					"description": "앞자리 책상을 밀어 단일 적을 친다."
 				},
 				{
 					"id": "taunt",
-					"name": "도발",
+					"name": "앞장서기",
 					"icon": "!",
 					"damage_type": "보조",
 					"learn_level": 1,
 					"damage": 0,
 					"power": 0.0,
-					"mp_cost": 2,
-					"description": "적의 시선을 끌어 자신을 노리게 한다."
+					"mp_cost": 3,
+					"effect_type": "damage_reduction",
+					"damage_reduction_percent": 45,
+					"description": "괜히 앞으로 나서 이번 적 턴의 피해를 줄인다."
 				},
 				{
 					"id": "flame_fist",
-					"name": "불꽃 주먹",
-					"icon": "◆",
+					"name": "분필가루 날리기",
+					"icon": "·",
 					"damage_type": "마법",
 					"learn_level": 4,
 					"damage": 11,
-					"power": 1.90,
-					"mp_cost": 4,
-					"description": "작은 불꽃을 두른 주먹으로 공격한다."
+					"power": 1.35,
+					"mp_cost": 3,
+					"description": "분필가루를 흩뿌려 작은 마력 피해를 준다."
 				},
 				{
 					"id": "guard_stance",
-					"name": "수호 자세",
+					"name": "가방 막기",
 					"icon": "▣",
 					"damage_type": "보조",
 					"learn_level": 5,
 					"damage": 0,
 					"power": 0.0,
-					"mp_cost": 3,
-					"description": "몸을 낮춰 다음 피해를 줄인다."
+					"mp_cost": 2,
+					"effect_type": "shield",
+					"shield": 6,
+					"description": "가방을 들어 다음 피해를 막는다."
 				}
 			],
 			"profile": "전열에서 버티며 강하게 밀어붙이는 근접 탱커."
