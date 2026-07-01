@@ -48,8 +48,8 @@ static func get_all_students() -> Array[Dictionary]:
 			"level": 5,
 			"hp": 42,
 			"max_hp": 42,
-			"mp": 18,
-			"max_mp": 18,
+			"mp": 7,
+			"max_mp": 7,
 			"attack": 11,
 			"magic": 8,
 			"texture": preload("res://assets/고아영.png"),
@@ -84,7 +84,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"learn_level": 1,
 					"damage": 0,
 					"power": 0.70,
-					"mp_cost": 1,
+					"mp_cost": 3,
 					"description": "필통을 던져 확실한 피해를 준다."
 				},
 				{
@@ -132,12 +132,12 @@ static func get_all_students() -> Array[Dictionary]:
 					"costume_id": "basic_uniform",
 					"damage_type": "보조",
 					"effect_type": "mp_restore",
-					"restore_mp": 5,
+					"restore_mp": 3,
 					"learn_level": 2,
 					"damage": 0,
 					"power": 0.0,
 					"mp_cost": 0,
-					"description": "호흡을 가다듬어 MP를 5 회복한다."
+					"description": "호흡을 가다듬어 MP를 3 회복한다."
 				},
 				{
 					"id": "chair_push",
@@ -558,8 +558,8 @@ static func get_all_students() -> Array[Dictionary]:
 			"level": 5,
 			"hp": 38,
 			"max_hp": 38,
-			"mp": 26,
-			"max_mp": 26,
+			"mp": 8,
+			"max_mp": 8,
 			"attack": 4,
 			"magic": 15,
 			"texture": preload("res://assets/오희민.png"),
@@ -602,7 +602,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"learn_level": 1,
 					"damage": 0,
 					"power": 0.65,
-					"mp_cost": 1,
+					"mp_cost": 3,
 					"description": "당황해서 쥔 펜을 그대로 던진다."
 				},
 				{
@@ -718,8 +718,8 @@ static func get_all_students() -> Array[Dictionary]:
 					"power": 0.0,
 					"mp_cost": 0,
 					"effect_type": "mp_restore",
-					"restore_mp": 6,
-					"description": "심호흡으로 MP를 6 회복한다."
+					"restore_mp": 4,
+					"description": "심호흡으로 MP를 4 회복한다."
 				},
 				{
 					"id": "heemin_careful_throw",
@@ -925,8 +925,8 @@ static func get_all_students() -> Array[Dictionary]:
 			"level": 5,
 			"hp": 55,
 			"max_hp": 55,
-			"mp": 14,
-			"max_mp": 14,
+			"mp": 6,
+			"max_mp": 6,
 			"attack": 13,
 			"magic": 5,
 			"texture": preload("res://assets/정동현.png"),

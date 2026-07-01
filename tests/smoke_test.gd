@@ -118,8 +118,8 @@ func _run() -> void:
 				"level": 6,
 				"hp": 17,
 				"max_hp": 45,
-				"mp": 18,
-				"max_mp": 19,
+				"mp": 7,
+				"max_mp": 8,
 				"attack": 12,
 				"magic": 9
 			}
