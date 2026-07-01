@@ -130,6 +130,12 @@ func _run() -> void:
 				push_error("ProgressionMap did not switch to Kunoichi skills")
 				quit(1)
 				return
+			if route_map.has_method("student_data_for_hud"):
+				var kunoichi_student: Dictionary = route_map.call("student_data_for_hud", "go_ayoung")
+				if int(kunoichi_student.get("attack", 0)) <= 11 or int(kunoichi_student.get("max_mp", 0)) >= 7:
+					push_error("Kunoichi costume stats did not override base stats")
+					quit(1)
+					return
 		route_map.call("force_costume_reward_for_tests")
 		await process_frame
 		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
@@ -162,6 +168,12 @@ func _run() -> void:
 				push_error("ProgressionMap did not switch to 52 Dimension skills")
 				quit(1)
 				return
+			if route_map.has_method("student_data_for_hud"):
+				var dimension_student: Dictionary = route_map.call("student_data_for_hud", "go_ayoung")
+				if int(dimension_student.get("magic", 0)) <= 8 or int(dimension_student.get("max_hp", 0)) == 42:
+					push_error("52 Dimension costume stats did not override base stats")
+					quit(1)
+					return
 
 	if character_view.has_method("open_menu_for_tests"):
 		character_view.call("open_menu_for_tests")
@@ -170,6 +182,17 @@ func _run() -> void:
 			push_error("CharacterView did not open")
 			quit(1)
 			return
+		if character_view.has_method("open_costume_list_for_tests"):
+			character_view.call("open_costume_list_for_tests")
+			await process_frame
+			if character_view.has_method("costume_list_open_for_tests") and not bool(character_view.call("costume_list_open_for_tests")):
+				push_error("CharacterView did not open costume list")
+				quit(1)
+				return
+			if character_view.has_method("costume_list_count_for_tests") and int(character_view.call("costume_list_count_for_tests")) < 3:
+				push_error("CharacterView did not expose owned costume list")
+				quit(1)
+				return
 		if character_view.has_method("close_menu_for_tests"):
 			character_view.call("close_menu_for_tests")
 			await process_frame

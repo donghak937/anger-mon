@@ -1164,8 +1164,14 @@ func _equip_ayoung_costume(costume_id: String) -> void:
 		return
 	if StudentDatabase.get_costume_by_id(ROOT_STUDENT_ID, costume_id).is_empty():
 		return
+	var state := _ensure_student_state(ROOT_STUDENT_ID)
+	var old_max_hp: int = max(int(state.get("max_hp", 1)), 1)
+	var old_max_mp: int = max(int(state.get("max_mp", 0)), 1)
+	var hp_ratio := float(int(state.get("hp", old_max_hp))) / float(old_max_hp)
+	var mp_ratio := float(int(state.get("mp", old_max_mp))) / float(old_max_mp)
 	equipped_costume_id_go_ayoung = costume_id
 	equipped_skill_ids_go_ayoung = StudentDatabase.get_costume_default_skill_ids(ROOT_STUDENT_ID, costume_id)
+	_apply_costume_stats_to_state(ROOT_STUDENT_ID, state, hp_ratio, mp_ratio)
 	queue_redraw()
 
 
@@ -1189,6 +1195,8 @@ func _ensure_student_state(student_id: String) -> Dictionary:
 	var student := StudentDatabase.get_student_by_id(student_id)
 	if student.is_empty():
 		return {}
+	if student_id == ROOT_STUDENT_ID:
+		student = StudentDatabase.apply_costume_to_student(student, equipped_costume_id_go_ayoung)
 	student_runtime_states[student_id] = {
 		"level": int(student["level"]),
 		"hp": int(student["hp"]),
@@ -1199,6 +1207,24 @@ func _ensure_student_state(student_id: String) -> Dictionary:
 		"magic": int(student.get("magic", 1))
 	}
 	return student_runtime_states[student_id]
+
+
+func _apply_costume_stats_to_state(student_id: String, state: Dictionary, hp_ratio: float, mp_ratio: float) -> void:
+	if state.is_empty():
+		return
+	var student := StudentDatabase.get_student_by_id(student_id)
+	if student.is_empty():
+		return
+	var costume_id := equipped_costume_id_go_ayoung if student_id == ROOT_STUDENT_ID else String(student.get("equipped_costume_id", "basic_uniform"))
+	var costumed := StudentDatabase.apply_costume_to_student(student, costume_id)
+	var level_delta: int = max(int(state.get("level", student.get("level", 1))) - int(student.get("level", 1)), 0)
+	state["max_hp"] = int(costumed.get("max_hp", student.get("max_hp", 1))) + level_delta * 3
+	state["max_mp"] = int(costumed.get("max_mp", student.get("max_mp", 0))) + level_delta
+	state["attack"] = int(costumed.get("attack", student.get("attack", 1))) + level_delta
+	state["magic"] = int(costumed.get("magic", student.get("magic", 1))) + level_delta
+	var old_hp := int(state.get("hp", state["max_hp"]))
+	state["hp"] = 0 if old_hp <= 0 else clampi(int(round(float(state["max_hp"]) * clampf(hp_ratio, 0.0, 1.0))), 1, int(state["max_hp"]))
+	state["mp"] = clampi(int(round(float(state["max_mp"]) * clampf(mp_ratio, 0.0, 1.0))), 0, int(state["max_mp"]))
 
 
 func _student_with_equipped_costume(student_id: String) -> Dictionary:

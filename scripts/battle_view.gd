@@ -2042,10 +2042,10 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 	var costume_id := String(state.get("costume_id", ""))
 	if costume_id != "":
 		actor_student = StudentDatabase.apply_costume_to_student(student, costume_id)
-	var max_hp := int(state.get("max_hp", student["max_hp"]))
-	var max_mp := int(state.get("max_mp", student["max_mp"]))
-	var hp := clampi(int(state.get("hp", student["hp"])), 0, max_hp)
-	var mp := clampi(int(state.get("mp", student["mp"])), 0, max_mp)
+	var max_hp := int(state.get("max_hp", actor_student["max_hp"]))
+	var max_mp := int(state.get("max_mp", actor_student["max_mp"]))
+	var hp := clampi(int(state.get("hp", actor_student["hp"])), 0, max_hp)
+	var mp := clampi(int(state.get("mp", actor_student["mp"])), 0, max_mp)
 	return {
 		"id": student_id,
 		"name": String(actor_student["name"]),
@@ -2055,8 +2055,8 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"max_hp": max_hp,
 		"mp": mp,
 		"max_mp": max_mp,
-		"attack": int(state.get("attack", student.get("attack", 1))),
-		"magic": int(state.get("magic", student.get("magic", 1))),
+		"attack": int(state.get("attack", actor_student.get("attack", 1))),
+		"magic": int(state.get("magic", actor_student.get("magic", 1))),
 		"shield": 0,
 		"damage_reduction_percent": 0,
 		"damage_bonus_percent": 0,

@@ -8,8 +8,13 @@ var selected_skill_index := 0
 var state_source_node: Node
 var skill_button_rects: Array[Rect2] = []
 var student_row_rects: Array[Rect2] = []
+var student_costume_arrow_rects: Array[Rect2] = []
 var costume_button_rects: Array[Rect2] = []
 var costume_button_ids := PackedStringArray()
+var costume_list_open := false
+var costume_row_rects: Array[Rect2] = []
+var costume_row_ids := PackedStringArray()
+var costume_list_back_rect := Rect2()
 var close_button_rect := Rect2()
 var skill_popup_open := false
 var skill_popup_rect := Rect2()
@@ -46,6 +51,19 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		return
 
+	if costume_list_open:
+		if costume_list_back_rect.has_point(mouse_event.position):
+			costume_list_open = false
+			accept_event()
+			queue_redraw()
+			return
+		for index in costume_row_rects.size():
+			if costume_row_rects[index].has_point(mouse_event.position):
+				_equip_costume_for_selected_student(String(costume_row_ids[index]))
+				accept_event()
+				queue_redraw()
+				return
+
 	for index in costume_button_rects.size():
 		if costume_button_rects[index].has_point(mouse_event.position):
 			_equip_costume_for_selected_student(String(costume_button_ids[index]))
@@ -61,11 +79,22 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 
+	for index in student_costume_arrow_rects.size():
+		if student_costume_arrow_rects[index].has_point(mouse_event.position):
+			selected_owned_index = index
+			selected_skill_index = 0
+			skill_popup_open = false
+			costume_list_open = true
+			accept_event()
+			queue_redraw()
+			return
+
 	for index in student_row_rects.size():
 		if student_row_rects[index].has_point(mouse_event.position):
 			selected_owned_index = index
 			selected_skill_index = 0
 			skill_popup_open = false
+			costume_list_open = false
 			accept_event()
 			queue_redraw()
 			return
@@ -200,6 +229,13 @@ func _draw_close_button(rect: Rect2, font: Font) -> void:
 
 func _draw_list_panel(rect: Rect2, students: Array[Dictionary], font: Font) -> void:
 	student_row_rects.clear()
+	student_costume_arrow_rects.clear()
+	costume_row_rects.clear()
+	costume_row_ids.clear()
+	if costume_list_open and not students.is_empty():
+		selected_owned_index = clampi(selected_owned_index, 0, students.size() - 1)
+		_draw_costume_list_panel(rect, students[selected_owned_index], font)
+		return
 	draw_style_box(_rounded_style(Color("#fffdf6"), Color("#9aa7b5"), 2, 10), rect)
 	var ribbon := Rect2(rect.position + Vector2(72, 16), Vector2(rect.size.x - 144, 34))
 	draw_style_box(_rounded_style(Color("#4d7da6"), Color("#d6c49d"), 1, 6), ribbon)
@@ -208,6 +244,7 @@ func _draw_list_panel(rect: Rect2, students: Array[Dictionary], font: Font) -> v
 	for index in students.size():
 		var row := Rect2(rect.position + Vector2(14, 72 + index * 82), Vector2(rect.size.x - 28, 68))
 		student_row_rects.append(row)
+		student_costume_arrow_rects.append(Rect2(row.end - Vector2(54, 56), Vector2(44, 44)))
 		_draw_student_row(students[index], row, index == selected_owned_index, font)
 
 
@@ -220,6 +257,45 @@ func _draw_student_row(student: Dictionary, rect: Rect2, selected: bool, font: F
 	draw_string(font, rect.position + Vector2(82, 53), String(student["fantasy_class"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#52616f"))
 	if selected:
 		draw_string(font, rect.position + Vector2(rect.size.x - 36, 44), "›", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("#26354f"))
+
+
+func _draw_costume_list_panel(rect: Rect2, student: Dictionary, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#fffdf6"), Color("#9aa7b5"), 2, 10), rect)
+	var ribbon := Rect2(rect.position + Vector2(72, 16), Vector2(rect.size.x - 144, 34))
+	draw_style_box(_rounded_style(Color("#4d7da6"), Color("#d6c49d"), 1, 6), ribbon)
+	draw_string(font, ribbon.position + Vector2(0, 25), "코스튬 목록", HORIZONTAL_ALIGNMENT_CENTER, ribbon.size.x, 17, Color("#fff9ea"))
+
+	costume_list_back_rect = Rect2(rect.position + Vector2(16, 18), Vector2(44, 30))
+	draw_style_box(_rounded_style(Color("#f6f1e6"), Color("#d6c49d"), 1, 7), costume_list_back_rect)
+	draw_string(font, costume_list_back_rect.position + Vector2(0, 22), "<", HORIZONTAL_ALIGNMENT_CENTER, costume_list_back_rect.size.x, 18, Color("#26354f"))
+
+	var costumes := _owned_costumes_for_student(student)
+	if costumes.is_empty():
+		draw_string(font, rect.position + Vector2(22, 88), "보유 코스튬 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 44, 17, Color("#52616f"))
+		return
+
+	var equipped_costume_id := _equipped_costume_id_for_student(student)
+	for index: int in range(costumes.size()):
+		var row := Rect2(rect.position + Vector2(14, 72 + index * 88), Vector2(rect.size.x - 28, 76))
+		var costume: Dictionary = costumes[index]
+		var costume_id := String(costume.get("id", ""))
+		costume_row_rects.append(row)
+		costume_row_ids.append(costume_id)
+		_draw_costume_row(student, costume, row, costume_id == equipped_costume_id, font)
+
+
+func _draw_costume_row(student: Dictionary, costume: Dictionary, rect: Rect2, equipped: bool, font: Font) -> void:
+	var fill := Color("#fffdf6") if equipped else Color("#f6f1e6")
+	var border := Color("#65bcff") if equipped else Color("#e1d5bd")
+	draw_style_box(_rounded_style(fill, border, 3 if equipped else 1, 8), rect)
+	_draw_costume_thumb(costume, Rect2(rect.position + Vector2(12, 8), Vector2(48, 58)))
+	draw_string(font, rect.position + Vector2(74, 27), String(costume.get("name", "코스튬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 150, 18, Color("#17253a"))
+	draw_string(font, rect.position + Vector2(74, 48), String(costume.get("rarity", "")), HORIZONTAL_ALIGNMENT_LEFT, 80, 13, Color("#52616f"))
+
+	var preview := _costume_preview_for_student(student, String(costume.get("id", "")))
+	draw_string(font, rect.position + Vector2(74, 66), _costume_stat_text(preview), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 94, 12, Color("#52616f"))
+	var action_label := "장착중" if equipped else "장착"
+	draw_string(font, rect.position + Vector2(rect.size.x - 72, 43), action_label, HORIZONTAL_ALIGNMENT_CENTER, 62, 14, Color("#26354f"))
 
 
 func _draw_art_card(student: Dictionary, rect: Rect2, font: Font) -> void:
@@ -333,6 +409,31 @@ func _draw_costume_thumb(costume: Dictionary, rect: Rect2) -> void:
 		rect.position.y + rect.size.y - draw_size.y
 	)
 	draw_texture_rect_region(texture, Rect2(draw_pos, draw_size), source)
+
+
+func _costume_preview_for_student(student: Dictionary, costume_id: String) -> Dictionary:
+	var student_id := String(student.get("id", ""))
+	var base_student := StudentDatabase.get_student_by_id(student_id)
+	if base_student.is_empty():
+		return student
+	var preview := StudentDatabase.apply_costume_to_student(base_student, costume_id)
+	if preview.is_empty():
+		return student
+
+	var current_level := int(student.get("level", preview.get("level", 1)))
+	var level_delta: int = max(current_level - int(base_student.get("level", current_level)), 0)
+	preview["level"] = current_level
+	preview["max_hp"] = int(preview.get("max_hp", base_student.get("max_hp", 1))) + level_delta * 3
+	preview["max_mp"] = int(preview.get("max_mp", base_student.get("max_mp", 0))) + level_delta
+	preview["attack"] = int(preview.get("attack", base_student.get("attack", 1))) + level_delta
+	preview["magic"] = int(preview.get("magic", base_student.get("magic", 1))) + level_delta
+	preview["hp"] = int(preview["max_hp"])
+	preview["mp"] = int(preview["max_mp"])
+	return preview
+
+
+func _costume_stat_text(student: Dictionary) -> String:
+	return "HP " + str(int(student.get("max_hp", 0))) + "  MP " + str(int(student.get("max_mp", 0))) + "  공격 " + str(int(student.get("attack", 0))) + "  마력 " + str(int(student.get("magic", 0)))
 
 
 func _draw_skill_popup(student: Dictionary, font: Font) -> void:
@@ -580,6 +681,7 @@ func _set_menu_open(open: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if open else Control.MOUSE_FILTER_IGNORE
 	selected_owned_index = clampi(selected_owned_index, 0, max(_owned_students().size() - 1, 0))
 	selected_skill_index = 0
+	costume_list_open = false
 	skill_popup_open = false
 	queue_redraw()
 
@@ -596,6 +698,29 @@ func menu_open_for_tests() -> bool:
 	return menu_open
 
 
+func open_costume_list_for_tests() -> void:
+	var students := _owned_students()
+	if students.is_empty():
+		costume_list_open = false
+		return
+	selected_owned_index = clampi(selected_owned_index, 0, students.size() - 1)
+	costume_list_open = true
+	skill_popup_open = false
+	queue_redraw()
+
+
+func costume_list_open_for_tests() -> bool:
+	return costume_list_open
+
+
+func costume_list_count_for_tests() -> int:
+	var students := _owned_students()
+	if students.is_empty():
+		return 0
+	selected_owned_index = clampi(selected_owned_index, 0, students.size() - 1)
+	return _owned_costumes_for_student(students[selected_owned_index]).size()
+
+
 func _move_menu_selection(direction: int) -> void:
 	var count := _owned_students().size()
 	if count <= 0:
@@ -607,6 +732,7 @@ func _move_menu_selection(direction: int) -> void:
 	elif selected_owned_index >= count:
 		selected_owned_index = 0
 	selected_skill_index = 0
+	costume_list_open = false
 	skill_popup_open = false
 
 
