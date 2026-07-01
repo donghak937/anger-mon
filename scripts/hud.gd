@@ -9,8 +9,6 @@ var state_source_node: Node
 var skill_button_rects: Array[Rect2] = []
 var student_row_rects: Array[Rect2] = []
 var student_costume_arrow_rects: Array[Rect2] = []
-var costume_button_rects: Array[Rect2] = []
-var costume_button_ids := PackedStringArray()
 var costume_list_open := false
 var costume_row_rects: Array[Rect2] = []
 var costume_row_ids := PackedStringArray()
@@ -63,13 +61,6 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				queue_redraw()
 				return
-
-	for index in costume_button_rects.size():
-		if costume_button_rects[index].has_point(mouse_event.position):
-			_equip_costume_for_selected_student(String(costume_button_ids[index]))
-			accept_event()
-			queue_redraw()
-			return
 
 	for index in skill_button_rects.size():
 		if skill_button_rects[index].has_point(mouse_event.position):
@@ -322,9 +313,6 @@ func _draw_detail_card(student: Dictionary, rect: Rect2, font: Font) -> void:
 	draw_string(font, rect.position + Vector2(36, 360), "▣ 스킬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
 	_draw_skill_buttons(student, Rect2(rect.position + Vector2(36, 382), Vector2(rect.size.x - 72, 72)), font)
 
-	_draw_separator(rect.position + Vector2(34, 470), rect.size.x - 68)
-	draw_string(font, rect.position + Vector2(36, 496), "▣ 코스튬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
-	_draw_costume_buttons(student, Rect2(rect.position + Vector2(36, 518), Vector2(rect.size.x - 72, max(70.0, rect.size.y - 538.0))), font)
 
 
 func _draw_vitals(student: Dictionary, origin: Vector2, width: float, font: Font) -> void:
@@ -367,33 +355,6 @@ func _draw_skill_buttons(student: Dictionary, rect: Rect2, font: Font) -> Array[
 		draw_string(font, button.position + Vector2(0, 23), label, HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 14, Color("#17253a"))
 		skill_button_rects.append(button)
 	return skills
-
-
-func _draw_costume_buttons(student: Dictionary, rect: Rect2, font: Font) -> void:
-	costume_button_rects.clear()
-	costume_button_ids.clear()
-	var costumes := _owned_costumes_for_student(student)
-	if costumes.is_empty():
-		draw_string(font, rect.position + Vector2(0, 24), "보유 코스튬 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, 15, Color("#52616f"))
-		return
-
-	var equipped_costume_id := _equipped_costume_id_for_student(student)
-	var card_width: float = min(190.0, max(130.0, (rect.size.x - 12.0) / 2.0))
-	for index: int in range(costumes.size()):
-		var costume: Dictionary = costumes[index]
-		var column := index % 2
-		var row := index / 2
-		var card := Rect2(rect.position + Vector2(column * (card_width + 12.0), row * 62.0), Vector2(card_width, 52))
-		var costume_id := String(costume.get("id", ""))
-		var equipped := costume_id == equipped_costume_id
-		var fill := Color("#fffdf6") if equipped else Color("#f6f1e6")
-		var border := Color("#65bcff") if equipped else Color("#d6c49d")
-		draw_style_box(_rounded_style(fill, border, 3 if equipped else 1, 8), card)
-		_draw_costume_thumb(costume, Rect2(card.position + Vector2(8, 6), Vector2(34, 40)))
-		draw_string(font, card.position + Vector2(52, 24), String(costume.get("name", "코스튬")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 60, 15, Color("#17253a"))
-		draw_string(font, card.position + Vector2(52, 43), "장착중" if equipped else "장착", HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 60, 12, Color("#52616f"))
-		costume_button_rects.append(card)
-		costume_button_ids.append(costume_id)
 
 
 func _draw_costume_thumb(costume: Dictionary, rect: Rect2) -> void:
