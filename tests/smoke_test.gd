@@ -223,6 +223,16 @@ func _run() -> void:
 			quit(1)
 			return
 
+		if battle_view.has_method("selected_action_for_tests") and String(battle_view.call("selected_action_for_tests")) != "":
+			push_error("BattleView preselected an action")
+			quit(1)
+			return
+
+		if battle_view.has_method("selected_skill_index_for_tests") and int(battle_view.call("selected_skill_index_for_tests")) != -1:
+			push_error("BattleView preselected a skill")
+			quit(1)
+			return
+
 		if battle_view.has_method("party_snapshots_after_battle"):
 			var snapshots: Dictionary = battle_view.call("party_snapshots_after_battle")
 			var snapshot: Dictionary = snapshots.get("go_ayoung", {})

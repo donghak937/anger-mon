@@ -118,8 +118,8 @@ func start_battle(encounter: Dictionary, party_ids: PackedStringArray, ayoung_sk
 	battle_over = false
 	victory = false
 	action_locked = false
-	selected_skill_index = 0
-	selected_action = "skill"
+	selected_skill_index = -1
+	selected_action = ""
 	_reset_skill_press()
 	_close_skill_info()
 	_close_unit_info()
@@ -162,6 +162,14 @@ func skill_count_for_tests() -> int:
 
 func effect_count_for_tests() -> int:
 	return effects.size()
+
+
+func selected_skill_index_for_tests() -> int:
+	return selected_skill_index
+
+
+func selected_action_for_tests() -> String:
+	return selected_action
 
 
 func party_snapshots_after_battle() -> Dictionary:
@@ -255,8 +263,7 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if skill_action_rect.has_point(mouse_event.position):
-			selected_action = "skill"
-			_set_planned_skill(selected_skill_index)
+			_clear_planned_action(actor_index)
 			accept_event()
 			queue_redraw()
 			return
@@ -316,7 +323,6 @@ func _draw() -> void:
 	_draw_party_area(font)
 	_draw_effects(font)
 	_draw_command_area(font)
-	_draw_log(font)
 
 	if skill_info_popup_open:
 		_draw_skill_info_popup(font)
@@ -385,9 +391,15 @@ func _draw_command_area(font: Font) -> void:
 
 	var actor: Dictionary = party[actor_index]
 	var actor_skills: Array[Dictionary] = actor["skills"]
-	selected_skill_index = clampi(selected_skill_index, 0, max(min(actor_skills.size(), 4) - 1, 0))
+	if selected_skill_index >= min(actor_skills.size(), 4):
+		selected_skill_index = -1
 	var title := "마나 보충" if selected_action == "mana" else "스킬 선택"
-	var breadcrumb := String(actor["name"]) + " 예약 > " + ("마나 보충" if selected_action == "mana" else _target_name_for_actor(actor_index))
+	var reservation := "예약 없음"
+	if selected_action == "mana":
+		reservation = "마나 보충"
+	elif selected_action == "skill" and selected_skill_index >= 0:
+		reservation = _target_name_for_actor(actor_index)
+	var breadcrumb := String(actor["name"]) + " 예약 > " + reservation
 	draw_string(font, area.position + Vector2(28, 35), title, HORIZONTAL_ALIGNMENT_LEFT, 150, 23, Color("#17253a"))
 	draw_string(font, area.position + Vector2(170, 34), breadcrumb, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 200, 13, Color("#8a7b63"))
 	_draw_separator_line(area.position + Vector2(28, 46), area.size.x - 56)
@@ -414,7 +426,7 @@ func _draw_command_area(font: Font) -> void:
 		var rect := Rect2(grid_origin + Vector2(column * (card_size.x + gap.x), row * (card_size.y + gap.y)), card_size)
 		skill_rects.append(rect)
 		var enough_mp := int(actor["mp"]) >= int(skill.get("mp_cost", 0))
-		_draw_skill_command_card(rect, skill, actor, enough_mp, index == selected_skill_index, font)
+		_draw_skill_command_card(rect, skill, actor, enough_mp, selected_action == "skill" and index == selected_skill_index, font)
 
 
 func _draw_action_panel(font: Font) -> void:
@@ -902,12 +914,12 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 	var label := "대기"
 	if int(actor.get("hp", 0)) <= 0:
 		label = "전투불능"
-	elif String(plan.get("action", "skill")) == "mana":
+	elif String(plan.get("action", "")) == "mana":
 		label = "마나 보충"
-	else:
+	elif String(plan.get("action", "")) == "skill":
 		var skills: Array[Dictionary] = actor.get("skills", [])
-		var skill_index := clampi(int(plan.get("skill_index", 0)), 0, max(skills.size() - 1, 0))
-		if not skills.is_empty():
+		var skill_index := int(plan.get("skill_index", -1))
+		if skill_index >= 0 and skill_index < skills.size():
 			label = String(skills[skill_index].get("name", "스킬"))
 	var order_number := _actor_order_number(index)
 	if order_number > 0:
@@ -1306,33 +1318,19 @@ func _initialize_planned_actions() -> void:
 	planned_order.clear()
 	for index: int in range(party.size()):
 		if int(party[index].get("hp", 0)) > 0:
-			planned_actions[index] = _default_plan_for_actor(index)
+			planned_actions[index] = _empty_plan_for_actor(index)
 	actor_index = _next_alive_party_index(0)
 	if actor_index >= 0:
 		_load_selected_actor_plan()
 
 
-func _default_plan_for_actor(index: int) -> Dictionary:
-	if index < 0 or index >= party.size():
-		return {"action": "skill", "skill_index": 0, "target_index": _first_alive_enemy_index()}
-	var actor: Dictionary = party[index]
-	var skills: Array[Dictionary] = actor.get("skills", [])
-	var skill_index := 0
-	var can_use_skill := false
-	for candidate: int in range(min(skills.size(), 4)):
-		var skill: Dictionary = skills[candidate]
-		if int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0)):
-			skill_index = candidate
-			can_use_skill = true
-			break
-	if not can_use_skill:
-		return {"action": "mana", "skill_index": skill_index, "target_index": _first_alive_enemy_index()}
-	return {"action": "skill", "skill_index": skill_index, "target_index": _first_alive_enemy_index()}
+func _empty_plan_for_actor(index: int) -> Dictionary:
+	return {"action": "", "skill_index": -1, "target_index": _first_alive_enemy_index()}
 
 
 func _plan_for_actor(index: int) -> Dictionary:
 	if not planned_actions.has(index):
-		planned_actions[index] = _default_plan_for_actor(index)
+		planned_actions[index] = _empty_plan_for_actor(index)
 	return planned_actions[index]
 
 
@@ -1342,7 +1340,6 @@ func _select_actor(index: int) -> void:
 	if int(party[index].get("hp", 0)) <= 0:
 		return
 	actor_index = index
-	_mark_actor_in_order(index)
 	_load_selected_actor_plan()
 
 
@@ -1350,12 +1347,17 @@ func _load_selected_actor_plan() -> void:
 	if actor_index < 0 or actor_index >= party.size():
 		return
 	var plan := _plan_for_actor(actor_index)
-	selected_action = String(plan.get("action", "skill"))
-	if selected_action != "mana":
-		selected_action = "skill"
+	selected_action = String(plan.get("action", ""))
 	var actor: Dictionary = party[actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
-	selected_skill_index = clampi(int(plan.get("skill_index", 0)), 0, max(min(skills.size(), 4) - 1, 0))
+	var skill_index := int(plan.get("skill_index", -1))
+	if selected_action == "mana":
+		selected_skill_index = -1
+	elif selected_action == "skill" and skill_index >= 0 and skill_index < min(skills.size(), 4):
+		selected_skill_index = skill_index
+	else:
+		selected_action = ""
+		selected_skill_index = -1
 
 
 func _mark_actor_in_order(index: int) -> void:
@@ -1394,13 +1396,25 @@ func _set_planned_skill(skill_index: int) -> void:
 	_mark_actor_in_order(actor_index)
 
 
+func _clear_planned_action(index: int) -> void:
+	if index < 0 or index >= party.size():
+		return
+	planned_actions[index] = _empty_plan_for_actor(index)
+	for order_index: int in range(planned_order.size() - 1, -1, -1):
+		if planned_order[order_index] == index:
+			planned_order.remove_at(order_index)
+	selected_action = ""
+	selected_skill_index = -1
+
+
 func _set_planned_mana(index: int) -> void:
 	if index < 0 or index >= party.size():
 		return
 	selected_action = "mana"
+	selected_skill_index = -1
 	planned_actions[index] = {
 		"action": "mana",
-		"skill_index": selected_skill_index,
+		"skill_index": -1,
 		"target_index": _first_alive_enemy_index()
 	}
 	_mark_actor_in_order(index)
@@ -1410,6 +1424,8 @@ func _set_planned_target(enemy_index: int) -> void:
 	if actor_index < 0 or actor_index >= party.size():
 		return
 	if not _is_enemy_alive(enemy_index):
+		return
+	if selected_action != "skill" or selected_skill_index < 0:
 		return
 	var plan := _plan_for_actor(actor_index)
 	plan["action"] = "skill"
@@ -1434,7 +1450,7 @@ func _planned_skill_for_actor(index: int) -> Dictionary:
 	if index < 0 or index >= party.size():
 		return {}
 	var plan := _plan_for_actor(index)
-	if String(plan.get("action", "skill")) != "skill":
+	if String(plan.get("action", "")) != "skill":
 		return {}
 	var actor: Dictionary = party[index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
@@ -1462,9 +1478,6 @@ func _turn_party_order() -> PackedInt32Array:
 	var order := PackedInt32Array()
 	for index: int in planned_order:
 		if int(index) >= 0 and int(index) < party.size() and int(party[index].get("hp", 0)) > 0 and not order.has(index):
-			order.append(index)
-	for index: int in range(party.size()):
-		if int(party[index].get("hp", 0)) > 0 and not order.has(index):
 			order.append(index)
 	return order
 
@@ -1635,6 +1648,8 @@ func _use_mana_recharge() -> void:
 func _commit_planned_turn() -> void:
 	if action_locked or battle_over:
 		return
+	if _turn_party_order().is_empty():
+		return
 	action_locked = true
 	_reset_skill_press()
 	_reset_unit_press()
@@ -1672,7 +1687,10 @@ func _player_turn_sequence() -> void:
 		actor_index = current_actor_index
 		_load_selected_actor_plan()
 		var plan := _plan_for_actor(current_actor_index)
-		if String(plan.get("action", "skill")) == "mana":
+		var planned_action := String(plan.get("action", ""))
+		if planned_action == "":
+			continue
+		if planned_action == "mana":
 			_apply_mana_recharge(current_actor_index)
 		else:
 			_apply_planned_skill(current_actor_index, plan)
@@ -1912,8 +1930,8 @@ func _advance_turn_after_player() -> void:
 	if next_index < 0:
 		next_index = _next_alive_party_index(0)
 	actor_index = next_index
-	selected_skill_index = 0
-	selected_action = "skill"
+	selected_skill_index = -1
+	selected_action = ""
 	action_locked = false
 	queue_redraw()
 
