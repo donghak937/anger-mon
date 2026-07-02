@@ -80,6 +80,9 @@ var enemy_intents: Dictionary = {}
 var party_order_drag_index := -1
 var party_order_drag_origin := Vector2.ZERO
 var party_order_dragging := false
+var action_menu_open := false
+var action_menu_actor_index := -1
+var action_menu_rect := Rect2()
 
 
 func _ready() -> void:
@@ -256,6 +259,7 @@ func _gui_input(event: InputEvent) -> void:
 
 	if action_locked:
 		_reset_party_order_drag()
+		_close_action_menu()
 		accept_event()
 		return
 
@@ -264,7 +268,7 @@ func _gui_input(event: InputEvent) -> void:
 			if not _all_living_party_planned():
 				var waiting_actor := _first_unplanned_party_index()
 				if waiting_actor >= 0:
-					_select_actor(waiting_actor)
+					_open_action_menu(waiting_actor)
 				accept_event()
 				queue_redraw()
 				return
@@ -272,6 +276,25 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			queue_redraw()
 			return
+		if action_menu_open:
+			if mana_recharge_rect.has_point(mouse_event.position):
+				_set_planned_mana(action_menu_actor_index)
+				_close_action_menu()
+				accept_event()
+				queue_redraw()
+				return
+			for index: int in range(skill_rects.size()):
+				if skill_rects[index].has_point(mouse_event.position):
+					skill_press_index = index
+					skill_press_started_msec = Time.get_ticks_msec()
+					skill_press_info_opened = false
+					set_process(true)
+					accept_event()
+					return
+			if action_menu_rect.has_point(mouse_event.position):
+				accept_event()
+				return
+			_close_action_menu()
 		for party_key: Variant in party_order_rects.keys():
 			var order_rect: Rect2 = party_order_rects[party_key]
 			if order_rect.has_point(mouse_event.position):
@@ -293,25 +316,7 @@ func _gui_input(event: InputEvent) -> void:
 				_start_unit_press("enemy", int(enemy_key))
 				accept_event()
 				return
-		if mana_recharge_rect.has_point(mouse_event.position):
-			selected_action = "mana"
-			_set_planned_mana(actor_index)
-			accept_event()
-			queue_redraw()
-			return
-		if skill_action_rect.has_point(mouse_event.position):
-			_clear_planned_action(actor_index)
-			accept_event()
-			queue_redraw()
-			return
-		for index: int in range(skill_rects.size()):
-			if skill_rects[index].has_point(mouse_event.position):
-				skill_press_index = index
-				skill_press_started_msec = Time.get_ticks_msec()
-				skill_press_info_opened = false
-				set_process(true)
-				accept_event()
-				return
+		queue_redraw()
 	else:
 		if party_order_drag_index >= 0:
 			var was_dragging := party_order_dragging
@@ -334,8 +339,7 @@ func _gui_input(event: InputEvent) -> void:
 					_open_unit_info(kind, index)
 				elif still_inside:
 					if kind == "party":
-						_select_actor(index)
-						_open_unit_info(kind, index)
+						_open_action_menu(index)
 					elif kind == "enemy":
 						_set_planned_target(index)
 			accept_event()
@@ -353,6 +357,7 @@ func _gui_input(event: InputEvent) -> void:
 					selected_skill_index = index
 					selected_action = "skill"
 					_set_planned_skill(index)
+					_close_action_menu()
 			accept_event()
 			queue_redraw()
 			return
@@ -371,7 +376,8 @@ func _draw() -> void:
 	_draw_targeting_links()
 	_draw_effects(font)
 	_draw_party_order_strip(font)
-	_draw_command_area(font)
+	_draw_turn_end_button(font)
+	_draw_action_menu(font)
 
 	if skill_info_popup_open:
 		_draw_skill_info_popup(font)
@@ -421,8 +427,6 @@ func _draw_party_area(font: Font) -> void:
 		_draw_party_sprite(actor, draw_foot, index)
 		if not battle_over:
 			_draw_party_plan_label(index, draw_foot, font)
-
-	_draw_party_status_panel(font)
 
 
 func _draw_targeting_links() -> void:
@@ -743,6 +747,96 @@ func _draw_turn_end_button(font: Font) -> void:
 	draw_string(font, turn_end_rect.position + Vector2(0, 27), label, HORIZONTAL_ALIGNMENT_CENTER, turn_end_rect.size.x, 18, text_color)
 
 
+func _open_action_menu(index: int) -> void:
+	if index < 0 or index >= party.size():
+		return
+	if int(party[index].get("hp", 0)) <= 0:
+		return
+	_select_actor(index)
+	_close_unit_info()
+	action_menu_actor_index = index
+	action_menu_open = true
+
+
+func _close_action_menu() -> void:
+	action_menu_open = false
+	action_menu_actor_index = -1
+	action_menu_rect = Rect2()
+	skill_rects.clear()
+	skill_action_rect = Rect2()
+	mana_recharge_rect = Rect2()
+
+
+func _draw_action_menu(font: Font) -> void:
+	skill_rects.clear()
+	skill_action_rect = Rect2()
+	mana_recharge_rect = Rect2()
+	action_menu_rect = Rect2()
+	if battle_over or not action_menu_open:
+		return
+	if action_menu_actor_index < 0 or action_menu_actor_index >= party.size():
+		return
+	if int(party[action_menu_actor_index].get("hp", 0)) <= 0:
+		return
+
+	var actor: Dictionary = party[action_menu_actor_index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	var count: int = min(skills.size(), 4)
+	var width := 310.0
+	var row_height := 42.0
+	var gap := 8.0
+	var height := 58.0 + float(count) * (row_height + gap) + row_height + 24.0
+	action_menu_rect = _action_menu_rect_for_actor(action_menu_actor_index, Vector2(width, height))
+	draw_style_box(_style(Color("#071526", 0.88), Color("#172033"), 3, 14), action_menu_rect)
+	draw_style_box(_style(Color("#fffaf0"), Color("#d6c49d"), 1, 10), action_menu_rect.grow(-8))
+
+	var inner := action_menu_rect.grow(-18)
+	draw_string(font, inner.position + Vector2(0, 27), String(actor.get("name", "학생")) + " 행동", HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 20, Color("#17253a"))
+	_draw_separator_line(inner.position + Vector2(0, 38), inner.size.x)
+
+	var y := action_menu_rect.position.y + 56.0
+	for index: int in range(count):
+		var skill: Dictionary = skills[index]
+		var rect := Rect2(Vector2(inner.position.x, y), Vector2(inner.size.x, row_height))
+		skill_rects.append(rect)
+		var enough_mp := int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0))
+		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, selected_action == "skill" and selected_skill_index == index, font)
+		y += row_height + gap
+
+	mana_recharge_rect = Rect2(Vector2(inner.position.x, y), Vector2(inner.size.x, row_height))
+	var mana_selected := selected_action == "mana"
+	draw_style_box(_style(Color("#386bd9") if mana_selected else Color("#fffdf6"), Color("#24466e") if mana_selected else Color("#c8b88f"), 3 if mana_selected else 2, 9), mana_recharge_rect)
+	draw_string(font, mana_recharge_rect.position + Vector2(14, 27), "마나 보충", HORIZONTAL_ALIGNMENT_LEFT, mana_recharge_rect.size.x - 28, 17, Color.WHITE if mana_selected else Color("#17253a"))
+	draw_string(font, mana_recharge_rect.position + Vector2(0, 27), "+ " + str(_mana_restore_for_actor(actor)), HORIZONTAL_ALIGNMENT_RIGHT, mana_recharge_rect.size.x - 14, 15, Color("#eaf5ff") if mana_selected else Color("#52616f"))
+
+
+func _action_menu_rect_for_actor(index: int, menu_size: Vector2) -> Rect2:
+	var anchor := _party_draw_foot(_party_position(index, party.size()), index)
+	if party_actor_rects.has(index):
+		var actor_rect: Rect2 = party_actor_rects[index]
+		anchor = actor_rect.position + Vector2(actor_rect.size.x + 14.0, actor_rect.size.y * 0.36)
+	var margin := 16.0
+	var position := anchor
+	if position.x + menu_size.x > size.x - margin:
+		position.x = size.x - margin - menu_size.x
+	if position.y + menu_size.y > size.y - margin:
+		position.y = size.y - margin - menu_size.y
+	position.x = maxf(margin, position.x)
+	position.y = maxf(margin, position.y)
+	return Rect2(position, menu_size)
+
+
+func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, enough_mp: bool, selected: bool, font: Font) -> void:
+	var fill := Color("#386bd9") if selected else Color("#fffdf6") if enough_mp else Color("#ece6dc")
+	var border := Color("#24466e") if selected else Color("#2b3650") if enough_mp else Color("#9aa1aa")
+	var text_color := Color.WHITE if selected else Color("#17253a") if enough_mp else Color("#79818d")
+	draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
+	draw_string(font, rect.position + Vector2(14, 27), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 98, 17, text_color)
+	var mp_cost := int(skill.get("mp_cost", 0))
+	var mp_text := "MP " + str(mp_cost) if mp_cost > 0 else "MP 없음"
+	draw_string(font, rect.position + Vector2(0, 27), mp_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 14, 14, Color("#eaf5ff") if selected else Color("#52616f"))
+
+
 func _draw_action_panel(font: Font) -> void:
 	var panel := _action_panel_rect()
 	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 3, 14), panel)
@@ -843,6 +937,8 @@ func _start_unit_press(kind: String, index: int) -> void:
 
 func _update_unit_hold() -> bool:
 	if unit_press_kind == "" or unit_press_info_opened:
+		return false
+	if unit_press_kind == "party":
 		return false
 	if battle_over or action_locked or skill_info_popup_open or unit_info_popup_open:
 		return false
@@ -1116,13 +1212,12 @@ func _draw_result(font: Font) -> void:
 
 
 func _bottom_ui_rect() -> Rect2:
-	var height: float = clampf(size.y * 0.25, 190.0, 230.0)
-	return Rect2(0, size.y - height, size.x, height)
+	return Rect2(0, size.y, size.x, 0)
 
 
 func _battle_panel_rect() -> Rect2:
 	var bottom := _bottom_ui_rect()
-	return Rect2(Vector2(26, bottom.position.y + 10), Vector2(size.x - 52, bottom.size.y - 20))
+	return Rect2(Vector2(26, bottom.position.y), Vector2(size.x - 52, bottom.size.y))
 
 
 func _party_panel_rect() -> Rect2:
@@ -1637,6 +1732,7 @@ func _mana_restore_for_actor(actor: Dictionary) -> int:
 
 
 func _initialize_planned_actions() -> void:
+	_close_action_menu()
 	planned_actions.clear()
 	planned_order.clear()
 	for index: int in range(party.size()):
@@ -2002,12 +2098,13 @@ func _commit_planned_turn() -> void:
 	if not _all_living_party_planned():
 		var waiting_actor := _first_unplanned_party_index()
 		if waiting_actor >= 0:
-			_select_actor(waiting_actor)
+			_open_action_menu(waiting_actor)
 		queue_redraw()
 		return
 	if _turn_party_order().is_empty():
 		return
 	action_locked = true
+	_close_action_menu()
 	_reset_skill_press()
 	_reset_unit_press()
 	_close_skill_info()
