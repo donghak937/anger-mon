@@ -423,7 +423,9 @@ func _draw_party_area(font: Font) -> void:
 		var actor: Dictionary = party[index]
 		var foot := _party_position(index, party.size())
 		var draw_foot := _party_draw_foot(foot, index)
-		party_actor_rects[index] = Rect2(draw_foot - Vector2(70.0, 236.0), Vector2(140.0, 260.0))
+		var hit_height := _party_sprite_height()
+		var hit_width := maxf(150.0, hit_height * 0.62)
+		party_actor_rects[index] = Rect2(draw_foot - Vector2(hit_width * 0.5, hit_height + 22.0), Vector2(hit_width, hit_height + 48.0))
 		_draw_party_sprite(actor, draw_foot, index)
 		if not battle_over:
 			_draw_party_plan_label(index, draw_foot, font)
@@ -478,7 +480,7 @@ func _draw_area_targeting_link(actor_slot: int, alive_enemies: PackedInt32Array,
 
 func _targeting_start_for_actor(index: int) -> Vector2:
 	var foot := _party_draw_foot(_party_position(index, party.size()), index)
-	return foot + Vector2(46.0, -118.0)
+	return foot + Vector2(54.0, -_party_sprite_height() * 0.48)
 
 
 func _targeting_center_for_enemy(slot: int, total: int) -> Vector2:
@@ -782,32 +784,53 @@ func _draw_action_menu(font: Font) -> void:
 	var actor: Dictionary = party[action_menu_actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var count: int = min(skills.size(), 4)
-	var width := 310.0
-	var row_height := 42.0
-	var gap := 8.0
-	var height := 58.0 + float(count) * (row_height + gap) + row_height + 24.0
+	var width := clampf(size.x - 32.0, 360.0, 560.0)
+	var row_height := 54.0
+	var gap := 12.0
+	var header_height := 124.0
+	var skill_rows := int(ceil(float(max(count, 1)) / 2.0))
+	var height := header_height + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap + row_height + 26.0
 	action_menu_rect = _action_menu_rect_for_actor(action_menu_actor_index, Vector2(width, height))
 	draw_style_box(_style(Color("#071526", 0.88), Color("#172033"), 3, 14), action_menu_rect)
 	draw_style_box(_style(Color("#fffaf0"), Color("#d6c49d"), 1, 10), action_menu_rect.grow(-8))
 
-	var inner := action_menu_rect.grow(-18)
-	draw_string(font, inner.position + Vector2(0, 27), String(actor.get("name", "학생")) + " 행동", HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 20, Color("#17253a"))
-	_draw_separator_line(inner.position + Vector2(0, 38), inner.size.x)
+	var inner := action_menu_rect.grow(-20)
+	var name_text := String(actor.get("name", "학생")) + " 행동"
+	draw_string(font, inner.position + Vector2(0, 29), name_text, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x * 0.55, 23, Color("#17253a"))
+	draw_string(font, inner.position + Vector2(0, 53), String(actor.get("role", "-")), HORIZONTAL_ALIGNMENT_LEFT, inner.size.x * 0.55, 14, Color("#52616f"))
 
-	var y := action_menu_rect.position.y + 56.0
+	var status_x := inner.position.x + inner.size.x * 0.48
+	var status_width := inner.end.x - status_x
+	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 16.0), Vector2(status_width, 18.0)), "HP", int(actor.get("hp", 0)), int(actor.get("max_hp", 1)), Color("#62c66d"))
+	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 48.0), Vector2(status_width, 18.0)), "MP", int(actor.get("mp", 0)), int(actor.get("max_mp", 1)), Color("#4f8fe8"))
+
+	var shield := int(actor.get("shield", 0))
+	var stat_text := "공격 " + str(int(actor.get("attack", 0))) + "   마법 " + str(int(actor.get("magic", 0)))
+	if shield > 0:
+		stat_text += "   방어 " + str(shield)
+	else:
+		stat_text += "   방어 0"
+	draw_string(font, inner.position + Vector2(0, 83), stat_text, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 15, Color("#52616f"))
+	_draw_separator_line(inner.position + Vector2(0, 96), inner.size.x)
+
+	var grid_top := inner.position.y + 112.0
+	var column_gap := 14.0
+	var card_width := (inner.size.x - column_gap) * 0.5
 	for index: int in range(count):
 		var skill: Dictionary = skills[index]
-		var rect := Rect2(Vector2(inner.position.x, y), Vector2(inner.size.x, row_height))
+		var column := index % 2
+		var row := int(index / 2)
+		var rect := Rect2(Vector2(inner.position.x + float(column) * (card_width + column_gap), grid_top + float(row) * (row_height + gap)), Vector2(card_width, row_height))
 		skill_rects.append(rect)
 		var enough_mp := int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0))
 		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, selected_action == "skill" and selected_skill_index == index, font)
-		y += row_height + gap
 
-	mana_recharge_rect = Rect2(Vector2(inner.position.x, y), Vector2(inner.size.x, row_height))
+	var mana_y := grid_top + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap
+	mana_recharge_rect = Rect2(Vector2(inner.position.x, mana_y), Vector2(inner.size.x, row_height))
 	var mana_selected := selected_action == "mana"
 	draw_style_box(_style(Color("#386bd9") if mana_selected else Color("#fffdf6"), Color("#24466e") if mana_selected else Color("#c8b88f"), 3 if mana_selected else 2, 9), mana_recharge_rect)
-	draw_string(font, mana_recharge_rect.position + Vector2(14, 27), "마나 보충", HORIZONTAL_ALIGNMENT_LEFT, mana_recharge_rect.size.x - 28, 17, Color.WHITE if mana_selected else Color("#17253a"))
-	draw_string(font, mana_recharge_rect.position + Vector2(0, 27), "+ " + str(_mana_restore_for_actor(actor)), HORIZONTAL_ALIGNMENT_RIGHT, mana_recharge_rect.size.x - 14, 15, Color("#eaf5ff") if mana_selected else Color("#52616f"))
+	draw_string(font, mana_recharge_rect.position + Vector2(18, 35), "마나 보충", HORIZONTAL_ALIGNMENT_LEFT, mana_recharge_rect.size.x - 36, 20, Color.WHITE if mana_selected else Color("#17253a"))
+	draw_string(font, mana_recharge_rect.position + Vector2(0, 35), "+ " + str(_mana_restore_for_actor(actor)), HORIZONTAL_ALIGNMENT_RIGHT, mana_recharge_rect.size.x - 18, 17, Color("#eaf5ff") if mana_selected else Color("#52616f"))
 
 
 func _action_menu_rect_for_actor(index: int, menu_size: Vector2) -> Rect2:
@@ -826,15 +849,25 @@ func _action_menu_rect_for_actor(index: int, menu_size: Vector2) -> Rect2:
 	return Rect2(position, menu_size)
 
 
+func _draw_action_menu_status_bar(font: Font, rect: Rect2, label: String, value: int, max_value: int, color: Color) -> void:
+	var safe_max: int = max(max_value, 1)
+	var ratio := clampf(float(value) / float(safe_max), 0.0, 1.0)
+	draw_string(font, rect.position + Vector2(0, 14), label, HORIZONTAL_ALIGNMENT_LEFT, 34, 13, Color("#52616f"))
+	var bar_rect := Rect2(rect.position + Vector2(38.0, 3.0), Vector2(maxf(32.0, rect.size.x - 100.0), 12.0))
+	_draw_soft_bar(bar_rect, ratio, color)
+	var value_text := str(value) + "/" + str(safe_max)
+	draw_string(font, rect.position + Vector2(0, 15), value_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x, 13, Color("#52616f"))
+
+
 func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, enough_mp: bool, selected: bool, font: Font) -> void:
 	var fill := Color("#386bd9") if selected else Color("#fffdf6") if enough_mp else Color("#ece6dc")
 	var border := Color("#24466e") if selected else Color("#2b3650") if enough_mp else Color("#9aa1aa")
 	var text_color := Color.WHITE if selected else Color("#17253a") if enough_mp else Color("#79818d")
 	draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
-	draw_string(font, rect.position + Vector2(14, 27), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 98, 17, text_color)
+	draw_string(font, rect.position + Vector2(16, 35), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 98, 19, text_color)
 	var mp_cost := int(skill.get("mp_cost", 0))
 	var mp_text := "MP " + str(mp_cost) if mp_cost > 0 else "MP 없음"
-	draw_string(font, rect.position + Vector2(0, 27), mp_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 14, 14, Color("#eaf5ff") if selected else Color("#52616f"))
+	draw_string(font, rect.position + Vector2(0, 35), mp_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 16, 15, Color("#eaf5ff") if selected else Color("#52616f"))
 
 
 func _draw_action_panel(font: Font) -> void:
@@ -1257,6 +1290,10 @@ func _party_position(index: int, total: int) -> Vector2:
 	return Vector2(x, y)
 
 
+func _party_sprite_height() -> float:
+	return clampf(_bottom_ui_rect().position.y * 0.56, 230.0, 320.0)
+
+
 func _party_draw_foot(base_foot: Vector2, party_index: int) -> Vector2:
 	var attack_effect := _party_attack_effect_for(party_index)
 	if _is_party_magic_attack_effect(attack_effect):
@@ -1423,7 +1460,7 @@ func _draw_party_sprite(actor: Dictionary, foot: Vector2, party_index: int) -> v
 				elif not attack_effect.is_empty() and attack_texture_value is Texture2D:
 					texture = attack_texture_value
 					source = _sheet_source_for(texture, int(actor.get("attack_frame_count", 1)), attack_progress)
-		var sprite_height: float = clampf(_bottom_ui_rect().position.y * 0.48, 180.0, 245.0)
+		var sprite_height: float = _party_sprite_height()
 		var sprite_width: float = sprite_height * source.size.x / max(source.size.y, 1.0)
 		if drawing_death_pose:
 			var max_death_width: float = clampf(_bottom_ui_rect().position.y * 0.60, 260.0, 340.0)
