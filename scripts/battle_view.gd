@@ -47,6 +47,7 @@ var enemies: Array[Dictionary] = []
 var skill_rects: Array[Rect2] = []
 var enemy_target_rects: Dictionary = {}
 var party_actor_rects: Dictionary = {}
+var party_order_rects: Dictionary = {}
 var effects: Array[Dictionary] = []
 var continue_rect := Rect2()
 var skill_action_rect := Rect2()
@@ -252,6 +253,12 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			queue_redraw()
 			return
+		for party_key: Variant in party_order_rects.keys():
+			var order_rect: Rect2 = party_order_rects[party_key]
+			if order_rect.has_point(mouse_event.position):
+				_start_unit_press("party", int(party_key))
+				accept_event()
+				return
 		for party_key: Variant in party_actor_rects.keys():
 			var party_rect: Rect2 = party_actor_rects[party_key]
 			if party_rect.has_point(mouse_event.position):
@@ -331,6 +338,7 @@ func _draw() -> void:
 	_draw_party_area(font)
 	_draw_targeting_links()
 	_draw_effects(font)
+	_draw_party_order_strip(font)
 	_draw_command_area(font)
 
 	if skill_info_popup_open:
@@ -493,6 +501,74 @@ func _draw_targeting_source(center: Vector2, color: Color, active_link: bool) ->
 	draw_circle(center, 5.0 if active_link else 4.0, Color(color, alpha))
 
 
+func _draw_party_order_strip(font: Font) -> void:
+	party_order_rects.clear()
+	if battle_over:
+		return
+
+	var order := _party_order_display_indices()
+	if order.is_empty():
+		return
+
+	var icon_size := 44.0
+	var gap := 8.0
+	var padding := Vector2(7.0, 7.0)
+	var row_width := float(order.size()) * icon_size + float(max(order.size() - 1, 0)) * gap + padding.x * 2.0
+	var bottom := _bottom_ui_rect()
+	var panel := _battle_panel_rect()
+	var rect := Rect2(
+		Vector2(panel.position.x + 24.0, bottom.position.y - icon_size - padding.y * 2.0 - 8.0),
+		Vector2(row_width, icon_size + padding.y * 2.0)
+	)
+	draw_style_box(_style(Color("#071526", 0.78), Color("#172033"), 2, 14), rect)
+
+	var lead_index := _party_order_lead_index()
+	for slot: int in range(order.size()):
+		var party_index: int = order[slot]
+		var icon_rect := Rect2(rect.position + padding + Vector2(float(slot) * (icon_size + gap), 0.0), Vector2(icon_size, icon_size))
+		party_order_rects[party_index] = icon_rect
+		_draw_party_order_icon(party_index, icon_rect, party_index == lead_index, _actor_has_turn_plan(party_index), font)
+
+
+func _party_order_display_indices() -> PackedInt32Array:
+	var order := _turn_party_order()
+	for index: int in range(party.size()):
+		if int(party[index].get("hp", 0)) <= 0:
+			continue
+		if not order.has(index):
+			order.append(index)
+	return order
+
+
+func _party_order_lead_index() -> int:
+	var order := _turn_party_order()
+	if order.is_empty():
+		return -1
+	if action_locked and order.has(actor_index):
+		return actor_index
+	return order[0]
+
+
+func _draw_party_order_icon(index: int, rect: Rect2, is_lead: bool, is_planned: bool, font: Font) -> void:
+	if index < 0 or index >= party.size():
+		return
+
+	var border := Color("#758194")
+	if is_planned:
+		border = Color("#d6c49d")
+	if is_lead:
+		border = Color("#64bfff")
+	var fill := Color("#d9dee7", 0.70)
+	if is_planned:
+		fill = Color("#fffaf0", 0.96)
+	draw_style_box(_style(fill, border, 3 if is_lead else 2, 14), rect)
+	_draw_actor_portrait(party[index], rect.grow(-4), font)
+	if not is_planned:
+		draw_style_box(_style(Color("#071526", 0.36), Color(1, 1, 1, 0), 0, 12), rect.grow(-4))
+	if is_lead:
+		draw_line(rect.position + Vector2(8, rect.size.y + 4), rect.position + Vector2(rect.size.x - 8, rect.size.y + 4), Color("#64bfff"), 3.0, true)
+
+
 func _draw_command_area(font: Font) -> void:
 	skill_rects.clear()
 	skill_action_rect = Rect2()
@@ -511,14 +587,7 @@ func _draw_command_area(font: Font) -> void:
 	if selected_skill_index >= min(actor_skills.size(), 4):
 		selected_skill_index = -1
 	var title := "마나 보충" if selected_action == "mana" else "스킬 선택"
-	var reservation := "예약 없음"
-	if selected_action == "mana":
-		reservation = "마나 보충"
-	elif selected_action == "skill" and selected_skill_index >= 0:
-		reservation = _target_name_for_actor(actor_index)
-	var breadcrumb := String(actor["name"]) + " 예약 > " + reservation
-	draw_string(font, area.position + Vector2(28, 35), title, HORIZONTAL_ALIGNMENT_LEFT, 150, 23, Color("#17253a"))
-	draw_string(font, area.position + Vector2(170, 34), breadcrumb, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 200, 13, Color("#8a7b63"))
+	draw_string(font, area.position + Vector2(28, 35), title, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 56, 23, Color("#17253a"))
 	_draw_separator_line(area.position + Vector2(28, 46), area.size.x - 56)
 
 	if action_locked:
@@ -696,7 +765,11 @@ func _unit_press_has_point(kind: String, index: int, point: Vector2) -> bool:
 		return enemy_rect.has_point(point)
 	if kind == "party" and party_actor_rects.has(index):
 		var party_rect: Rect2 = party_actor_rects[index]
-		return party_rect.has_point(point)
+		if party_rect.has_point(point):
+			return true
+	if kind == "party" and party_order_rects.has(index):
+		var order_rect: Rect2 = party_order_rects[index]
+		return order_rect.has_point(point)
 	return false
 
 
