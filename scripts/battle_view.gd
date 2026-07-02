@@ -94,10 +94,6 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var needs_redraw := false
 
-	if _update_skill_hold():
-		needs_redraw = true
-	if _update_unit_hold():
-		needs_redraw = true
 	if active and not battle_over:
 		needs_redraw = true
 
@@ -286,9 +282,6 @@ func _gui_input(event: InputEvent) -> void:
 			for index: int in range(skill_rects.size()):
 				if skill_rects[index].has_point(mouse_event.position):
 					skill_press_index = index
-					skill_press_started_msec = Time.get_ticks_msec()
-					skill_press_info_opened = false
-					set_process(true)
 					accept_event()
 					return
 			if action_menu_rect.has_point(mouse_event.position):
@@ -330,34 +323,24 @@ func _gui_input(event: InputEvent) -> void:
 		if unit_press_kind != "":
 			var kind := unit_press_kind
 			var index := unit_press_index
-			var opened := unit_press_info_opened
-			var held_long_enough := Time.get_ticks_msec() - unit_press_started_msec >= UNIT_INFO_HOLD_MSEC
 			var still_inside := _unit_press_has_point(kind, index, mouse_event.position)
 			_reset_unit_press()
-			if not opened:
-				if held_long_enough:
-					_open_unit_info(kind, index)
-				elif still_inside:
-					if kind == "party":
-						_open_action_menu(index)
-					elif kind == "enemy":
-						_set_planned_target(index)
+			if still_inside:
+				if kind == "party":
+					_open_action_menu(index)
+				elif kind == "enemy":
+					_set_planned_target(index)
 			accept_event()
 			queue_redraw()
 			return
 		if skill_press_index >= 0:
 			var index := skill_press_index
-			var opened := skill_press_info_opened
-			var held_long_enough := Time.get_ticks_msec() - skill_press_started_msec >= SKILL_INFO_HOLD_MSEC
 			_reset_skill_press()
-			if not opened:
-				if held_long_enough:
-					_open_skill_info(index)
-				elif index < skill_rects.size() and skill_rects[index].has_point(mouse_event.position):
-					selected_skill_index = index
-					selected_action = "skill"
-					_set_planned_skill(index)
-					_close_action_menu()
+			if index < skill_rects.size() and skill_rects[index].has_point(mouse_event.position):
+				selected_skill_index = index
+				selected_action = "skill"
+				_set_planned_skill(index)
+				_close_action_menu()
 			accept_event()
 			queue_redraw()
 			return
@@ -787,7 +770,7 @@ func _draw_action_menu(font: Font) -> void:
 	var width := clampf(size.x - 32.0, 360.0, 560.0)
 	var row_height := 54.0
 	var gap := 12.0
-	var header_height := 124.0
+	var header_height := 134.0
 	var skill_rows := int(ceil(float(max(count, 1)) / 2.0))
 	var height := header_height + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap + row_height + 26.0
 	action_menu_rect = _action_menu_rect_for_actor(action_menu_actor_index, Vector2(width, height))
@@ -795,11 +778,17 @@ func _draw_action_menu(font: Font) -> void:
 	draw_style_box(_style(Color("#fffaf0"), Color("#d6c49d"), 1, 10), action_menu_rect.grow(-8))
 
 	var inner := action_menu_rect.grow(-20)
-	var name_text := String(actor.get("name", "학생")) + " 행동"
-	draw_string(font, inner.position + Vector2(0, 29), name_text, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x * 0.55, 23, Color("#17253a"))
-	draw_string(font, inner.position + Vector2(0, 53), String(actor.get("role", "-")), HORIZONTAL_ALIGNMENT_LEFT, inner.size.x * 0.55, 14, Color("#52616f"))
+	var portrait_size := 84.0
+	var portrait_rect := Rect2(inner.position + Vector2(0, 8), Vector2(portrait_size, portrait_size))
+	_draw_actor_portrait(actor, portrait_rect, font)
 
-	var status_x := inner.position.x + inner.size.x * 0.48
+	var text_x := portrait_rect.end.x + 18.0
+	var status_x := inner.position.x + inner.size.x * 0.58
+	var text_width := maxf(64.0, status_x - text_x - 16.0)
+	var name_text := String(actor.get("name", "학생")) + " 행동"
+	draw_string(font, Vector2(text_x, inner.position.y + 31), name_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 24, Color("#17253a"))
+	draw_string(font, Vector2(text_x, inner.position.y + 58), String(actor.get("role", "-")), HORIZONTAL_ALIGNMENT_LEFT, text_width, 15, Color("#52616f"))
+
 	var status_width := inner.end.x - status_x
 	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 16.0), Vector2(status_width, 18.0)), "HP", int(actor.get("hp", 0)), int(actor.get("max_hp", 1)), Color("#62c66d"))
 	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 48.0), Vector2(status_width, 18.0)), "MP", int(actor.get("mp", 0)), int(actor.get("max_mp", 1)), Color("#4f8fe8"))
@@ -810,10 +799,10 @@ func _draw_action_menu(font: Font) -> void:
 		stat_text += "   방어 " + str(shield)
 	else:
 		stat_text += "   방어 0"
-	draw_string(font, inner.position + Vector2(0, 83), stat_text, HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 15, Color("#52616f"))
-	_draw_separator_line(inner.position + Vector2(0, 96), inner.size.x)
+	draw_string(font, Vector2(text_x, inner.position.y + 88), stat_text, HORIZONTAL_ALIGNMENT_LEFT, inner.end.x - text_x, 15, Color("#52616f"))
+	_draw_separator_line(inner.position + Vector2(0, 108), inner.size.x)
 
-	var grid_top := inner.position.y + 112.0
+	var grid_top := inner.position.y + 124.0
 	var column_gap := 14.0
 	var card_width := (inner.size.x - column_gap) * 0.5
 	for index: int in range(count):
