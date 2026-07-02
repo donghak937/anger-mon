@@ -32,6 +32,7 @@ const ENEMY_HIT_KNOCKBACK_DISTANCE := 14.0
 const ENEMY_HIT_SHAKE_DISTANCE := 4.0
 const ENEMY_HIT_FLASH_ALPHA := 0.62
 const TARGET_LINK_ACTIVE_COLOR := Color("#64bfff")
+const PARTY_ORDER_DRAG_THRESHOLD := 8.0
 
 var active := false
 var battle_over := false
@@ -76,6 +77,9 @@ var unit_info_confirm_rect := Rect2()
 var planned_actions: Dictionary = {}
 var planned_order := PackedInt32Array()
 var enemy_intents: Dictionary = {}
+var party_order_drag_index := -1
+var party_order_drag_origin := Vector2.ZERO
+var party_order_dragging := false
 
 
 func _ready() -> void:
@@ -197,7 +201,17 @@ func use_first_skill_for_tests() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not active or not (event is InputEventMouseButton):
+	if not active:
+		return
+
+	if event is InputEventMouseMotion:
+		var motion_event := event as InputEventMouseMotion
+		if _handle_party_order_drag_motion(motion_event):
+			accept_event()
+			queue_redraw()
+		return
+
+	if not (event is InputEventMouseButton):
 		return
 
 	var mouse_event := event as InputEventMouseButton
@@ -207,10 +221,12 @@ func _gui_input(event: InputEvent) -> void:
 	if skill_info_popup_open:
 		if not mouse_event.pressed:
 			_reset_skill_press()
+			_reset_party_order_drag()
 			accept_event()
 			return
 		if mouse_event.pressed and (skill_info_close_rect.has_point(mouse_event.position) or skill_info_confirm_rect.has_point(mouse_event.position)):
 			_close_skill_info()
+			_reset_party_order_drag()
 			accept_event()
 			queue_redraw()
 		elif mouse_event.pressed:
@@ -220,10 +236,12 @@ func _gui_input(event: InputEvent) -> void:
 	if unit_info_popup_open:
 		if not mouse_event.pressed:
 			_reset_unit_press()
+			_reset_party_order_drag()
 			accept_event()
 			return
 		if mouse_event.pressed and (unit_info_close_rect.has_point(mouse_event.position) or unit_info_confirm_rect.has_point(mouse_event.position)):
 			_close_unit_info()
+			_reset_party_order_drag()
 			accept_event()
 			queue_redraw()
 		elif mouse_event.pressed:
@@ -237,6 +255,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 
 	if action_locked:
+		_reset_party_order_drag()
 		accept_event()
 		return
 
@@ -256,7 +275,10 @@ func _gui_input(event: InputEvent) -> void:
 		for party_key: Variant in party_order_rects.keys():
 			var order_rect: Rect2 = party_order_rects[party_key]
 			if order_rect.has_point(mouse_event.position):
-				_start_unit_press("party", int(party_key))
+				var pressed_party_index := int(party_key)
+				if _actor_has_turn_plan(pressed_party_index) and _turn_party_order().size() > 1:
+					_start_party_order_drag(pressed_party_index, mouse_event.position)
+				_start_unit_press("party", pressed_party_index)
 				accept_event()
 				return
 		for party_key: Variant in party_actor_rects.keys():
@@ -291,6 +313,15 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 	else:
+		if party_order_drag_index >= 0:
+			var was_dragging := party_order_dragging
+			if was_dragging:
+				_reorder_party_order_by_point(party_order_drag_index, mouse_event.position)
+				_reset_party_order_drag()
+				accept_event()
+				queue_redraw()
+				return
+			_reset_party_order_drag()
 		if unit_press_kind != "":
 			var kind := unit_press_kind
 			var index := unit_press_index
@@ -501,6 +532,83 @@ func _draw_targeting_source(center: Vector2, color: Color, active_link: bool) ->
 	draw_circle(center, 5.0 if active_link else 4.0, Color(color, alpha))
 
 
+func _handle_party_order_drag_motion(mouse_event: InputEventMouseMotion) -> bool:
+	if party_order_drag_index < 0:
+		return false
+	if action_locked or battle_over or skill_info_popup_open or unit_info_popup_open:
+		_reset_party_order_drag()
+		return true
+	if (mouse_event.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+		_reset_party_order_drag()
+		return true
+	if not _actor_has_turn_plan(party_order_drag_index):
+		_reset_party_order_drag()
+		return true
+	if not party_order_dragging:
+		if mouse_event.position.distance_to(party_order_drag_origin) < PARTY_ORDER_DRAG_THRESHOLD:
+			return false
+		party_order_dragging = true
+		_reset_unit_press()
+	_reorder_party_order_by_point(party_order_drag_index, mouse_event.position)
+	return true
+
+
+func _start_party_order_drag(index: int, origin: Vector2) -> void:
+	party_order_drag_index = index
+	party_order_drag_origin = origin
+	party_order_dragging = false
+
+
+func _reset_party_order_drag() -> void:
+	party_order_drag_index = -1
+	party_order_drag_origin = Vector2.ZERO
+	party_order_dragging = false
+
+
+func _reorder_party_order_by_point(drag_index: int, point: Vector2) -> bool:
+	var order := _turn_party_order()
+	if order.size() <= 1 or not order.has(drag_index):
+		return false
+
+	var without_dragged := PackedInt32Array()
+	for index: int in order:
+		if index != drag_index:
+			without_dragged.append(index)
+
+	var drop_slot := _party_order_drop_slot(point, without_dragged)
+	var reordered := PackedInt32Array()
+	for slot: int in range(without_dragged.size() + 1):
+		if slot == drop_slot:
+			reordered.append(drag_index)
+		if slot < without_dragged.size():
+			reordered.append(without_dragged[slot])
+
+	if _party_order_equals(order, reordered):
+		return false
+	planned_order = reordered
+	return true
+
+
+func _party_order_drop_slot(point: Vector2, order_without_dragged: PackedInt32Array) -> int:
+	for slot: int in range(order_without_dragged.size()):
+		var index: int = order_without_dragged[slot]
+		if not party_order_rects.has(index):
+			continue
+		var rect: Rect2 = party_order_rects[index]
+		if point.x < rect.get_center().x:
+			return slot
+	return order_without_dragged.size()
+
+
+func _party_order_equals(left: PackedInt32Array, right: PackedInt32Array) -> bool:
+	if left.size() != right.size():
+		return false
+	for index: int in range(left.size()):
+		if left[index] != right[index]:
+			return false
+	return true
+
+
 func _draw_party_order_strip(font: Font) -> void:
 	party_order_rects.clear()
 	if battle_over:
@@ -527,7 +635,14 @@ func _draw_party_order_strip(font: Font) -> void:
 		var party_index: int = order[slot]
 		var icon_rect := Rect2(rect.position + padding + Vector2(float(slot) * (icon_size + gap), 0.0), Vector2(icon_size, icon_size))
 		party_order_rects[party_index] = icon_rect
-		_draw_party_order_icon(party_index, icon_rect, party_index == lead_index, _actor_has_turn_plan(party_index), font)
+		_draw_party_order_icon(
+			party_index,
+			icon_rect,
+			party_index == lead_index,
+			_actor_has_turn_plan(party_index),
+			party_index == party_order_drag_index and party_order_dragging,
+			font
+		)
 
 
 func _party_order_display_indices() -> PackedInt32Array:
@@ -549,7 +664,7 @@ func _party_order_lead_index() -> int:
 	return order[0]
 
 
-func _draw_party_order_icon(index: int, rect: Rect2, is_lead: bool, is_planned: bool, font: Font) -> void:
+func _draw_party_order_icon(index: int, rect: Rect2, is_lead: bool, is_planned: bool, is_dragging: bool, font: Font) -> void:
 	if index < 0 or index >= party.size():
 		return
 
@@ -558,15 +673,20 @@ func _draw_party_order_icon(index: int, rect: Rect2, is_lead: bool, is_planned: 
 		border = Color("#d6c49d")
 	if is_lead:
 		border = Color("#64bfff")
+	if is_dragging:
+		border = Color("#64bfff")
 	var fill := Color("#d9dee7", 0.70)
 	if is_planned:
 		fill = Color("#fffaf0", 0.96)
-	draw_style_box(_style(fill, border, 3 if is_lead else 2, 14), rect)
+	if is_dragging:
+		fill = Color("#e9f6ff", 0.98)
+	var border_width := 2
+	if is_lead or is_dragging:
+		border_width = 3
+	draw_style_box(_style(fill, border, border_width, 14), rect)
 	_draw_actor_portrait(party[index], rect.grow(-4), font)
 	if not is_planned:
 		draw_style_box(_style(Color("#071526", 0.36), Color(1, 1, 1, 0), 0, 12), rect.grow(-4))
-	if is_lead:
-		draw_line(rect.position + Vector2(8, rect.size.y + 4), rect.position + Vector2(rect.size.x - 8, rect.size.y + 4), Color("#64bfff"), 3.0, true)
 
 
 func _draw_command_area(font: Font) -> void:
@@ -739,6 +859,7 @@ func _open_unit_info(kind: String, index: int) -> void:
 		return
 	if kind != "enemy" and kind != "party":
 		return
+	_reset_party_order_drag()
 	unit_info_kind = kind
 	unit_info_index = index
 	unit_info_popup_open = true
