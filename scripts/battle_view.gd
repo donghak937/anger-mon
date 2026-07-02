@@ -32,7 +32,6 @@ const ENEMY_HIT_KNOCKBACK_DISTANCE := 14.0
 const ENEMY_HIT_SHAKE_DISTANCE := 4.0
 const ENEMY_HIT_FLASH_ALPHA := 0.62
 const TARGET_LINK_ACTIVE_COLOR := Color("#64bfff")
-const TARGET_LINK_PLANNED_COLOR := Color("#f2d06b")
 
 var active := false
 var battle_over := false
@@ -242,6 +241,13 @@ func _gui_input(event: InputEvent) -> void:
 
 	if mouse_event.pressed:
 		if turn_end_rect.has_point(mouse_event.position):
+			if not _all_living_party_planned():
+				var waiting_actor := _first_unplanned_party_index()
+				if waiting_actor >= 0:
+					_select_actor(waiting_actor)
+				accept_event()
+				queue_redraw()
+				return
 			_commit_planned_turn()
 			accept_event()
 			queue_redraw()
@@ -323,7 +329,7 @@ func _draw() -> void:
 	_draw_battlefield(font)
 	_draw_enemy_area(font)
 	_draw_party_area(font)
-	_draw_targeting_links(font)
+	_draw_targeting_links()
 	_draw_effects(font)
 	_draw_command_area(font)
 
@@ -379,44 +385,42 @@ func _draw_party_area(font: Font) -> void:
 	_draw_party_status_panel(font)
 
 
-func _draw_targeting_links(font: Font) -> void:
+func _draw_targeting_links() -> void:
 	if battle_over or action_locked:
+		return
+	if actor_index < 0 or actor_index >= party.size():
+		return
+	if int(party[actor_index].get("hp", 0)) <= 0:
 		return
 	var alive_enemies := _alive_enemy_indices()
 	if alive_enemies.is_empty():
 		return
 
-	for index: int in range(party.size()):
-		if int(party[index].get("hp", 0)) <= 0:
-			continue
-		var plan := _plan_for_actor(index)
-		if String(plan.get("action", "")) != "skill":
-			continue
-		var skill := _planned_skill_for_actor(index)
-		if skill.is_empty():
-			continue
-		var active_link := index == actor_index
-		var color := TARGET_LINK_ACTIVE_COLOR if active_link else TARGET_LINK_PLANNED_COLOR
-		var order_number := _actor_order_number(index)
-		if StudentDatabase.is_area_skill(skill):
-			_draw_area_targeting_link(index, alive_enemies, color, active_link, order_number, font)
-		else:
-			var target_index := _planned_target_for_actor(index)
-			if not _is_enemy_alive(target_index):
-				continue
-			var target_slot := _enemy_slot_for_index(target_index, alive_enemies)
-			_draw_single_targeting_link(index, target_slot, alive_enemies.size(), color, active_link, order_number, font)
+	var plan := _plan_for_actor(actor_index)
+	if String(plan.get("action", "")) != "skill":
+		return
+	var skill := _planned_skill_for_actor(actor_index)
+	if skill.is_empty():
+		return
+	if StudentDatabase.is_area_skill(skill):
+		_draw_area_targeting_link(actor_index, alive_enemies, TARGET_LINK_ACTIVE_COLOR, true)
+	else:
+		var target_index := _planned_target_for_actor(actor_index)
+		if not _is_enemy_alive(target_index):
+			return
+		var target_slot := _enemy_slot_for_index(target_index, alive_enemies)
+		_draw_single_targeting_link(actor_index, target_slot, alive_enemies.size(), TARGET_LINK_ACTIVE_COLOR, true)
 
 
-func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool, order_number: int, font: Font) -> void:
+func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool) -> void:
 	var start := _targeting_start_for_actor(actor_slot)
 	var target := _targeting_center_for_enemy(target_slot, enemy_count)
 	_draw_targeting_line(start, target, color, active_link)
 	_draw_targeting_reticle(target, color, active_link)
-	_draw_targeting_source(start, color, active_link, order_number, font)
+	_draw_targeting_source(start, color, active_link)
 
 
-func _draw_area_targeting_link(actor_slot: int, alive_enemies: PackedInt32Array, color: Color, active_link: bool, order_number: int, font: Font) -> void:
+func _draw_area_targeting_link(actor_slot: int, alive_enemies: PackedInt32Array, color: Color, active_link: bool) -> void:
 	var start := _targeting_start_for_actor(actor_slot)
 	var center := Vector2.ZERO
 	for slot: int in range(alive_enemies.size()):
@@ -425,7 +429,7 @@ func _draw_area_targeting_link(actor_slot: int, alive_enemies: PackedInt32Array,
 	_draw_targeting_line(start, center, color, active_link)
 	for slot: int in range(alive_enemies.size()):
 		_draw_targeting_reticle(_targeting_center_for_enemy(slot, alive_enemies.size()), color, active_link)
-	_draw_targeting_source(start, color, active_link, order_number, font)
+	_draw_targeting_source(start, color, active_link)
 
 
 func _targeting_start_for_actor(index: int) -> Vector2:
@@ -483,15 +487,10 @@ func _draw_targeting_reticle(center: Vector2, color: Color, active_link: bool) -
 	draw_line(center + Vector2(0, -radius * 0.42), center + Vector2(0, radius * 0.42), Color(color, alpha), 1.6, true)
 
 
-func _draw_targeting_source(center: Vector2, color: Color, active_link: bool, order_number: int, font: Font) -> void:
+func _draw_targeting_source(center: Vector2, color: Color, active_link: bool) -> void:
 	var alpha := 0.92 if active_link else 0.56
 	draw_circle(center, 8.0 if active_link else 6.0, Color(0.02, 0.03, 0.05, alpha * 0.64))
 	draw_circle(center, 5.0 if active_link else 4.0, Color(color, alpha))
-	if order_number <= 0:
-		return
-	var badge := Rect2(center + Vector2(-13.0, -33.0), Vector2(26.0, 22.0))
-	draw_style_box(_style(Color("#fffaf0", alpha), Color(color, alpha), 2, 8), badge)
-	draw_string(font, badge.position + Vector2(0, 16), str(order_number), HORIZONTAL_ALIGNMENT_CENTER, badge.size.x, 12, Color("#17253a"))
 
 
 func _draw_command_area(font: Font) -> void:
@@ -554,10 +553,12 @@ func _draw_action_panel(font: Font) -> void:
 	draw_string(font, panel.position + Vector2(0, 35), "행동 선택", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 23, Color("#17253a"))
 	_draw_separator_line(panel.position + Vector2(28, 46), panel.size.x - 56)
 
+	var waiting_count := _unplanned_party_count()
+	var can_end_turn := waiting_count == 0
 	var labels := [
 		{"name": "스킬", "action": "skill", "confirm": false},
 		{"name": "마나 보충", "action": "mana", "confirm": false},
-		{"name": "턴 종료", "action": "turn_end", "confirm": true}
+		{"name": "턴 종료" if can_end_turn else "대기 " + str(waiting_count) + "명", "action": "turn_end", "confirm": true}
 	]
 	var button_size := Vector2(panel.size.x - 52, 38)
 	for index: int in range(labels.size()):
@@ -572,9 +573,10 @@ func _draw_action_panel(font: Font) -> void:
 			skill_action_rect = rect
 		elif action == "mana":
 			mana_recharge_rect = rect
-		var fill := Color("#386bd9") if selected else Color("#dff0ff") if confirm else Color("#fffaf0")
-		var border := Color("#24466e") if selected or confirm else Color("#c8b88f")
-		var text_color := Color.WHITE if selected else Color("#17253a")
+		var disabled := confirm and not can_end_turn
+		var fill := Color("#d7dde5") if disabled else Color("#386bd9") if selected else Color("#dff0ff") if confirm else Color("#fffaf0")
+		var border := Color("#9aa1aa") if disabled else Color("#24466e") if selected or confirm else Color("#c8b88f")
+		var text_color := Color("#5c6675") if disabled else Color.WHITE if selected else Color("#17253a")
 		draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
 		draw_string(font, rect.position + Vector2(0, 25), String(item["name"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 17, text_color)
 
@@ -1039,9 +1041,6 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 		var skill_index := int(plan.get("skill_index", -1))
 		if skill_index >= 0 and skill_index < skills.size():
 			label = String(skills[skill_index].get("name", "스킬"))
-	var order_number := _actor_order_number(index)
-	if order_number > 0:
-		label = str(order_number) + ". " + label
 	var rect := Rect2(foot + Vector2(-58, 18), Vector2(116, 28))
 	var selected := index == actor_index
 	draw_style_box(_style(Color("#386bd9") if selected else Color("#fffaf0", 0.95), Color("#64bfff") if selected else Color("#172033"), 2, 10), rect)
@@ -1486,13 +1485,6 @@ func _mark_actor_in_order(index: int) -> void:
 	planned_order.append(index)
 
 
-func _actor_order_number(index: int) -> int:
-	for order_index: int in range(planned_order.size()):
-		if planned_order[order_index] == index:
-			return order_index + 1
-	return 0
-
-
 func _set_planned_skill(skill_index: int) -> void:
 	if actor_index < 0 or actor_index >= party.size():
 		return
@@ -1598,6 +1590,41 @@ func _turn_party_order() -> PackedInt32Array:
 		if int(index) >= 0 and int(index) < party.size() and int(party[index].get("hp", 0)) > 0 and not order.has(index):
 			order.append(index)
 	return order
+
+
+func _all_living_party_planned() -> bool:
+	return _first_unplanned_party_index() < 0
+
+
+func _first_unplanned_party_index() -> int:
+	for index: int in range(party.size()):
+		if int(party[index].get("hp", 0)) <= 0:
+			continue
+		if not _actor_has_turn_plan(index):
+			return index
+	return -1
+
+
+func _unplanned_party_count() -> int:
+	var count := 0
+	for index: int in range(party.size()):
+		if int(party[index].get("hp", 0)) <= 0:
+			continue
+		if not _actor_has_turn_plan(index):
+			count += 1
+	return count
+
+
+func _actor_has_turn_plan(index: int) -> bool:
+	if index < 0 or index >= party.size():
+		return false
+	var plan := _plan_for_actor(index)
+	var action := String(plan.get("action", ""))
+	if action == "mana":
+		return true
+	if action != "skill":
+		return false
+	return not _planned_skill_for_actor(index).is_empty()
 
 
 func _refresh_enemy_intents() -> void:
@@ -1765,6 +1792,12 @@ func _use_mana_recharge() -> void:
 
 func _commit_planned_turn() -> void:
 	if action_locked or battle_over:
+		return
+	if not _all_living_party_planned():
+		var waiting_actor := _first_unplanned_party_index()
+		if waiting_actor >= 0:
+			_select_actor(waiting_actor)
+		queue_redraw()
 		return
 	if _turn_party_order().is_empty():
 		return
