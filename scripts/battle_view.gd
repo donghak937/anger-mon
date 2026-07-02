@@ -65,6 +65,8 @@ var skill_press_info_opened := false
 var skill_info_popup_open := false
 var skill_info_skill: Dictionary = {}
 var skill_info_actor: Dictionary = {}
+var skill_drag_actor_index := -1
+var skill_drag_position := Vector2.ZERO
 var unit_press_kind := ""
 var unit_press_index := -1
 var unit_press_started_msec := 0
@@ -205,6 +207,10 @@ func _gui_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var motion_event := event as InputEventMouseMotion
+		if _handle_skill_drag_motion(motion_event):
+			accept_event()
+			queue_redraw()
+			return
 		if _handle_party_order_drag_motion(motion_event):
 			accept_event()
 			queue_redraw()
@@ -281,7 +287,7 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			for index: int in range(skill_rects.size()):
 				if skill_rects[index].has_point(mouse_event.position):
-					skill_press_index = index
+					_start_skill_drag(index, mouse_event.position)
 					accept_event()
 					return
 			if action_menu_rect.has_point(mouse_event.position):
@@ -334,13 +340,13 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if skill_press_index >= 0:
-			var index := skill_press_index
+			var drag_index := skill_press_index
+			var drag_actor_index := skill_drag_actor_index
+			var drag_target := _skill_drag_target_at(mouse_event.position)
 			_reset_skill_press()
-			if index < skill_rects.size() and skill_rects[index].has_point(mouse_event.position):
-				selected_skill_index = index
-				selected_action = "skill"
-				_set_planned_skill(index)
-				_close_action_menu()
+			if not drag_target.is_empty():
+				if _set_planned_skill_target(drag_actor_index, drag_index, String(drag_target.get("kind", "")), int(drag_target.get("index", -1))):
+					_close_action_menu()
 			accept_event()
 			queue_redraw()
 			return
@@ -357,6 +363,7 @@ func _draw() -> void:
 	_draw_enemy_area(font)
 	_draw_party_area(font)
 	_draw_targeting_links()
+	_draw_skill_drag_targeting()
 	_draw_effects(font)
 	_draw_party_order_strip(font)
 	_draw_turn_end_button(font)
@@ -431,7 +438,12 @@ func _draw_targeting_links() -> void:
 	var skill := _planned_skill_for_actor(actor_index)
 	if skill.is_empty():
 		return
-	if StudentDatabase.is_area_skill(skill):
+	if _is_support_skill(skill):
+		var party_target := _planned_party_target_for_actor(actor_index)
+		if not _is_party_alive(party_target):
+			return
+		_draw_party_targeting_link(actor_index, party_target, TARGET_LINK_ACTIVE_COLOR, true)
+	elif StudentDatabase.is_area_skill(skill):
 		_draw_area_targeting_link(actor_index, alive_enemies, TARGET_LINK_ACTIVE_COLOR, true)
 	else:
 		var target_index := _planned_target_for_actor(actor_index)
@@ -441,9 +453,51 @@ func _draw_targeting_links() -> void:
 		_draw_single_targeting_link(actor_index, target_slot, alive_enemies.size(), TARGET_LINK_ACTIVE_COLOR, true)
 
 
+func _draw_skill_drag_targeting() -> void:
+	if skill_press_index < 0 or skill_drag_actor_index < 0:
+		return
+	if skill_drag_actor_index >= party.size() or int(party[skill_drag_actor_index].get("hp", 0)) <= 0:
+		return
+	var skill := _skill_for_actor(skill_drag_actor_index, skill_press_index)
+	if skill.is_empty():
+		return
+
+	var start := _targeting_start_for_actor(skill_drag_actor_index)
+	var target := _skill_drag_target_at(skill_drag_position)
+	var color := TARGET_LINK_ACTIVE_COLOR
+	var active_link := not target.is_empty()
+	var end := skill_drag_position
+	if active_link:
+		var target_kind := String(target.get("kind", ""))
+		var target_index := int(target.get("index", -1))
+		if target_kind == "party":
+			end = _targeting_center_for_party(target_index)
+		elif target_kind == "enemy":
+			var alive_enemies := _alive_enemy_indices()
+			var target_slot := _enemy_slot_for_index(target_index, alive_enemies)
+			end = _targeting_center_for_enemy(target_slot, alive_enemies.size())
+	else:
+		color = Color("#9bb0c4")
+
+	_draw_targeting_line(start, end, color, active_link)
+	_draw_targeting_source(start, color, true)
+	if active_link:
+		_draw_targeting_reticle(end, color, true)
+	else:
+		draw_circle(skill_drag_position, 7.0, Color(color, 0.78))
+
+
 func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool) -> void:
 	var start := _targeting_start_for_actor(actor_slot)
 	var target := _targeting_center_for_enemy(target_slot, enemy_count)
+	_draw_targeting_line(start, target, color, active_link)
+	_draw_targeting_reticle(target, color, active_link)
+	_draw_targeting_source(start, color, active_link)
+
+
+func _draw_party_targeting_link(actor_slot: int, target_index: int, color: Color, active_link: bool) -> void:
+	var start := _targeting_start_for_actor(actor_slot)
+	var target := _targeting_center_for_party(target_index)
 	_draw_targeting_line(start, target, color, active_link)
 	_draw_targeting_reticle(target, color, active_link)
 	_draw_targeting_source(start, color, active_link)
@@ -477,6 +531,11 @@ func _targeting_center_for_enemy(slot: int, total: int) -> Vector2:
 	if enemy_index >= 0 and enemy_index < enemies.size():
 		sprite_height = float(enemies[enemy_index].get("sprite_height", 150.0))
 	return foot + Vector2(-10.0, -sprite_height * 0.46)
+
+
+func _targeting_center_for_party(index: int) -> Vector2:
+	var foot := _party_draw_foot(_party_position(index, party.size()), index)
+	return foot + Vector2(0.0, -_party_sprite_height() * 0.48)
 
 
 func _draw_targeting_line(start: Vector2, target: Vector2, color: Color, active_link: bool) -> void:
@@ -812,7 +871,8 @@ func _draw_action_menu(font: Font) -> void:
 		var rect := Rect2(Vector2(inner.position.x + float(column) * (card_width + column_gap), grid_top + float(row) * (row_height + gap)), Vector2(card_width, row_height))
 		skill_rects.append(rect)
 		var enough_mp := int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0))
-		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, selected_action == "skill" and selected_skill_index == index, font)
+		var dragging_skill := skill_press_index == index and skill_drag_actor_index == action_menu_actor_index
+		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, dragging_skill or (selected_action == "skill" and selected_skill_index == index), font)
 
 	var mana_y := grid_top + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap
 	mana_recharge_rect = Rect2(Vector2(inner.position.x, mana_y), Vector2(inner.size.x, row_height))
@@ -910,6 +970,20 @@ func _skill_preview_text(actor: Dictionary, skill: Dictionary) -> String:
 	return target_prefix + damage_type + " 피해 " + str(damage) + " / " + mp_text
 
 
+func _skill_for_actor(actor_slot: int, skill_index: int) -> Dictionary:
+	if actor_slot < 0 or actor_slot >= party.size():
+		return {}
+	var actor: Dictionary = party[actor_slot]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	if skill_index < 0 or skill_index >= min(skills.size(), 4):
+		return {}
+	return skills[skill_index]
+
+
+func _is_support_skill(skill: Dictionary) -> bool:
+	return not skill.is_empty() and String(skill.get("damage_type", "보조")) == "보조"
+
+
 func _update_skill_hold() -> bool:
 	if skill_press_index < 0 or skill_press_info_opened:
 		return false
@@ -947,6 +1021,51 @@ func _reset_skill_press() -> void:
 	skill_press_index = -1
 	skill_press_started_msec = 0
 	skill_press_info_opened = false
+	skill_drag_actor_index = -1
+	skill_drag_position = Vector2.ZERO
+
+
+func _start_skill_drag(skill_index: int, position: Vector2) -> void:
+	if action_menu_actor_index < 0 or action_menu_actor_index >= party.size():
+		return
+	if _skill_for_actor(action_menu_actor_index, skill_index).is_empty():
+		return
+	skill_press_index = skill_index
+	skill_drag_actor_index = action_menu_actor_index
+	skill_drag_position = position
+
+
+func _handle_skill_drag_motion(event: InputEventMouseMotion) -> bool:
+	if skill_press_index < 0 or skill_drag_actor_index < 0:
+		return false
+	skill_drag_position = event.position
+	return true
+
+
+func _skill_drag_target_at(position: Vector2) -> Dictionary:
+	if skill_drag_actor_index < 0:
+		return {}
+	var skill := _skill_for_actor(skill_drag_actor_index, skill_press_index)
+	if skill.is_empty():
+		return {}
+	if _is_support_skill(skill):
+		for party_key: Variant in party_actor_rects.keys():
+			var party_index := int(party_key)
+			if not _is_party_alive(party_index):
+				continue
+			var party_rect: Rect2 = party_actor_rects[party_key]
+			if party_rect.has_point(position):
+				return {"kind": "party", "index": party_index}
+		return {}
+
+	for enemy_key: Variant in enemy_target_rects.keys():
+		var enemy_index := int(enemy_key)
+		if not _is_enemy_alive(enemy_index):
+			continue
+		var enemy_rect: Rect2 = enemy_target_rects[enemy_key]
+		if enemy_rect.has_point(position):
+			return {"kind": "enemy", "index": enemy_index}
+	return {}
 
 
 func _start_unit_press(kind: String, index: int) -> void:
@@ -1770,7 +1889,7 @@ func _initialize_planned_actions() -> void:
 
 
 func _empty_plan_for_actor(index: int) -> Dictionary:
-	return {"action": "", "skill_index": -1, "target_index": _first_alive_enemy_index()}
+	return {"action": "", "skill_index": -1, "target_kind": "", "target_index": -1}
 
 
 func _plan_for_actor(index: int) -> Dictionary:
@@ -1816,22 +1935,45 @@ func _mark_actor_in_order(index: int) -> void:
 func _set_planned_skill(skill_index: int) -> void:
 	if actor_index < 0 or actor_index >= party.size():
 		return
-	var actor: Dictionary = party[actor_index]
-	var skills: Array[Dictionary] = actor.get("skills", [])
-	if skill_index < 0 or skill_index >= min(skills.size(), 4):
+	var skill := _skill_for_actor(actor_index, skill_index)
+	if skill.is_empty():
 		return
-	var current_plan := _plan_for_actor(actor_index)
-	var target_index := int(current_plan.get("target_index", _first_alive_enemy_index()))
-	if not _is_enemy_alive(target_index):
-		target_index = _first_alive_enemy_index()
+	if _is_support_skill(skill):
+		_set_planned_skill_target(actor_index, skill_index, "party", actor_index)
+	else:
+		var current_plan := _plan_for_actor(actor_index)
+		var target_index := int(current_plan.get("target_index", _first_alive_enemy_index()))
+		if not _is_enemy_alive(target_index):
+			target_index = _first_alive_enemy_index()
+		_set_planned_skill_target(actor_index, skill_index, "enemy", target_index)
+
+
+func _set_planned_skill_target(planning_actor_index: int, skill_index: int, target_kind: String, target_index: int) -> bool:
+	if planning_actor_index < 0 or planning_actor_index >= party.size():
+		return false
+	if int(party[planning_actor_index].get("hp", 0)) <= 0:
+		return false
+	var skill := _skill_for_actor(planning_actor_index, skill_index)
+	if skill.is_empty():
+		return false
+	if _is_support_skill(skill):
+		if target_kind != "party" or not _is_party_alive(target_index):
+			return false
+	else:
+		if target_kind != "enemy" or not _is_enemy_alive(target_index):
+			return false
+
+	_select_actor(planning_actor_index)
 	selected_action = "skill"
 	selected_skill_index = skill_index
-	planned_actions[actor_index] = {
+	planned_actions[planning_actor_index] = {
 		"action": "skill",
 		"skill_index": skill_index,
+		"target_kind": target_kind,
 		"target_index": target_index
 	}
-	_mark_actor_in_order(actor_index)
+	_mark_actor_in_order(planning_actor_index)
+	return true
 
 
 func _clear_planned_action(index: int) -> void:
@@ -1853,7 +1995,8 @@ func _set_planned_mana(index: int) -> void:
 	planned_actions[index] = {
 		"action": "mana",
 		"skill_index": -1,
-		"target_index": _first_alive_enemy_index()
+		"target_kind": "",
+		"target_index": -1
 	}
 	_mark_actor_in_order(index)
 
@@ -1865,9 +2008,13 @@ func _set_planned_target(enemy_index: int) -> void:
 		return
 	if selected_action != "skill" or selected_skill_index < 0:
 		return
+	var skill := _skill_for_actor(actor_index, selected_skill_index)
+	if skill.is_empty() or _is_support_skill(skill):
+		return
 	var plan := _plan_for_actor(actor_index)
 	plan["action"] = "skill"
 	plan["skill_index"] = selected_skill_index
+	plan["target_kind"] = "enemy"
 	plan["target_index"] = enemy_index
 	planned_actions[actor_index] = plan
 	selected_action = "skill"
@@ -1881,6 +2028,18 @@ func _planned_target_for_actor(index: int) -> int:
 	var target_index := int(plan.get("target_index", _first_alive_enemy_index()))
 	if not _is_enemy_alive(target_index):
 		return _first_alive_enemy_index()
+	return target_index
+
+
+func _planned_party_target_for_actor(index: int) -> int:
+	if index < 0 or index >= party.size():
+		return _first_alive_party_index()
+	var plan := _plan_for_actor(index)
+	var target_index := int(plan.get("target_index", index))
+	if not _is_party_alive(target_index):
+		if _is_party_alive(index):
+			return index
+		return _first_alive_party_index()
 	return target_index
 
 
@@ -1904,6 +2063,12 @@ func _planned_skill_hits_all(index: int) -> bool:
 
 
 func _target_name_for_actor(index: int) -> String:
+	var skill := _planned_skill_for_actor(index)
+	if _is_support_skill(skill):
+		var party_target := _planned_party_target_for_actor(index)
+		if party_target >= 0 and party_target < party.size():
+			return "대상 " + String(party[party_target].get("name", "아군"))
+		return "대상 없음"
 	if _planned_skill_hits_all(index):
 		return "대상 전체"
 	var target_index := _planned_target_for_actor(index)
@@ -2212,8 +2377,8 @@ func _apply_planned_skill(user_index: int, plan: Dictionary) -> void:
 	actor["mp"] = int(actor["mp"]) - mp_cost
 	party[user_index] = actor
 
-	if String(skill.get("damage_type", "보조")) == "보조":
-		_apply_support_skill(user_index, skill)
+	if _is_support_skill(skill):
+		_apply_support_skill(user_index, skill, int(plan.get("target_index", user_index)))
 	else:
 		_apply_attack_skill(user_index, skill, int(plan.get("target_index", -1)))
 
@@ -2352,43 +2517,46 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 	_push_log(String(actor["name"]) + " · " + String(skill["name"]) + " 총 " + str(total_damage) + " (" + ", ".join(extra_log) + ")")
 
 
-func _apply_support_skill(user_index: int, skill: Dictionary) -> void:
+func _apply_support_skill(user_index: int, skill: Dictionary, target_index: int = -1) -> void:
+	if not _is_party_alive(target_index):
+		target_index = user_index
+	if not _is_party_alive(target_index):
+		return
 	var actor: Dictionary = party[user_index]
+	var target: Dictionary = party[target_index]
+	var target_name := String(target.get("name", "아군"))
 	match String(skill.get("effect_type", "shield")):
 		"heal":
-			var target_index := _lowest_hp_party_index()
-			if target_index >= 0:
-				var target: Dictionary = party[target_index]
-				var heal := int(skill.get("heal", 14))
-				target["hp"] = min(int(target["max_hp"]), int(target["hp"]) + heal)
-				party[target_index] = target
-				_spawn_support_effect(_party_position(target_index, party.size()), "회복")
-				_push_log(String(actor["name"]) + " · 회복 " + str(heal))
+			var heal := int(skill.get("heal", 14))
+			target["hp"] = min(int(target["max_hp"]), int(target["hp"]) + heal)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "회복")
+			_push_log(String(actor["name"]) + " · " + target_name + " 회복 " + str(heal))
 		"mp_restore":
 			var restore := int(skill.get("restore_mp", 0))
-			var before_mp := int(actor["mp"])
-			actor["mp"] = min(int(actor["max_mp"]), before_mp + restore)
-			party[user_index] = actor
-			_spawn_support_effect(_party_position(user_index, party.size()), "MP +" + str(int(actor["mp"]) - before_mp))
-			_push_log(String(actor["name"]) + " · MP 회복 " + str(int(actor["mp"]) - before_mp))
+			var before_mp := int(target["mp"])
+			target["mp"] = min(int(target["max_mp"]), before_mp + restore)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "MP +" + str(int(target["mp"]) - before_mp))
+			_push_log(String(actor["name"]) + " · " + target_name + " MP 회복 " + str(int(target["mp"]) - before_mp))
 		"damage_reduction":
 			var reduction := int(skill.get("damage_reduction_percent", 0))
-			actor["damage_reduction_percent"] = max(int(actor.get("damage_reduction_percent", 0)), reduction)
-			party[user_index] = actor
-			_spawn_support_effect(_party_position(user_index, party.size()), "피해 -" + str(reduction) + "%")
-			_push_log(String(actor["name"]) + " · 피해 " + str(reduction) + "% 감소")
+			target["damage_reduction_percent"] = max(int(target.get("damage_reduction_percent", 0)), reduction)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "피해 -" + str(reduction) + "%")
+			_push_log(String(actor["name"]) + " · " + target_name + " 피해 " + str(reduction) + "% 감소")
 		"damage_bonus":
 			var bonus := int(skill.get("damage_bonus_percent", 0))
-			actor["damage_bonus_percent"] = max(int(actor.get("damage_bonus_percent", 0)), bonus)
-			party[user_index] = actor
-			_spawn_support_effect(_party_position(user_index, party.size()), "피해 +" + str(bonus) + "%")
-			_push_log(String(actor["name"]) + " · 다음 공격 +" + str(bonus) + "%")
+			target["damage_bonus_percent"] = max(int(target.get("damage_bonus_percent", 0)), bonus)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "피해 +" + str(bonus) + "%")
+			_push_log(String(actor["name"]) + " · " + target_name + " 다음 공격 +" + str(bonus) + "%")
 		_:
 			var shield := int(skill.get("shield", 6))
-			actor["shield"] = int(actor.get("shield", 0)) + shield
-			party[user_index] = actor
-			_spawn_support_effect(_party_position(user_index, party.size()), "방어 +" + str(shield))
-			_push_log(String(actor["name"]) + " · 피해 " + str(shield) + " 감소")
+			target["shield"] = int(target.get("shield", 0)) + shield
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "방어 +" + str(shield))
+			_push_log(String(actor["name"]) + " · " + target_name + " 피해 " + str(shield) + " 감소")
 
 
 func _apply_next_damage_bonus(user_index: int, actor: Dictionary, damage: int) -> int:
@@ -2810,6 +2978,10 @@ func _first_alive_enemy_index() -> int:
 
 func _is_enemy_alive(index: int) -> bool:
 	return index >= 0 and index < enemies.size() and int(enemies[index].get("hp", 0)) > 0
+
+
+func _is_party_alive(index: int) -> bool:
+	return index >= 0 and index < party.size() and int(party[index].get("hp", 0)) > 0
 
 
 func _first_alive_party_index() -> int:
