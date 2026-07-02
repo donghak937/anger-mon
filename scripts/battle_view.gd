@@ -1239,10 +1239,12 @@ func _draw_party_sprite(actor: Dictionary, foot: Vector2, party_index: int) -> v
 		var region_value: Variant = actor.get("region", source)
 		if typeof(region_value) == TYPE_RECT2:
 			source = region_value
+		var drawing_death_pose := false
 		var death_effect := _party_death_effect_for(party_index)
 		var death_texture_value: Variant = actor.get("death_sheet", null)
 		if int(actor.get("hp", 1)) <= 0 and death_texture_value is Texture2D:
 			texture = death_texture_value
+			drawing_death_pose = true
 			var death_progress := 0.999
 			if not death_effect.is_empty():
 				death_progress = clampf(float(death_effect.get("age", 0.0)) / max(float(death_effect.get("duration", PARTY_DEATH_ANIMATION_DURATION)), 0.01), 0.0, 0.999)
@@ -1272,6 +1274,12 @@ func _draw_party_sprite(actor: Dictionary, foot: Vector2, party_index: int) -> v
 					source = _sheet_source_for(texture, int(actor.get("attack_frame_count", 1)), attack_progress)
 		var sprite_height: float = clampf(_bottom_ui_rect().position.y * 0.48, 180.0, 245.0)
 		var sprite_width: float = sprite_height * source.size.x / max(source.size.y, 1.0)
+		if drawing_death_pose:
+			var max_death_width: float = clampf(_bottom_ui_rect().position.y * 0.60, 260.0, 340.0)
+			if sprite_width > max_death_width:
+				var scale := max_death_width / sprite_width
+				sprite_width = max_death_width
+				sprite_height *= scale
 		var dest := Rect2(foot - Vector2(sprite_width * 0.5, sprite_height + 4.0), Vector2(sprite_width, sprite_height))
 		draw_texture_rect_region(texture, dest, source)
 		return
