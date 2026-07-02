@@ -630,7 +630,6 @@ func _draw_party_order_strip(font: Font) -> void:
 	)
 	draw_style_box(_style(Color("#071526", 0.78), Color("#172033"), 2, 14), rect)
 
-	var lead_index := _party_order_lead_index()
 	for slot: int in range(order.size()):
 		var party_index: int = order[slot]
 		var icon_rect := Rect2(rect.position + padding + Vector2(float(slot) * (icon_size + gap), 0.0), Vector2(icon_size, icon_size))
@@ -638,7 +637,7 @@ func _draw_party_order_strip(font: Font) -> void:
 		_draw_party_order_icon(
 			party_index,
 			icon_rect,
-			party_index == lead_index,
+			party_index == actor_index,
 			_actor_has_turn_plan(party_index),
 			party_index == party_order_drag_index and party_order_dragging,
 			font
@@ -655,25 +654,16 @@ func _party_order_display_indices() -> PackedInt32Array:
 	return order
 
 
-func _party_order_lead_index() -> int:
-	var order := _turn_party_order()
-	if order.is_empty():
-		return -1
-	if action_locked and order.has(actor_index):
-		return actor_index
-	return order[0]
-
-
-func _draw_party_order_icon(index: int, rect: Rect2, is_lead: bool, is_planned: bool, is_dragging: bool, font: Font) -> void:
+func _draw_party_order_icon(index: int, rect: Rect2, is_selected: bool, is_planned: bool, is_dragging: bool, font: Font) -> void:
 	if index < 0 or index >= party.size():
 		return
 
 	var border := Color("#758194")
 	if is_planned:
 		border = Color("#d6c49d")
-	if is_lead:
-		border = Color("#64bfff")
 	if is_dragging:
+		border = Color("#fff8ea")
+	if is_selected:
 		border = Color("#64bfff")
 	var fill := Color("#d9dee7", 0.70)
 	if is_planned:
@@ -681,7 +671,7 @@ func _draw_party_order_icon(index: int, rect: Rect2, is_lead: bool, is_planned: 
 	if is_dragging:
 		fill = Color("#e9f6ff", 0.98)
 	var border_width := 2
-	if is_lead or is_dragging:
+	if is_selected:
 		border_width = 3
 	draw_style_box(_style(fill, border, border_width, 14), rect)
 	_draw_actor_portrait(party[index], rect.grow(-4), font)
