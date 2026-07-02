@@ -335,6 +335,7 @@ func _gui_input(event: InputEvent) -> void:
 				elif still_inside:
 					if kind == "party":
 						_select_actor(index)
+						_open_unit_info(kind, index)
 					elif kind == "enemy":
 						_set_planned_target(index)
 			accept_event()
@@ -684,6 +685,7 @@ func _draw_command_area(font: Font) -> void:
 	skill_action_rect = Rect2()
 	mana_recharge_rect = Rect2()
 	turn_end_rect = Rect2()
+	_draw_turn_end_button(font)
 	_draw_action_panel(font)
 	var area := _skill_panel_rect()
 	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 3, 14), area)
@@ -711,10 +713,10 @@ func _draw_command_area(font: Font) -> void:
 
 	var skills: Array[Dictionary] = actor_skills
 	var count: int = min(skills.size(), 4)
-	var inner := area.grow(-30)
-	var grid_origin := Vector2(inner.position.x, area.position.y + 70)
-	var gap := Vector2(16, 12)
-	var card_size := Vector2((inner.size.x - gap.x) * 0.5, (area.end.y - grid_origin.y - 30.0 - gap.y) * 0.5)
+	var inner := area.grow(-26)
+	var grid_origin := Vector2(inner.position.x, area.position.y + 56)
+	var gap := Vector2(14, 10)
+	var card_size := Vector2((inner.size.x - gap.x) * 0.5, (area.end.y - grid_origin.y - 18.0 - gap.y) * 0.5)
 	for index: int in range(count):
 		var skill: Dictionary = skills[index]
 		var column := index % 2
@@ -725,37 +727,47 @@ func _draw_command_area(font: Font) -> void:
 		_draw_skill_command_card(rect, skill, actor, enough_mp, selected_action == "skill" and index == selected_skill_index, font)
 
 
+func _draw_turn_end_button(font: Font) -> void:
+	if battle_over:
+		return
+	var waiting_count := _unplanned_party_count()
+	var can_end_turn := waiting_count == 0
+	var bottom := _bottom_ui_rect()
+	turn_end_rect = Rect2(Vector2(size.x - 174.0, bottom.position.y - 56.0), Vector2(142.0, 40.0))
+	var fill := Color("#d7dde5") if not can_end_turn else Color("#dff0ff")
+	var border := Color("#9aa1aa") if not can_end_turn else Color("#24466e")
+	var text_color := Color("#5c6675") if not can_end_turn else Color("#17253a")
+	var label := "턴 종료" if can_end_turn else "대기 " + str(waiting_count) + "명"
+	draw_style_box(_style(Color(0.02, 0.03, 0.06, 0.46), Color(0.02, 0.03, 0.06, 0.0), 0, 12), turn_end_rect.grow(5))
+	draw_style_box(_style(fill, border, 3, 10), turn_end_rect)
+	draw_string(font, turn_end_rect.position + Vector2(0, 27), label, HORIZONTAL_ALIGNMENT_CENTER, turn_end_rect.size.x, 18, text_color)
+
+
 func _draw_action_panel(font: Font) -> void:
 	var panel := _action_panel_rect()
 	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 3, 14), panel)
 	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 10), panel.grow(-8))
-	draw_string(font, panel.position + Vector2(0, 35), "행동 선택", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 23, Color("#17253a"))
-	_draw_separator_line(panel.position + Vector2(28, 46), panel.size.x - 56)
+	draw_string(font, panel.position + Vector2(0, 32), "행동", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 22, Color("#17253a"))
+	_draw_separator_line(panel.position + Vector2(24, 41), panel.size.x - 48)
 
-	var waiting_count := _unplanned_party_count()
-	var can_end_turn := waiting_count == 0
 	var labels := [
 		{"name": "스킬", "action": "skill", "confirm": false},
-		{"name": "마나 보충", "action": "mana", "confirm": false},
-		{"name": "턴 종료" if can_end_turn else "대기 " + str(waiting_count) + "명", "action": "turn_end", "confirm": true}
+		{"name": "마나 보충", "action": "mana", "confirm": false}
 	]
 	var button_size := Vector2(panel.size.x - 52, 38)
 	for index: int in range(labels.size()):
 		var item: Dictionary = labels[index]
-		var rect := Rect2(panel.position + Vector2(26, 66 + index * 48), button_size)
+		var rect := Rect2(panel.position + Vector2(26, 58 + index * 48), button_size)
 		var action := String(item["action"])
 		var selected := action == selected_action
 		var confirm := bool(item["confirm"])
-		if confirm:
-			turn_end_rect = rect
-		elif action == "skill":
+		if action == "skill":
 			skill_action_rect = rect
 		elif action == "mana":
 			mana_recharge_rect = rect
-		var disabled := confirm and not can_end_turn
-		var fill := Color("#d7dde5") if disabled else Color("#386bd9") if selected else Color("#dff0ff") if confirm else Color("#fffaf0")
-		var border := Color("#9aa1aa") if disabled else Color("#24466e") if selected or confirm else Color("#c8b88f")
-		var text_color := Color("#5c6675") if disabled else Color.WHITE if selected else Color("#17253a")
+		var fill := Color("#386bd9") if selected else Color("#fffaf0")
+		var border := Color("#24466e") if selected else Color("#c8b88f")
+		var text_color := Color.WHITE if selected else Color("#17253a")
 		draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
 		draw_string(font, rect.position + Vector2(0, 25), String(item["name"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 17, text_color)
 
@@ -768,7 +780,7 @@ func _draw_skill_command_card(rect: Rect2, skill: Dictionary, actor: Dictionary,
 	draw_style_box(_style(fill, border, 3 if selected else 2, 10), rect)
 
 	var text_color := Color("#17253a") if enough_mp else Color("#79818d")
-	draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 9), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 22, text_color)
+	draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 8), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20, text_color)
 
 
 func _skill_preview_text(actor: Dictionary, skill: Dictionary) -> String:
@@ -967,6 +979,10 @@ func _draw_unit_info_popup(font: Font) -> void:
 	else:
 		return
 
+	if unit_info_kind == "party":
+		_draw_party_summary_popup(font, unit)
+		return
+
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.52))
 	var panel_size := Vector2(min(560.0, size.x - 96.0), min(380.0, size.y - 96.0))
 	var panel := Rect2((size - panel_size) * 0.5, panel_size)
@@ -992,6 +1008,48 @@ func _draw_unit_info_popup(font: Font) -> void:
 	unit_info_confirm_rect = Rect2(panel.position + Vector2((panel.size.x - 220.0) * 0.5, panel.size.y - 68), Vector2(220, 44))
 	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 11), unit_info_confirm_rect)
 	draw_string(font, unit_info_confirm_rect.position + Vector2(0, 30), "확인", HORIZONTAL_ALIGNMENT_CENTER, unit_info_confirm_rect.size.x, 22, Color("#17253a"))
+
+
+func _draw_party_summary_popup(font: Font, actor: Dictionary) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.0, 0.42))
+	var panel_size := Vector2(min(520.0, size.x - 96.0), min(280.0, size.y - 96.0))
+	var panel := Rect2((size - panel_size) * 0.5, panel_size)
+	draw_style_box(_style(Color("#071526"), Color("#071526"), 0, 18), panel.grow(7))
+	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 4, 16), panel)
+	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 10), panel.grow(-12))
+
+	unit_info_close_rect = Rect2(panel.end - Vector2(66, panel.size.y - 22), Vector2(44, 44))
+	draw_style_box(_style(Color("#fffaf0"), Color("#9a8a70"), 3, 10), unit_info_close_rect)
+	draw_string(font, unit_info_close_rect.position + Vector2(0, 31), "×", HORIZONTAL_ALIGNMENT_CENTER, unit_info_close_rect.size.x, 28, Color("#8a6f48"))
+
+	var portrait := Rect2(panel.position + Vector2(36, 62), Vector2(112, 112))
+	_draw_actor_portrait(actor, portrait, font)
+
+	var text_x := portrait.end.x + 30.0
+	var text_width := panel.end.x - text_x - 38.0
+	draw_string(font, Vector2(text_x, panel.position.y + 74), String(actor.get("name", "학생")), HORIZONTAL_ALIGNMENT_LEFT, text_width, 31, Color("#17253a"))
+	draw_string(font, Vector2(text_x, panel.position.y + 106), String(actor.get("role", "-")), HORIZONTAL_ALIGNMENT_LEFT, text_width, 15, Color("#52616f"))
+
+	var hp_ratio := float(actor.get("hp", 0)) / float(max(int(actor.get("max_hp", 1)), 1))
+	var mp_ratio := float(actor.get("mp", 0)) / float(max(int(actor.get("max_mp", 1)), 1))
+	var hp_y := panel.position.y + 146.0
+	var mp_y := panel.position.y + 180.0
+	draw_string(font, Vector2(text_x, hp_y - 2.0), "HP", HORIZONTAL_ALIGNMENT_LEFT, 42, 15, Color("#52616f"))
+	_draw_soft_bar(Rect2(Vector2(text_x + 48.0, hp_y), Vector2(text_width - 108.0, 12.0)), hp_ratio, Color("#62c66d"))
+	draw_string(font, Vector2(panel.end.x - 88.0, hp_y + 10.0), str(int(actor.get("hp", 0))) + "/" + str(int(actor.get("max_hp", 1))), HORIZONTAL_ALIGNMENT_RIGHT, 50, 15, Color("#52616f"))
+	draw_string(font, Vector2(text_x, mp_y - 2.0), "MP", HORIZONTAL_ALIGNMENT_LEFT, 42, 15, Color("#52616f"))
+	_draw_soft_bar(Rect2(Vector2(text_x + 48.0, mp_y), Vector2(text_width - 108.0, 12.0)), mp_ratio, Color("#4f8fe8"))
+	draw_string(font, Vector2(panel.end.x - 88.0, mp_y + 10.0), str(int(actor.get("mp", 0))) + "/" + str(int(actor.get("max_mp", 1))), HORIZONTAL_ALIGNMENT_RIGHT, 50, 15, Color("#52616f"))
+
+	var shield := int(actor.get("shield", 0))
+	var stat_text := "공격 " + str(int(actor.get("attack", 0))) + "   마법 " + str(int(actor.get("magic", 0)))
+	if shield > 0:
+		stat_text += "   방어 " + str(shield)
+	draw_string(font, Vector2(text_x, panel.position.y + 222), stat_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 17, Color("#17253a"))
+
+	unit_info_confirm_rect = Rect2(panel.position + Vector2((panel.size.x - 190.0) * 0.5, panel.size.y - 56), Vector2(190, 38))
+	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 10), unit_info_confirm_rect)
+	draw_string(font, unit_info_confirm_rect.position + Vector2(0, 26), "확인", HORIZONTAL_ALIGNMENT_CENTER, unit_info_confirm_rect.size.x, 19, Color("#17253a"))
 
 
 func _draw_enemy_info_rows(font: Font, enemy: Dictionary, origin: Vector2, width: float) -> void:
@@ -1058,13 +1116,13 @@ func _draw_result(font: Font) -> void:
 
 
 func _bottom_ui_rect() -> Rect2:
-	var height: float = clampf(size.y * 0.42, 300.0, 340.0)
+	var height: float = clampf(size.y * 0.25, 190.0, 230.0)
 	return Rect2(0, size.y - height, size.x, height)
 
 
 func _battle_panel_rect() -> Rect2:
 	var bottom := _bottom_ui_rect()
-	return Rect2(Vector2(26, bottom.position.y + 12), Vector2(size.x - 52, bottom.size.y - 24))
+	return Rect2(Vector2(26, bottom.position.y + 10), Vector2(size.x - 52, bottom.size.y - 20))
 
 
 func _party_panel_rect() -> Rect2:
@@ -1075,17 +1133,15 @@ func _party_panel_rect() -> Rect2:
 
 func _action_panel_rect() -> Rect2:
 	var panel := _battle_panel_rect()
-	var party_panel := _party_panel_rect()
-	var x := party_panel.end.x + 18.0
-	var width: float = clampf(panel.size.x * 0.15, 178.0, 220.0)
-	return Rect2(Vector2(x, panel.position.y + 18), Vector2(width, panel.size.y - 36))
+	var width: float = clampf(panel.size.x * 0.13, 172.0, 210.0)
+	return Rect2(panel.position + Vector2(18, 16), Vector2(width, panel.size.y - 32))
 
 
 func _skill_panel_rect() -> Rect2:
 	var panel := _battle_panel_rect()
 	var action_panel := _action_panel_rect()
-	var x := action_panel.end.x + 18.0
-	return Rect2(Vector2(x, panel.position.y + 18), Vector2(panel.end.x - x - 18.0, panel.size.y - 36))
+	var x := action_panel.end.x + 16.0
+	return Rect2(Vector2(x, panel.position.y + 16), Vector2(panel.end.x - x - 18.0, panel.size.y - 32))
 
 
 func _enemy_position(slot: int, total: int) -> Vector2:
@@ -1541,48 +1597,6 @@ func _draw_party_status_panel(font: Font) -> void:
 	var panel := _battle_panel_rect()
 	draw_style_box(_style(Color(0.02, 0.03, 0.06, 0.72), Color(0.02, 0.03, 0.06, 0.0), 0, 18), panel.grow(5))
 	draw_style_box(_style(Color("#071526"), Color("#172033"), 3, 12), panel)
-
-	var area := _party_panel_rect()
-	draw_style_box(_style(Color("#fffaf0"), Color("#172033"), 4, 16), area)
-	draw_style_box(_style(Color("#fffdf7"), Color("#d6c49d"), 1, 12), area.grow(-10))
-
-	var inner := area.grow(-26)
-	draw_string(font, inner.position + Vector2(0, 35), "파티 상태", HORIZONTAL_ALIGNMENT_LEFT, inner.size.x, 26, Color("#17253a"))
-	_draw_separator_line(inner.position + Vector2(0, 50), inner.size.x)
-
-	if party.is_empty():
-		return
-
-	var safe_actor_index := clampi(actor_index, 0, party.size() - 1)
-	var actor: Dictionary = party[safe_actor_index]
-
-	var card_height: float = clampf(area.size.y - 104.0, 140.0, 162.0)
-	var card := Rect2(Vector2(inner.position.x, area.end.y - 28.0 - card_height), Vector2(inner.size.x, card_height))
-	draw_style_box(_style(Color("#ffffff"), Color("#64bfff") if not battle_over else Color("#d6c49d"), 3, 12), card)
-
-	var portrait_size: float = clampf(card.size.y - 34.0, 96.0, 116.0)
-	var portrait_center := Vector2(card.position.x + 82.0, card.get_center().y)
-	var portrait := Rect2(portrait_center - Vector2.ONE * portrait_size * 0.5, Vector2(portrait_size, portrait_size))
-	_draw_actor_portrait(actor, portrait, font)
-
-	var text_x: float = portrait.end.x + 34.0
-	var text_width: float = maxf(150.0, card.end.x - text_x - 28.0)
-	var bar_width: float = text_width
-	var name_y: float = card.position.y + 43.0
-	var hp_label_y: float = card.position.y + 72.0
-	var hp_bar_y: float = card.position.y + 79.0
-	var mp_label_y: float = card.position.y + 105.0
-	var mp_bar_y: float = card.position.y + 112.0
-
-	draw_string(font, Vector2(text_x, name_y), String(actor["name"]), HORIZONTAL_ALIGNMENT_LEFT, text_width, 28, Color("#17253a"))
-	var hp_text := "HP " + str(int(actor["hp"])) + "/" + str(int(actor["max_hp"]))
-	draw_string(font, Vector2(text_x, hp_label_y), hp_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 16, Color("#52616f"))
-	var hp_ratio := float(actor["hp"]) / float(max(int(actor["max_hp"]), 1))
-	_draw_soft_bar(Rect2(Vector2(text_x, hp_bar_y), Vector2(bar_width, 13)), hp_ratio, Color("#62c66d"))
-	var mp_text := "MP " + str(int(actor["mp"])) + "/" + str(int(actor["max_mp"]))
-	draw_string(font, Vector2(text_x, mp_label_y), mp_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 16, Color("#52616f"))
-	var mp_ratio := float(actor["mp"]) / float(max(int(actor["max_mp"]), 1))
-	_draw_soft_bar(Rect2(Vector2(text_x, mp_bar_y), Vector2(bar_width, 13)), mp_ratio, Color("#4f8fe8"))
 
 
 func _draw_actor_portrait(actor: Dictionary, rect: Rect2, font: Font) -> void:
