@@ -137,7 +137,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"damage": 0,
 					"power": 0.0,
 					"mp_cost": 0,
-					"description": "호흡을 가다듬어 MP를 3 회복한다."
+					"description": "호흡을 가다듬어 쿨타임을 3 줄인다."
 				},
 				{
 					"id": "chair_push",
@@ -186,7 +186,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"power": 0.75,
 					"mp_cost": 2,
 					"restore_mp_on_hit": 1,
-					"description": "그림자 기척을 남겨 마력 피해를 주고 MP를 조금 회복한다."
+					"description": "그림자 기척을 남겨 마력 피해를 주고 쿨타임을 조금 줄인다."
 				},
 				{
 					"id": "kunoichi_smoke_screen",
@@ -292,7 +292,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"power": 0.85,
 					"mp_cost": 2,
 					"restore_mp_on_hit": 1,
-					"description": "검 끝의 좌표를 비틀어 마력 피해를 주고 MP를 조금 회복한다."
+					"description": "검 끝의 좌표를 비틀어 마력 피해를 주고 쿨타임을 조금 줄인다."
 				},
 				{
 					"id": "phase_guard",
@@ -931,7 +931,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"mp_cost": 0,
 					"effect_type": "mp_restore",
 					"restore_mp": 4,
-					"description": "심호흡으로 MP를 4 회복한다."
+					"description": "심호흡으로 쿨타임을 4 줄인다."
 				},
 				{
 					"id": "heemin_careful_throw",
@@ -1247,8 +1247,8 @@ static func get_costumes_for_student(student_id: String) -> Array[Dictionary]:
 			"name": "쿠노이치",
 			"rarity": "레어",
 			"fantasy_class": "쿠노이치",
-			"battle_role": "저MP 단일 암살",
-			"description": "낮은 MP로 단일 적을 빠르게 끊는 암살형 코스튬.",
+			"battle_role": "저쿨타임 단일 암살",
+			"description": "짧은 쿨타임으로 단일 적을 빠르게 끊는 암살형 코스튬.",
 			"hp": 36,
 			"max_hp": 36,
 			"mp": 5,
@@ -1482,7 +1482,7 @@ static func skill_effect_text(skill: Dictionary) -> String:
 		if int(skill_utility(skill, "self_shield", 0)) > 0:
 			parts.append("사용 후 방어 +" + str(int(skill_utility(skill, "self_shield", 0))))
 		if int(skill_utility(skill, "restore_mp_on_hit", 0)) > 0:
-			parts.append("명중 후 MP " + str(int(skill_utility(skill, "restore_mp_on_hit", 0))) + " 회복")
+			parts.append("명중 후 쿨타임 " + str(int(skill_utility(skill, "restore_mp_on_hit", 0))) + " 감소")
 		if int(skill_utility(skill, "execute_threshold_percent", 0)) > 0 and int(skill_utility(skill, "execute_bonus_percent", 0)) > 0:
 			parts.append("대상 HP " + str(int(skill_utility(skill, "execute_threshold_percent", 0))) + "% 이하 피해 +" + str(int(skill_utility(skill, "execute_bonus_percent", 0))) + "%")
 		return " · ".join(parts)
@@ -1495,11 +1495,28 @@ static func skill_effect_text(skill: Dictionary) -> String:
 		"damage_bonus":
 			return "다음 공격 피해 " + str(int(skill.get("damage_bonus_percent", 0))) + "% 증가"
 		"mp_restore":
-			return "MP " + str(int(skill.get("restore_mp", 0))) + " 회복"
+			return "쿨타임 " + str(int(skill.get("restore_mp", 0))) + " 감소"
 		"heal":
 			return "HP " + str(int(skill.get("heal", 14))) + " 회복"
 		_:
 			return "보조 효과"
+
+
+static func skill_cooldown(skill: Dictionary) -> int:
+	if skill.has("cooldown"):
+		return max(0, int(skill["cooldown"]))
+	if String(skill.get("effect_type", "")) == "mp_restore":
+		return 2
+	var mp_cost := int(skill.get("mp_cost", 0))
+	if mp_cost <= 0:
+		return 0
+	if mp_cost <= 3:
+		return 1
+	if mp_cost <= 6:
+		return 2
+	if mp_cost <= 9:
+		return 3
+	return 4
 
 
 static func get_damage_type_color(damage_type: String) -> Color:

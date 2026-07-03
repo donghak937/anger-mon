@@ -317,7 +317,6 @@ func _draw_detail_card(student: Dictionary, rect: Rect2, font: Font) -> void:
 
 func _draw_vitals(student: Dictionary, origin: Vector2, width: float, font: Font) -> void:
 	_draw_vital_bar(origin, width, "HP", int(student["hp"]), int(student["max_hp"]), Color("#78c96d"), font)
-	_draw_vital_bar(origin + Vector2(0, 34), width, "MP", int(student["mp"]), int(student["max_mp"]), Color("#5f8ee8"), font)
 
 
 func _draw_vital_bar(origin: Vector2, width: float, label: String, value: int, max_value: int, color: Color, font: Font) -> void:
@@ -394,7 +393,7 @@ func _costume_preview_for_student(student: Dictionary, costume_id: String) -> Di
 
 
 func _costume_stat_text(student: Dictionary) -> String:
-	return "HP " + str(int(student.get("max_hp", 0))) + "  MP " + str(int(student.get("max_mp", 0))) + "  공격 " + str(int(student.get("attack", 0))) + "  마력 " + str(int(student.get("magic", 0)))
+	return "HP " + str(int(student.get("max_hp", 0))) + "  공격 " + str(int(student.get("attack", 0))) + "  마력 " + str(int(student.get("magic", 0)))
 
 
 func _draw_skill_popup(student: Dictionary, font: Font) -> void:
@@ -405,8 +404,8 @@ func _draw_skill_popup(student: Dictionary, font: Font) -> void:
 
 	var skill: Dictionary = skills[clampi(selected_skill_index, 0, skills.size() - 1)]
 	var damage := StudentDatabase.calculate_skill_damage(student, skill)
-	var mp_cost := int(skill.get("mp_cost", 0))
-	var cost_label := "소모 MP: " if mp_cost > 0 else "소모 MP 없음"
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	var cost_label := "쿨타임: " if cooldown > 0 else "쿨타임 없음"
 	var damage_type := String(skill.get("damage_type", "보조"))
 	var description := String(skill.get("description", "보조 효과를 사용합니다."))
 
@@ -445,12 +444,12 @@ func _draw_skill_popup(student: Dictionary, font: Font) -> void:
 	else:
 		draw_string(font, effect_origin, description, HORIZONTAL_ALIGNMENT_LEFT, skill_popup_rect.size.x - 176, 22, Color("#52616f"))
 
-	var mp_origin := skill_popup_rect.position + Vector2(88, 374)
-	draw_string(font, mp_origin, "💧  " + cost_label, HORIZONTAL_ALIGNMENT_LEFT, 240, 24, Color("#52616f"))
-	if mp_cost > 0:
-		var mp_prefix := "💧  소모 MP: "
-		var mp_width := font.get_string_size(mp_prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-		draw_string(font, mp_origin + Vector2(mp_width, 0), str(mp_cost), HORIZONTAL_ALIGNMENT_LEFT, 70, 24, Color("#248aff"))
+	var cooldown_origin := skill_popup_rect.position + Vector2(88, 374)
+	draw_string(font, cooldown_origin, "↻  " + cost_label, HORIZONTAL_ALIGNMENT_LEFT, 240, 24, Color("#52616f"))
+	if cooldown > 0:
+		var cooldown_prefix := "↻  쿨타임: "
+		var cooldown_width := font.get_string_size(cooldown_prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		draw_string(font, cooldown_origin + Vector2(cooldown_width, 0), str(cooldown) + "턴", HORIZONTAL_ALIGNMENT_LEFT, 90, 24, Color("#248aff"))
 
 	draw_style_box(_rounded_style(Color("#dff0ff"), Color("#24466e"), 3, 11), skill_popup_confirm_rect)
 	draw_string(font, skill_popup_confirm_rect.position + Vector2(0, 39), "✦   확인   ✦", HORIZONTAL_ALIGNMENT_CENTER, skill_popup_confirm_rect.size.x, 30, Color("#17253a"))

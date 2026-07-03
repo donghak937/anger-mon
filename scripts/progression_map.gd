@@ -584,7 +584,7 @@ func _draw_level_up_popup(font: Font) -> void:
 		var rect := Rect2(popup.position + Vector2(36, 116 + index * row_height), Vector2(popup.size.x - 72, 50))
 		draw_style_box(_rounded_style(Color("#fffaf0"), Color("#d5c39b"), 1, 9), rect)
 		draw_string(font, rect.position + Vector2(18, 31), String(entry.get("name", "")) + "  Lv." + str(int(entry.get("from_level", 1))) + " → " + str(int(entry.get("to_level", 2))), HORIZONTAL_ALIGNMENT_LEFT, 230, 18, Color("#1f2230"))
-		var stat_text := "HP +" + str(int(entry.get("max_hp_gain", 0))) + "   MP +" + str(int(entry.get("max_mp_gain", 0))) + "   공격 +" + str(int(entry.get("attack_gain", 0))) + "   마력 +" + str(int(entry.get("magic_gain", 0)))
+		var stat_text := "HP +" + str(int(entry.get("max_hp_gain", 0))) + "   공격 +" + str(int(entry.get("attack_gain", 0))) + "   마력 +" + str(int(entry.get("magic_gain", 0)))
 		draw_string(font, rect.position + Vector2(260, 31), stat_text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 278, 16, Color("#c54b38"))
 
 	var confirm_rect := Rect2(popup.position + Vector2((popup.size.x - 220.0) * 0.5, popup.size.y - 68.0), Vector2(220, 44))
@@ -1052,7 +1052,7 @@ func _rest_event_options() -> Array[Dictionary]:
 	return [
 		{
 			"name": "휴식",
-			"detail": "보유 학생 전원의 HP와 MP를 모두 회복합니다.",
+			"detail": "보유 학생 전원의 HP를 모두 회복합니다.",
 			"action": "rest"
 		},
 		{
@@ -1071,7 +1071,6 @@ func _skill_reward_option_from_skill(skill: Dictionary) -> Dictionary:
 
 func _skill_card_stat_text(skill: Dictionary) -> String:
 	var damage_type := String(skill.get("damage_type", "보조"))
-	var mp_cost := int(skill.get("mp_cost", 0))
 	var damage_text := StudentDatabase.skill_effect_text(skill) if damage_type == "보조" else "보조"
 	if damage_type != "보조":
 		var damage := StudentDatabase.calculate_skill_damage(_ayoung_damage_preview_actor(), skill)
@@ -1080,10 +1079,11 @@ func _skill_card_stat_text(skill: Dictionary) -> String:
 		var effect_text := StudentDatabase.skill_effect_text(skill)
 		if effect_text != "":
 			damage_text += " · " + effect_text
-	var mp_text := "MP " + str(mp_cost)
-	if mp_cost <= 0:
-		mp_text = "MP 없음"
-	return damage_text + " · " + mp_text
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	var cooldown_text := "쿨타임 " + str(cooldown) + "턴"
+	if cooldown <= 0:
+		cooldown_text = "쿨타임 없음"
+	return damage_text + " · " + cooldown_text
 
 
 func _ayoung_damage_preview_actor() -> Dictionary:

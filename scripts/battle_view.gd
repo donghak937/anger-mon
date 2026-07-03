@@ -11,7 +11,7 @@ const PLAYER_ACTION_PAUSE := 0.72
 const ENEMY_ACTION_PAUSE := 0.68
 const SKILL_INFO_HOLD_MSEC := 480
 const UNIT_INFO_HOLD_MSEC := 480
-const MANA_RESTORE_AMOUNT := 3
+const WAIT_COOLDOWN_REDUCTION := 1
 const PARTY_DEATH_ANIMATION_DURATION := 0.72
 const PARTY_MELEE_ATTACK_DURATION := 0.72
 const PARTY_MELEE_APPROACH_END := 0.34
@@ -52,7 +52,7 @@ var party_order_rects: Dictionary = {}
 var effects: Array[Dictionary] = []
 var continue_rect := Rect2()
 var skill_action_rect := Rect2()
-var mana_recharge_rect := Rect2()
+var wait_action_rect := Rect2()
 var turn_end_rect := Rect2()
 var skill_info_close_rect := Rect2()
 var skill_info_confirm_rect := Rect2()
@@ -98,6 +98,8 @@ func _process(delta: float) -> void:
 	var needs_redraw := false
 
 	if active and not battle_over:
+		needs_redraw = true
+	if _update_skill_hold():
 		needs_redraw = true
 
 	for index: int in range(effects.size() - 1, -1, -1):
@@ -290,15 +292,22 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if action_menu_open:
-			if mana_recharge_rect.has_point(mouse_event.position):
-				_set_planned_mana(action_menu_actor_index)
+			if wait_action_rect.has_point(mouse_event.position):
+				_set_planned_wait(action_menu_actor_index)
 				_close_action_menu()
 				accept_event()
 				queue_redraw()
 				return
 			for index: int in range(skill_rects.size()):
 				if skill_rects[index].has_point(mouse_event.position):
+					var pressed_skill := _skill_for_actor(action_menu_actor_index, index)
+					if pressed_skill.is_empty() or not _skill_is_ready(party[action_menu_actor_index], pressed_skill):
+						accept_event()
+						return
 					skill_press_index = index
+					skill_press_started_msec = Time.get_ticks_msec()
+					skill_press_info_opened = false
+					set_process(true)
 					accept_event()
 					return
 			if action_menu_rect.has_point(mouse_event.position):
@@ -354,8 +363,9 @@ func _gui_input(event: InputEvent) -> void:
 			var skill_index := skill_press_index
 			var released_on_skill := skill_index < skill_rects.size() and skill_rects[skill_index].has_point(mouse_event.position)
 			var menu_actor_index := action_menu_actor_index
+			var info_was_opened := skill_press_info_opened
 			_reset_skill_press()
-			if released_on_skill:
+			if released_on_skill and not info_was_opened:
 				_start_target_select(menu_actor_index, skill_index, mouse_event.position)
 				_close_action_menu()
 			accept_event()
@@ -744,7 +754,7 @@ func _draw_party_order_icon(index: int, rect: Rect2, is_selected: bool, is_plann
 func _draw_command_area(font: Font) -> void:
 	skill_rects.clear()
 	skill_action_rect = Rect2()
-	mana_recharge_rect = Rect2()
+	wait_action_rect = Rect2()
 	turn_end_rect = Rect2()
 	_draw_turn_end_button(font)
 	_draw_action_panel(font)
@@ -759,7 +769,7 @@ func _draw_command_area(font: Font) -> void:
 	var actor_skills: Array[Dictionary] = actor["skills"]
 	if selected_skill_index >= min(actor_skills.size(), 4):
 		selected_skill_index = -1
-	var title := "마나 보충" if selected_action == "mana" else "스킬 선택"
+	var title := "대기" if selected_action == "wait" else "스킬 선택"
 	draw_string(font, area.position + Vector2(28, 35), title, HORIZONTAL_ALIGNMENT_LEFT, area.size.x - 56, 23, Color("#17253a"))
 	_draw_separator_line(area.position + Vector2(28, 46), area.size.x - 56)
 
@@ -767,9 +777,8 @@ func _draw_command_area(font: Font) -> void:
 		draw_string(font, area.position + Vector2(0, area.size.y * 0.58), "행동 중...", HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 26, Color("#17253a"))
 		return
 
-	if selected_action == "mana":
-		var restore := _mana_restore_for_actor(actor)
-		draw_string(font, area.position + Vector2(0, area.size.y * 0.50), "MP " + str(restore) + " 보충", HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 28, Color("#17253a"))
+	if selected_action == "wait":
+		draw_string(font, area.position + Vector2(0, area.size.y * 0.50), "쿨타임 -" + str(WAIT_COOLDOWN_REDUCTION), HORIZONTAL_ALIGNMENT_CENTER, area.size.x, 28, Color("#17253a"))
 		return
 
 	var skills: Array[Dictionary] = actor_skills
@@ -784,8 +793,8 @@ func _draw_command_area(font: Font) -> void:
 		var row := index / 2
 		var rect := Rect2(grid_origin + Vector2(column * (card_size.x + gap.x), row * (card_size.y + gap.y)), card_size)
 		skill_rects.append(rect)
-		var enough_mp := int(actor["mp"]) >= int(skill.get("mp_cost", 0))
-		_draw_skill_command_card(rect, skill, actor, enough_mp, selected_action == "skill" and index == selected_skill_index, font)
+		var ready := _skill_is_ready(actor, skill)
+		_draw_skill_command_card(rect, skill, actor, ready, selected_action == "skill" and index == selected_skill_index, font)
 
 
 func _draw_turn_end_button(font: Font) -> void:
@@ -821,13 +830,13 @@ func _close_action_menu() -> void:
 	action_menu_rect = Rect2()
 	skill_rects.clear()
 	skill_action_rect = Rect2()
-	mana_recharge_rect = Rect2()
+	wait_action_rect = Rect2()
 
 
 func _draw_action_menu(font: Font) -> void:
 	skill_rects.clear()
 	skill_action_rect = Rect2()
-	mana_recharge_rect = Rect2()
+	wait_action_rect = Rect2()
 	action_menu_rect = Rect2()
 	if battle_over or not action_menu_open:
 		return
@@ -863,7 +872,6 @@ func _draw_action_menu(font: Font) -> void:
 
 	var status_width := inner.end.x - status_x
 	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 16.0), Vector2(status_width, 18.0)), "HP", int(actor.get("hp", 0)), int(actor.get("max_hp", 1)), Color("#62c66d"))
-	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 48.0), Vector2(status_width, 18.0)), "MP", int(actor.get("mp", 0)), int(actor.get("max_mp", 1)), Color("#4f8fe8"))
 
 	var shield := int(actor.get("shield", 0))
 	var stat_text := "공격 " + str(int(actor.get("attack", 0))) + "   마법 " + str(int(actor.get("magic", 0)))
@@ -883,15 +891,15 @@ func _draw_action_menu(font: Font) -> void:
 		var row := int(index / 2)
 		var rect := Rect2(Vector2(inner.position.x + float(column) * (card_width + column_gap), grid_top + float(row) * (row_height + gap)), Vector2(card_width, row_height))
 		skill_rects.append(rect)
-		var enough_mp := int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0))
-		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, selected_action == "skill" and selected_skill_index == index, font)
+		var ready := _skill_is_ready(actor, skill)
+		_draw_action_menu_skill_row(rect, skill, actor, ready, selected_action == "skill" and selected_skill_index == index, font)
 
-	var mana_y := grid_top + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap
-	mana_recharge_rect = Rect2(Vector2(inner.position.x, mana_y), Vector2(inner.size.x, row_height))
-	var mana_selected := selected_action == "mana"
-	draw_style_box(_style(Color("#386bd9") if mana_selected else Color("#fffdf6"), Color("#24466e") if mana_selected else Color("#c8b88f"), 3 if mana_selected else 2, 9), mana_recharge_rect)
-	draw_string(font, mana_recharge_rect.position + Vector2(18, 35), "마나 보충", HORIZONTAL_ALIGNMENT_LEFT, mana_recharge_rect.size.x - 36, 20, Color.WHITE if mana_selected else Color("#17253a"))
-	draw_string(font, mana_recharge_rect.position + Vector2(0, 35), "+ " + str(_mana_restore_for_actor(actor)), HORIZONTAL_ALIGNMENT_RIGHT, mana_recharge_rect.size.x - 18, 17, Color("#eaf5ff") if mana_selected else Color("#52616f"))
+	var wait_y := grid_top + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap
+	wait_action_rect = Rect2(Vector2(inner.position.x, wait_y), Vector2(inner.size.x, row_height))
+	var wait_selected := selected_action == "wait"
+	draw_style_box(_style(Color("#386bd9") if wait_selected else Color("#fffdf6"), Color("#24466e") if wait_selected else Color("#c8b88f"), 3 if wait_selected else 2, 9), wait_action_rect)
+	draw_string(font, wait_action_rect.position + Vector2(18, 35), "대기", HORIZONTAL_ALIGNMENT_LEFT, wait_action_rect.size.x - 36, 20, Color.WHITE if wait_selected else Color("#17253a"))
+	draw_string(font, wait_action_rect.position + Vector2(0, 35), "쿨타임 -" + str(WAIT_COOLDOWN_REDUCTION), HORIZONTAL_ALIGNMENT_RIGHT, wait_action_rect.size.x - 18, 17, Color("#eaf5ff") if wait_selected else Color("#52616f"))
 
 
 func _action_menu_rect_for_actor(index: int, menu_size: Vector2) -> Rect2:
@@ -920,15 +928,14 @@ func _draw_action_menu_status_bar(font: Font, rect: Rect2, label: String, value:
 	draw_string(font, rect.position + Vector2(0, 15), value_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x, 13, Color("#52616f"))
 
 
-func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, enough_mp: bool, selected: bool, font: Font) -> void:
-	var fill := Color("#386bd9") if selected else Color("#fffdf6") if enough_mp else Color("#ece6dc")
-	var border := Color("#24466e") if selected else Color("#2b3650") if enough_mp else Color("#9aa1aa")
-	var text_color := Color.WHITE if selected else Color("#17253a") if enough_mp else Color("#79818d")
+func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
+	var fill := Color("#386bd9") if selected else Color("#fffdf6") if ready else Color("#ece6dc")
+	var border := Color("#24466e") if selected else Color("#2b3650") if ready else Color("#9aa1aa")
+	var text_color := Color.WHITE if selected else Color("#17253a") if ready else Color("#79818d")
 	draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
 	draw_string(font, rect.position + Vector2(16, 35), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 98, 19, text_color)
-	var mp_cost := int(skill.get("mp_cost", 0))
-	var mp_text := "MP " + str(mp_cost) if mp_cost > 0 else "MP 없음"
-	draw_string(font, rect.position + Vector2(0, 35), mp_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 16, 15, Color("#eaf5ff") if selected else Color("#52616f"))
+	var cooldown_text := _skill_cooldown_label(actor, skill)
+	draw_string(font, rect.position + Vector2(0, 35), cooldown_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x - 16, 15, Color("#eaf5ff") if selected else Color("#52616f"))
 
 
 func _draw_action_panel(font: Font) -> void:
@@ -940,7 +947,7 @@ func _draw_action_panel(font: Font) -> void:
 
 	var labels := [
 		{"name": "스킬", "action": "skill", "confirm": false},
-		{"name": "마나 보충", "action": "mana", "confirm": false}
+		{"name": "대기", "action": "wait", "confirm": false}
 	]
 	var button_size := Vector2(panel.size.x - 52, 38)
 	for index: int in range(labels.size()):
@@ -951,8 +958,8 @@ func _draw_action_panel(font: Font) -> void:
 		var confirm := bool(item["confirm"])
 		if action == "skill":
 			skill_action_rect = rect
-		elif action == "mana":
-			mana_recharge_rect = rect
+		elif action == "wait":
+			wait_action_rect = rect
 		var fill := Color("#386bd9") if selected else Color("#fffaf0")
 		var border := Color("#24466e") if selected else Color("#c8b88f")
 		var text_color := Color.WHITE if selected else Color("#17253a")
@@ -960,26 +967,25 @@ func _draw_action_panel(font: Font) -> void:
 		draw_string(font, rect.position + Vector2(0, 25), String(item["name"]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 17, text_color)
 
 
-func _draw_skill_command_card(rect: Rect2, skill: Dictionary, actor: Dictionary, enough_mp: bool, selected: bool, font: Font) -> void:
-	var fill := Color("#ffffff") if enough_mp else Color("#ece6dc")
+func _draw_skill_command_card(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
+	var fill := Color("#ffffff") if ready else Color("#ece6dc")
 	var border := Color("#64bfff") if selected else Color("#2b3650")
-	if not enough_mp:
+	if not ready:
 		border = Color("#9aa1aa")
 	draw_style_box(_style(fill, border, 3 if selected else 2, 10), rect)
 
-	var text_color := Color("#17253a") if enough_mp else Color("#79818d")
+	var text_color := Color("#17253a") if ready else Color("#79818d")
 	draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 8), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20, text_color)
 
 
 func _skill_preview_text(actor: Dictionary, skill: Dictionary) -> String:
 	var damage_type := String(skill.get("damage_type", "보조"))
-	var mp_cost := int(skill.get("mp_cost", 0))
-	var mp_text := "MP " + str(mp_cost) if mp_cost > 0 else "MP 없음"
+	var cooldown_text := _skill_cooldown_label(actor, skill)
 	if damage_type == "보조":
-		return "보조 / " + mp_text
+		return "보조 / " + cooldown_text
 	var damage := StudentDatabase.calculate_skill_damage(actor, skill)
 	var target_prefix := "전체 " if StudentDatabase.is_area_skill(skill) else ""
-	return target_prefix + damage_type + " 피해 " + str(damage) + " / " + mp_text
+	return target_prefix + damage_type + " 피해 " + str(damage) + " / " + cooldown_text
 
 
 func _skill_for_actor(actor_slot: int, skill_index: int) -> Dictionary:
@@ -1010,9 +1016,10 @@ func _update_skill_hold() -> bool:
 
 
 func _open_skill_info(skill_index: int) -> void:
-	if actor_index < 0 or actor_index >= party.size():
+	var info_actor_index := action_menu_actor_index if action_menu_open else actor_index
+	if info_actor_index < 0 or info_actor_index >= party.size():
 		return
-	var actor: Dictionary = party[actor_index]
+	var actor: Dictionary = party[info_actor_index]
 	var skills: Array[Dictionary] = actor["skills"]
 	if skill_index < 0 or skill_index >= skills.size():
 		return
@@ -1042,7 +1049,8 @@ func _target_select_active() -> bool:
 func _start_target_select(actor_slot: int, skill_index: int, position: Vector2) -> void:
 	if actor_slot < 0 or actor_slot >= party.size():
 		return
-	if _skill_for_actor(actor_slot, skill_index).is_empty():
+	var skill := _skill_for_actor(actor_slot, skill_index)
+	if skill.is_empty() or not _skill_is_ready(party[actor_slot], skill):
 		return
 	_select_actor(actor_slot)
 	target_select_actor_index = actor_slot
@@ -1170,7 +1178,8 @@ func _draw_skill_info_popup(font: Font) -> void:
 	var actor := skill_info_actor
 	var damage_type := String(skill.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
-	var mp_cost := int(skill.get("mp_cost", 0))
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	var cooldown_label := "쿨타임: " + str(cooldown) + "턴" if cooldown > 0 else "쿨타임 없음"
 	var is_area := StudentDatabase.is_area_skill(skill)
 	var target := {}
 	var target_index := _planned_target_for_actor(actor_index)
@@ -1214,10 +1223,9 @@ func _draw_skill_info_popup(font: Font) -> void:
 
 	var description := String(skill.get("description", ""))
 	draw_string(font, Vector2(content_x, content_y + 48), description, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 20, Color("#52616f"))
-	var mp_label := "소모 MP: " + str(mp_cost) if mp_cost > 0 else "소모 MP 없음"
 	var effect_text := StudentDatabase.skill_effect_text(skill)
-	var bottom_text := mp_label if effect_text == "" else effect_text + " · " + mp_label
-	draw_string(font, Vector2(content_x, content_y + 92), bottom_text, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 26, Color("#248aff" if mp_cost > 0 else "#52616f"))
+	var bottom_text := cooldown_label if effect_text == "" else effect_text + " · " + cooldown_label
+	draw_string(font, Vector2(content_x, content_y + 92), bottom_text, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 26, Color("#248aff" if cooldown > 0 else "#52616f"))
 
 	skill_info_confirm_rect = Rect2(panel.position + Vector2((panel.size.x - 280.0) * 0.5, panel.size.y - 74), Vector2(280, 48))
 	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 12), skill_info_confirm_rect)
@@ -1289,15 +1297,10 @@ func _draw_party_summary_popup(font: Font, actor: Dictionary) -> void:
 	draw_string(font, Vector2(text_x, panel.position.y + 106), String(actor.get("role", "-")), HORIZONTAL_ALIGNMENT_LEFT, text_width, 15, Color("#52616f"))
 
 	var hp_ratio := float(actor.get("hp", 0)) / float(max(int(actor.get("max_hp", 1)), 1))
-	var mp_ratio := float(actor.get("mp", 0)) / float(max(int(actor.get("max_mp", 1)), 1))
 	var hp_y := panel.position.y + 146.0
-	var mp_y := panel.position.y + 180.0
 	draw_string(font, Vector2(text_x, hp_y - 2.0), "HP", HORIZONTAL_ALIGNMENT_LEFT, 42, 15, Color("#52616f"))
 	_draw_soft_bar(Rect2(Vector2(text_x + 48.0, hp_y), Vector2(text_width - 108.0, 12.0)), hp_ratio, Color("#62c66d"))
 	draw_string(font, Vector2(panel.end.x - 88.0, hp_y + 10.0), str(int(actor.get("hp", 0))) + "/" + str(int(actor.get("max_hp", 1))), HORIZONTAL_ALIGNMENT_RIGHT, 50, 15, Color("#52616f"))
-	draw_string(font, Vector2(text_x, mp_y - 2.0), "MP", HORIZONTAL_ALIGNMENT_LEFT, 42, 15, Color("#52616f"))
-	_draw_soft_bar(Rect2(Vector2(text_x + 48.0, mp_y), Vector2(text_width - 108.0, 12.0)), mp_ratio, Color("#4f8fe8"))
-	draw_string(font, Vector2(panel.end.x - 88.0, mp_y + 10.0), str(int(actor.get("mp", 0))) + "/" + str(int(actor.get("max_mp", 1))), HORIZONTAL_ALIGNMENT_RIGHT, 50, 15, Color("#52616f"))
 
 	var shield := int(actor.get("shield", 0))
 	var stat_text := "공격 " + str(int(actor.get("attack", 0))) + "   마법 " + str(int(actor.get("magic", 0)))
@@ -1322,14 +1325,12 @@ func _draw_enemy_info_rows(font: Font, enemy: Dictionary, origin: Vector2, width
 
 func _draw_party_info_rows(font: Font, actor: Dictionary, origin: Vector2, width: float) -> void:
 	var hp_text := str(int(actor.get("hp", 0))) + "/" + str(int(actor.get("max_hp", 1)))
-	var mp_text := str(int(actor.get("mp", 0))) + "/" + str(int(actor.get("max_mp", 1)))
 	var shield := int(actor.get("shield", 0))
 	_draw_info_row(font, origin + Vector2(0, 0), "역할", String(actor.get("role", "-")), width)
 	_draw_info_row(font, origin + Vector2(0, 34), "HP", hp_text, width)
-	_draw_info_row(font, origin + Vector2(0, 68), "MP", mp_text, width)
-	_draw_info_row(font, origin + Vector2(0, 102), "공격", str(int(actor.get("attack", 0))), width)
-	_draw_info_row(font, origin + Vector2(0, 136), "마법", str(int(actor.get("magic", 0))), width)
-	_draw_info_row(font, origin + Vector2(0, 170), "방어", str(shield) if shield > 0 else "없음", width)
+	_draw_info_row(font, origin + Vector2(0, 68), "공격", str(int(actor.get("attack", 0))), width)
+	_draw_info_row(font, origin + Vector2(0, 102), "마법", str(int(actor.get("magic", 0))), width)
+	_draw_info_row(font, origin + Vector2(0, 136), "방어", str(shield) if shield > 0 else "없음", width)
 
 
 func _draw_info_row(font: Font, position: Vector2, label: String, value: String, width: float) -> void:
@@ -1535,8 +1536,8 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 	var label := "대기"
 	if int(actor.get("hp", 0)) <= 0:
 		label = "전투불능"
-	elif String(plan.get("action", "")) == "mana":
-		label = "마나 보충"
+	elif String(plan.get("action", "")) == "wait":
+		label = "대기"
 	elif String(plan.get("action", "")) == "skill":
 		var skills: Array[Dictionary] = actor.get("skills", [])
 		var skill_index := int(plan.get("skill_index", -1))
@@ -1893,8 +1894,69 @@ func _draw_soft_bar(rect: Rect2, ratio: float, color: Color) -> void:
 	draw_style_box(_style(color, color, 0, 4), Rect2(rect.position, Vector2(rect.size.x * clampf(ratio, 0.0, 1.0), rect.size.y)))
 
 
-func _mana_restore_for_actor(actor: Dictionary) -> int:
-	return min(MANA_RESTORE_AMOUNT, int(actor.get("max_mp", MANA_RESTORE_AMOUNT)))
+func _skill_cooldown_key(skill: Dictionary) -> String:
+	var skill_id := String(skill.get("id", ""))
+	if skill_id != "":
+		return skill_id
+	return String(skill.get("name", "skill"))
+
+
+func _skill_cooldown_remaining(actor: Dictionary, skill: Dictionary) -> int:
+	var cooldowns: Dictionary = actor.get("skill_cooldowns", {})
+	return max(0, int(cooldowns.get(_skill_cooldown_key(skill), 0)))
+
+
+func _skill_is_ready(actor: Dictionary, skill: Dictionary) -> bool:
+	return _skill_cooldown_remaining(actor, skill) <= 0
+
+
+func _skill_cooldown_label(actor: Dictionary, skill: Dictionary) -> String:
+	var remaining := _skill_cooldown_remaining(actor, skill)
+	if remaining > 0:
+		return "대기 " + str(remaining)
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	if cooldown <= 0:
+		return "즉시"
+	return "쿨 " + str(cooldown)
+
+
+func _set_skill_cooldown(actor_index_to_set: int, skill: Dictionary) -> void:
+	if actor_index_to_set < 0 or actor_index_to_set >= party.size():
+		return
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	if cooldown <= 0:
+		return
+	var actor: Dictionary = party[actor_index_to_set]
+	var cooldowns: Dictionary = actor.get("skill_cooldowns", {}).duplicate(true)
+	cooldowns[_skill_cooldown_key(skill)] = cooldown
+	actor["skill_cooldowns"] = cooldowns
+	party[actor_index_to_set] = actor
+
+
+func _reduce_actor_cooldowns(actor_index_to_reduce: int, amount: int = 1, exclude_key: String = "") -> int:
+	if actor_index_to_reduce < 0 or actor_index_to_reduce >= party.size() or amount <= 0:
+		return 0
+	var actor: Dictionary = party[actor_index_to_reduce]
+	var cooldowns: Dictionary = actor.get("skill_cooldowns", {}).duplicate(true)
+	var changed := 0
+	for key: Variant in cooldowns.keys():
+		var cooldown_key := String(key)
+		if cooldown_key == exclude_key:
+			continue
+		var before: int = max(0, int(cooldowns[key]))
+		if before <= 0:
+			continue
+		var after: int = max(0, before - amount)
+		cooldowns[key] = after
+		changed += before - after
+	actor["skill_cooldowns"] = cooldowns
+	party[actor_index_to_reduce] = actor
+	return changed
+
+
+func _tick_party_cooldowns() -> void:
+	for index: int in range(party.size()):
+		_reduce_actor_cooldowns(index, 1)
 
 
 func _initialize_planned_actions() -> void:
@@ -1936,7 +1998,7 @@ func _load_selected_actor_plan() -> void:
 	var actor: Dictionary = party[actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var skill_index := int(plan.get("skill_index", -1))
-	if selected_action == "mana":
+	if selected_action == "wait":
 		selected_skill_index = -1
 	elif selected_action == "skill" and skill_index >= 0 and skill_index < min(skills.size(), 4):
 		selected_skill_index = skill_index
@@ -1957,7 +2019,7 @@ func _set_planned_skill(skill_index: int) -> void:
 	if actor_index < 0 or actor_index >= party.size():
 		return
 	var skill := _skill_for_actor(actor_index, skill_index)
-	if skill.is_empty():
+	if skill.is_empty() or not _skill_is_ready(party[actor_index], skill):
 		return
 	if _is_support_skill(skill):
 		_set_planned_skill_target(actor_index, skill_index, "party", actor_index)
@@ -1975,7 +2037,7 @@ func _set_planned_skill_target(planning_actor_index: int, skill_index: int, targ
 	if int(party[planning_actor_index].get("hp", 0)) <= 0:
 		return false
 	var skill := _skill_for_actor(planning_actor_index, skill_index)
-	if skill.is_empty():
+	if skill.is_empty() or not _skill_is_ready(party[planning_actor_index], skill):
 		return false
 	if _is_support_skill(skill):
 		if target_kind != "party" or not _is_party_alive(target_index):
@@ -2008,13 +2070,13 @@ func _clear_planned_action(index: int) -> void:
 	selected_skill_index = -1
 
 
-func _set_planned_mana(index: int) -> void:
+func _set_planned_wait(index: int) -> void:
 	if index < 0 or index >= party.size():
 		return
-	selected_action = "mana"
+	selected_action = "wait"
 	selected_skill_index = -1
 	planned_actions[index] = {
-		"action": "mana",
+		"action": "wait",
 		"skill_index": -1,
 		"target_kind": "",
 		"target_index": -1
@@ -2134,7 +2196,7 @@ func _actor_has_turn_plan(index: int) -> bool:
 		return false
 	var plan := _plan_for_actor(index)
 	var action := String(plan.get("action", ""))
-	if action == "mana":
+	if action == "wait":
 		return true
 	if action != "skill":
 		return false
@@ -2295,12 +2357,12 @@ func _use_skill(skill_index: int) -> void:
 	_commit_planned_turn()
 
 
-func _use_mana_recharge() -> void:
+func _use_wait_action() -> void:
 	if action_locked or battle_over:
 		return
 	if actor_index < 0 or actor_index >= party.size():
 		return
-	_set_planned_mana(actor_index)
+	_set_planned_wait(actor_index)
 	_commit_planned_turn()
 
 
@@ -2322,6 +2384,7 @@ func _commit_planned_turn() -> void:
 	_reset_unit_press()
 	_close_skill_info()
 	_close_unit_info()
+	_tick_party_cooldowns()
 	await _player_turn_sequence()
 	if not active:
 		action_locked = false
@@ -2357,8 +2420,8 @@ func _player_turn_sequence() -> void:
 		var planned_action := String(plan.get("action", ""))
 		if planned_action == "":
 			continue
-		if planned_action == "mana":
-			_apply_mana_recharge(current_actor_index)
+		if planned_action == "wait":
+			_apply_wait_action(current_actor_index)
 		else:
 			_apply_planned_skill(current_actor_index, plan)
 		queue_redraw()
@@ -2367,17 +2430,14 @@ func _player_turn_sequence() -> void:
 			return
 
 
-func _apply_mana_recharge(user_index: int) -> void:
+func _apply_wait_action(user_index: int) -> void:
 	if user_index < 0 or user_index >= party.size():
 		return
 	var actor: Dictionary = party[user_index]
-	var restore := _mana_restore_for_actor(actor)
-	var before_mp := int(actor["mp"])
-	actor["mp"] = min(int(actor["max_mp"]), before_mp + restore)
-	party[user_index] = actor
-	var gained := int(actor["mp"]) - before_mp
-	_spawn_support_effect(_party_position(user_index, party.size()), "마나 +" + str(gained))
-	_push_log(String(actor["name"]) + " · 마나 보충 " + str(gained))
+	var reduced := _reduce_actor_cooldowns(user_index, WAIT_COOLDOWN_REDUCTION)
+	var label := "쿨타임 -" + str(reduced) if reduced > 0 else "대기"
+	_spawn_support_effect(_party_position(user_index, party.size()), label)
+	_push_log(String(actor["name"]) + " · 대기")
 
 
 func _apply_planned_skill(user_index: int, plan: Dictionary) -> void:
@@ -2387,17 +2447,15 @@ func _apply_planned_skill(user_index: int, plan: Dictionary) -> void:
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var skill_index := int(plan.get("skill_index", 0))
 	if skill_index < 0 or skill_index >= min(skills.size(), 4):
-		_apply_mana_recharge(user_index)
+		_apply_wait_action(user_index)
 		return
 	var skill: Dictionary = skills[skill_index]
-	var mp_cost := int(skill.get("mp_cost", 0))
-	if int(actor["mp"]) < mp_cost:
-		_push_log(String(actor["name"]) + " · MP 부족")
-		_apply_mana_recharge(user_index)
+	if not _skill_is_ready(actor, skill):
+		_push_log(String(actor["name"]) + " · 쿨타임 대기")
+		_apply_wait_action(user_index)
 		return
 
-	actor["mp"] = int(actor["mp"]) - mp_cost
-	party[user_index] = actor
+	_set_skill_cooldown(user_index, skill)
 
 	if _is_support_skill(skill):
 		_apply_support_skill(user_index, skill, int(plan.get("target_index", user_index)))
@@ -2450,12 +2508,10 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 		extra_log.append("방어 +" + str(self_shield))
 	var restore_mp := int(StudentDatabase.skill_utility(skill, "restore_mp_on_hit", 0))
 	if restore_mp > 0:
-		var before_mp := int(actor.get("mp", 0))
-		actor["mp"] = min(int(actor.get("max_mp", before_mp)), before_mp + restore_mp)
-		var gained_mp := int(actor.get("mp", 0)) - before_mp
-		if gained_mp > 0:
-			extra_log.append("MP +" + str(gained_mp))
-	party[user_index] = actor
+		var reduced := _reduce_actor_cooldowns(user_index, restore_mp, _skill_cooldown_key(skill))
+		if reduced > 0:
+			extra_log.append("쿨타임 -" + str(reduced))
+	actor = party[user_index]
 
 	_spawn_attack_effect(from_position, target_position, damage, damage_type, relation, user_index, -1, target_index)
 	var suffix := ""
@@ -2529,12 +2585,10 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 		extra_log.append("방어 +" + str(self_shield))
 	var restore_mp := int(StudentDatabase.skill_utility(skill, "restore_mp_on_hit", 0))
 	if restore_mp > 0:
-		var before_mp := int(actor.get("mp", 0))
-		actor["mp"] = min(int(actor.get("max_mp", before_mp)), before_mp + restore_mp)
-		var gained_mp := int(actor.get("mp", 0)) - before_mp
-		if gained_mp > 0:
-			extra_log.append("MP +" + str(gained_mp))
-	party[user_index] = actor
+		var reduced := _reduce_actor_cooldowns(user_index, restore_mp, _skill_cooldown_key(skill))
+		if reduced > 0:
+			extra_log.append("쿨타임 -" + str(reduced))
+	actor = party[user_index]
 
 	_push_log(String(actor["name"]) + " · " + String(skill["name"]) + " 총 " + str(total_damage) + " (" + ", ".join(extra_log) + ")")
 
@@ -2556,11 +2610,10 @@ func _apply_support_skill(user_index: int, skill: Dictionary, target_index: int 
 			_push_log(String(actor["name"]) + " · " + target_name + " 회복 " + str(heal))
 		"mp_restore":
 			var restore := int(skill.get("restore_mp", 0))
-			var before_mp := int(target["mp"])
-			target["mp"] = min(int(target["max_mp"]), before_mp + restore)
-			party[target_index] = target
-			_spawn_support_effect(_party_position(target_index, party.size()), "MP +" + str(int(target["mp"]) - before_mp))
-			_push_log(String(actor["name"]) + " · " + target_name + " MP 회복 " + str(int(target["mp"]) - before_mp))
+			var exclude_key := _skill_cooldown_key(skill) if target_index == user_index else ""
+			var reduced := _reduce_actor_cooldowns(target_index, restore, exclude_key)
+			_spawn_support_effect(_party_position(target_index, party.size()), "쿨타임 -" + str(reduced))
+			_push_log(String(actor["name"]) + " · " + target_name + " 쿨타임 " + str(reduced) + " 감소")
 		"damage_reduction":
 			var reduction := int(skill.get("damage_reduction_percent", 0))
 			target["damage_reduction_percent"] = max(int(target.get("damage_reduction_percent", 0)), reduction)
@@ -2730,6 +2783,7 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"shield": 0,
 		"damage_reduction_percent": 0,
 		"damage_bonus_percent": 0,
+		"skill_cooldowns": {},
 		"texture": actor_student.get("texture", null),
 		"region": actor_student.get("region", Rect2()),
 		"attack_sheet": actor_student.get("attack_sheet", null),
