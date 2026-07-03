@@ -90,3 +90,4 @@
 - 2026-07-01 22:11:01: Fix collision detection bug in Level 1
 - 2026-07-01 17:55:42: Add support for gamepad
 - 2026-07-02 22:56:45: Add particle effects for explosions
+- 2026-07-03 12:17:38: Fix memory leak in scene transition
