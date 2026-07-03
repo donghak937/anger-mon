@@ -351,7 +351,8 @@ func _draw_skill_buttons(student: Dictionary, rect: Rect2, font: Font) -> Array[
 		var border := Color("#65bcff") if selected else Color("#38587d")
 		draw_style_box(_rounded_style(fill, border, 3 if selected else 2, 8), button)
 		var label := String(skill.get("icon", "")) + "  " + String(skill.get("name", "스킬"))
-		draw_string(font, button.position + Vector2(0, 23), label, HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 14, Color("#17253a"))
+		var text_color := StudentDatabase.get_damage_type_text_color(String(skill.get("damage_type", "보조")))
+		draw_string(font, button.position + Vector2(0, 23), label, HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 14, text_color)
 		skill_button_rects.append(button)
 	return skills
 
@@ -427,7 +428,8 @@ func _draw_skill_popup(student: Dictionary, font: Font) -> void:
 	draw_string(font, icon_center - Vector2(55, -21), String(skill.get("icon", "✦")), HORIZONTAL_ALIGNMENT_CENTER, 110, 46, Color.WHITE)
 
 	var title_pos := skill_popup_rect.position + Vector2(286, 154)
-	draw_string(font, title_pos, String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, 250, 44, Color("#17253a"))
+	var title_color := StudentDatabase.get_damage_type_text_color(damage_type)
+	draw_string(font, title_pos, String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, 250, 44, title_color)
 	_draw_damage_type_chip(Rect2(title_pos + Vector2(236, -34), Vector2(92, 36)), damage_type, font)
 	draw_string(font, skill_popup_rect.position + Vector2(244, 148), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#d0bd91"))
 	draw_string(font, skill_popup_rect.position + Vector2(skill_popup_rect.size.x - 108, 148), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#d0bd91"))
@@ -458,12 +460,18 @@ func _draw_skill_popup(student: Dictionary, font: Font) -> void:
 func _draw_damage_sentence(font: Font, origin: Vector2, damage: int, damage_type: String) -> void:
 	var prefix := "대상에게 "
 	var damage_text := str(damage)
-	var suffix := "의 " + damage_type + " 피해를 입힙니다."
+	var connector := "의 "
+	var suffix := " 피해를 입힙니다."
 	draw_string(font, origin, prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#52616f"))
 	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 	draw_string(font, origin + Vector2(prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#ff3b30"))
 	var damage_width := font.get_string_size(damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-	draw_string(font, origin + Vector2(prefix_width + damage_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#52616f"))
+	var connector_width := font.get_string_size(connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	var type_width := font.get_string_size(damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	var suffix_x := prefix_width + damage_width
+	draw_string(font, origin + Vector2(suffix_x, 0), connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#52616f"))
+	draw_string(font, origin + Vector2(suffix_x + connector_width, 0), damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, StudentDatabase.get_damage_type_text_color(damage_type))
+	draw_string(font, origin + Vector2(suffix_x + connector_width + type_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#52616f"))
 
 
 func _draw_damage_type_chip(chip: Rect2, damage_type: String, font: Font) -> void:

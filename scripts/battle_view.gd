@@ -931,7 +931,8 @@ func _draw_action_menu_status_bar(font: Font, rect: Rect2, label: String, value:
 func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
 	var fill := Color("#386bd9") if selected else Color("#fffdf6") if ready else Color("#ece6dc")
 	var border := Color("#24466e") if selected else Color("#2b3650") if ready else Color("#9aa1aa")
-	var text_color := Color.WHITE if selected else Color("#17253a") if ready else Color("#79818d")
+	var type_text_color := StudentDatabase.get_damage_type_text_color(String(skill.get("damage_type", "보조")))
+	var text_color := Color.WHITE if selected else (type_text_color if ready else Color("#79818d"))
 	draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
 	draw_string(font, rect.position + Vector2(16, 35), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, text_color)
 	var indicator_rect := Rect2(rect.position + Vector2(rect.size.x - 88.0, 0.0), Vector2(72.0, rect.size.y))
@@ -994,7 +995,7 @@ func _draw_skill_command_card(rect: Rect2, skill: Dictionary, actor: Dictionary,
 		border = Color("#9aa1aa")
 	draw_style_box(_style(fill, border, 3 if selected else 2, 10), rect)
 
-	var text_color := Color("#17253a") if ready else Color("#79818d")
+	var text_color := StudentDatabase.get_damage_type_text_color(String(skill.get("damage_type", "보조"))) if ready else Color("#79818d")
 	draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 8), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 20, text_color)
 
 
@@ -1198,6 +1199,7 @@ func _draw_skill_info_popup(font: Font) -> void:
 	var actor := skill_info_actor
 	var damage_type := String(skill.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	var type_text_color := StudentDatabase.get_damage_type_text_color(damage_type)
 	var cooldown := StudentDatabase.skill_cooldown(skill)
 	var cooldown_label := "쿨타임: " + str(cooldown) + "턴" if cooldown > 0 else "쿨타임 없음"
 	var is_area := StudentDatabase.is_area_skill(skill)
@@ -1221,7 +1223,7 @@ func _draw_skill_info_popup(font: Font) -> void:
 	var title_pos := panel.position + Vector2(300, 144)
 	var title_text := String(skill.get("name", "스킬"))
 	var title_font_size := 44
-	draw_string(font, title_pos, title_text, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 390, title_font_size, Color("#17253a"))
+	draw_string(font, title_pos, title_text, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 390, title_font_size, type_text_color)
 	var title_width := font.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_font_size).x
 	var chip_pos := title_pos + Vector2(title_width + 24.0, -34.0)
 	if chip_pos.x + 92.0 > panel.end.x - 92.0:
@@ -1361,12 +1363,18 @@ func _draw_info_row(font: Font, position: Vector2, label: String, value: String,
 func _draw_popup_damage_sentence(font: Font, origin: Vector2, damage: int, damage_type: String, relation: String = "normal", is_area: bool = false) -> void:
 	var prefix := "모든 적에게 " if is_area else "대상에게 "
 	var damage_text := str(damage)
-	var suffix := "의 " + damage_type + " 피해를 입힙니다."
+	var connector := "의 "
+	var suffix := " 피해를 입힙니다."
 	draw_string(font, origin, prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
 	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	draw_string(font, origin + Vector2(prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, _damage_relation_text_color(relation))
 	var damage_width := font.get_string_size(damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	draw_string(font, origin + Vector2(prefix_width + damage_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	var connector_width := font.get_string_size(connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	var type_width := font.get_string_size(damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	var suffix_x := prefix_width + damage_width
+	draw_string(font, origin + Vector2(suffix_x, 0), connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	draw_string(font, origin + Vector2(suffix_x + connector_width, 0), damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, StudentDatabase.get_damage_type_text_color(damage_type))
+	draw_string(font, origin + Vector2(suffix_x + connector_width + type_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
 
 
 func _draw_log(font: Font) -> void:

@@ -1531,3 +1531,17 @@ static func get_damage_type_color(damage_type: String) -> Color:
 			return Color("#8b9aaa")
 		_:
 			return Color("#9aa7b5")
+
+
+static func get_damage_type_text_color(damage_type: String) -> Color:
+	match damage_type:
+		"물리":
+			return Color("#a85f22")
+		"마법":
+			return Color("#4262d6")
+		"고정":
+			return Color("#6d4fa6")
+		"보조":
+			return Color("#536273")
+		_:
+			return Color("#596070")

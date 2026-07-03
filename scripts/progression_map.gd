@@ -641,6 +641,7 @@ func _draw_skip_button(rect: Rect2, font: Font) -> void:
 func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String) -> void:
 	var damage_type := String(option.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	var text_color := StudentDatabase.get_damage_type_text_color(damage_type)
 	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
 	draw_style_box(_rounded_style(Color(type_color, 0.08), Color(type_color, 0.36), 1, 9), rect.grow(-8))
 
@@ -652,8 +653,8 @@ func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String
 
 	var icon := String(option.get("icon", "◆"))
 	draw_string(font, rect.position + Vector2(15, 76), icon, HORIZONTAL_ALIGNMENT_CENTER, 48, 38, Color(type_color, 0.95))
-	draw_string(font, rect.position + Vector2(70, 64), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 22, Color("#1f2230"))
-	_draw_wrapped_stat_text(font, _skill_card_stat_text(option), Rect2(rect.position + Vector2(70, 82), Vector2(rect.size.x - 84, 32)), 13, 16.0, Color("#596070"))
+	draw_string(font, rect.position + Vector2(70, 64), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 22, text_color)
+	_draw_wrapped_stat_text(font, _skill_card_stat_text(option), Rect2(rect.position + Vector2(70, 82), Vector2(rect.size.x - 84, 32)), 13, 16.0, Color(text_color, 0.9))
 
 	var description := String(option.get("description", option.get("detail", "")))
 	var description_rect := Rect2(rect.position + Vector2(16, 116), Vector2(rect.size.x - 32, max(28.0, rect.size.y - 136.0)))
