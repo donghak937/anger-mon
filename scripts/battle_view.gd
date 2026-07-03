@@ -65,8 +65,9 @@ var skill_press_info_opened := false
 var skill_info_popup_open := false
 var skill_info_skill: Dictionary = {}
 var skill_info_actor: Dictionary = {}
-var skill_drag_actor_index := -1
-var skill_drag_position := Vector2.ZERO
+var target_select_actor_index := -1
+var target_select_skill_index := -1
+var target_select_position := Vector2.ZERO
 var unit_press_kind := ""
 var unit_press_index := -1
 var unit_press_started_msec := 0
@@ -128,6 +129,7 @@ func start_battle(encounter: Dictionary, party_ids: PackedStringArray, ayoung_sk
 	selected_skill_index = -1
 	selected_action = ""
 	_reset_skill_press()
+	_reset_target_select()
 	_close_skill_info()
 	_close_unit_info()
 	_reset_unit_press()
@@ -207,7 +209,7 @@ func _gui_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		var motion_event := event as InputEventMouseMotion
-		if _handle_skill_drag_motion(motion_event):
+		if _handle_target_select_motion(motion_event):
 			accept_event()
 			queue_redraw()
 			return
@@ -261,11 +263,20 @@ func _gui_input(event: InputEvent) -> void:
 
 	if action_locked:
 		_reset_party_order_drag()
+		_reset_target_select()
 		_close_action_menu()
 		accept_event()
 		return
 
 	if mouse_event.pressed:
+		if _target_select_active():
+			var target := _target_select_target_at(mouse_event.position)
+			if not target.is_empty():
+				_set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
+			_reset_target_select()
+			accept_event()
+			queue_redraw()
+			return
 		if turn_end_rect.has_point(mouse_event.position):
 			if not _all_living_party_planned():
 				var waiting_actor := _first_unplanned_party_index()
@@ -287,7 +298,7 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			for index: int in range(skill_rects.size()):
 				if skill_rects[index].has_point(mouse_event.position):
-					_start_skill_drag(index, mouse_event.position)
+					skill_press_index = index
 					accept_event()
 					return
 			if action_menu_rect.has_point(mouse_event.position):
@@ -340,13 +351,13 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 			return
 		if skill_press_index >= 0:
-			var drag_index := skill_press_index
-			var drag_actor_index := skill_drag_actor_index
-			var drag_target := _skill_drag_target_at(mouse_event.position)
+			var skill_index := skill_press_index
+			var released_on_skill := skill_index < skill_rects.size() and skill_rects[skill_index].has_point(mouse_event.position)
+			var menu_actor_index := action_menu_actor_index
 			_reset_skill_press()
-			if not drag_target.is_empty():
-				if _set_planned_skill_target(drag_actor_index, drag_index, String(drag_target.get("kind", "")), int(drag_target.get("index", -1))):
-					_close_action_menu()
+			if released_on_skill:
+				_start_target_select(menu_actor_index, skill_index, mouse_event.position)
+				_close_action_menu()
 			accept_event()
 			queue_redraw()
 			return
@@ -363,7 +374,7 @@ func _draw() -> void:
 	_draw_enemy_area(font)
 	_draw_party_area(font)
 	_draw_targeting_links()
-	_draw_skill_drag_targeting()
+	_draw_target_select_targeting()
 	_draw_effects(font)
 	_draw_party_order_strip(font)
 	_draw_turn_end_button(font)
@@ -424,6 +435,8 @@ func _draw_party_area(font: Font) -> void:
 func _draw_targeting_links() -> void:
 	if battle_over or action_locked:
 		return
+	if _target_select_active():
+		return
 	if actor_index < 0 or actor_index >= party.size():
 		return
 	if int(party[actor_index].get("hp", 0)) <= 0:
@@ -453,20 +466,20 @@ func _draw_targeting_links() -> void:
 		_draw_single_targeting_link(actor_index, target_slot, alive_enemies.size(), TARGET_LINK_ACTIVE_COLOR, true)
 
 
-func _draw_skill_drag_targeting() -> void:
-	if skill_press_index < 0 or skill_drag_actor_index < 0:
+func _draw_target_select_targeting() -> void:
+	if not _target_select_active():
 		return
-	if skill_drag_actor_index >= party.size() or int(party[skill_drag_actor_index].get("hp", 0)) <= 0:
+	if target_select_actor_index >= party.size() or int(party[target_select_actor_index].get("hp", 0)) <= 0:
 		return
-	var skill := _skill_for_actor(skill_drag_actor_index, skill_press_index)
+	var skill := _skill_for_actor(target_select_actor_index, target_select_skill_index)
 	if skill.is_empty():
 		return
 
-	var start := _targeting_start_for_actor(skill_drag_actor_index)
-	var target := _skill_drag_target_at(skill_drag_position)
+	var start := _targeting_start_for_actor(target_select_actor_index)
+	var target := _target_select_target_at(target_select_position)
 	var color := TARGET_LINK_ACTIVE_COLOR
 	var active_link := not target.is_empty()
-	var end := skill_drag_position
+	var end := target_select_position
 	if active_link:
 		var target_kind := String(target.get("kind", ""))
 		var target_index := int(target.get("index", -1))
@@ -484,7 +497,7 @@ func _draw_skill_drag_targeting() -> void:
 	if active_link:
 		_draw_targeting_reticle(end, color, true)
 	else:
-		draw_circle(skill_drag_position, 7.0, Color(color, 0.78))
+		draw_circle(target_select_position, 7.0, Color(color, 0.78))
 
 
 func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool) -> void:
@@ -871,8 +884,7 @@ func _draw_action_menu(font: Font) -> void:
 		var rect := Rect2(Vector2(inner.position.x + float(column) * (card_width + column_gap), grid_top + float(row) * (row_height + gap)), Vector2(card_width, row_height))
 		skill_rects.append(rect)
 		var enough_mp := int(actor.get("mp", 0)) >= int(skill.get("mp_cost", 0))
-		var dragging_skill := skill_press_index == index and skill_drag_actor_index == action_menu_actor_index
-		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, dragging_skill or (selected_action == "skill" and selected_skill_index == index), font)
+		_draw_action_menu_skill_row(rect, skill, actor, enough_mp, selected_action == "skill" and selected_skill_index == index, font)
 
 	var mana_y := grid_top + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap
 	mana_recharge_rect = Rect2(Vector2(inner.position.x, mana_y), Vector2(inner.size.x, row_height))
@@ -1021,31 +1033,40 @@ func _reset_skill_press() -> void:
 	skill_press_index = -1
 	skill_press_started_msec = 0
 	skill_press_info_opened = false
-	skill_drag_actor_index = -1
-	skill_drag_position = Vector2.ZERO
 
 
-func _start_skill_drag(skill_index: int, position: Vector2) -> void:
-	if action_menu_actor_index < 0 or action_menu_actor_index >= party.size():
+func _target_select_active() -> bool:
+	return target_select_actor_index >= 0 and target_select_skill_index >= 0
+
+
+func _start_target_select(actor_slot: int, skill_index: int, position: Vector2) -> void:
+	if actor_slot < 0 or actor_slot >= party.size():
 		return
-	if _skill_for_actor(action_menu_actor_index, skill_index).is_empty():
+	if _skill_for_actor(actor_slot, skill_index).is_empty():
 		return
-	skill_press_index = skill_index
-	skill_drag_actor_index = action_menu_actor_index
-	skill_drag_position = position
+	_select_actor(actor_slot)
+	target_select_actor_index = actor_slot
+	target_select_skill_index = skill_index
+	target_select_position = position
 
 
-func _handle_skill_drag_motion(event: InputEventMouseMotion) -> bool:
-	if skill_press_index < 0 or skill_drag_actor_index < 0:
+func _reset_target_select() -> void:
+	target_select_actor_index = -1
+	target_select_skill_index = -1
+	target_select_position = Vector2.ZERO
+
+
+func _handle_target_select_motion(event: InputEventMouseMotion) -> bool:
+	if not _target_select_active():
 		return false
-	skill_drag_position = event.position
+	target_select_position = event.position
 	return true
 
 
-func _skill_drag_target_at(position: Vector2) -> Dictionary:
-	if skill_drag_actor_index < 0:
+func _target_select_target_at(position: Vector2) -> Dictionary:
+	if not _target_select_active():
 		return {}
-	var skill := _skill_for_actor(skill_drag_actor_index, skill_press_index)
+	var skill := _skill_for_actor(target_select_actor_index, target_select_skill_index)
 	if skill.is_empty():
 		return {}
 	if _is_support_skill(skill):
@@ -2297,6 +2318,7 @@ func _commit_planned_turn() -> void:
 	action_locked = true
 	_close_action_menu()
 	_reset_skill_press()
+	_reset_target_select()
 	_reset_unit_press()
 	_close_skill_info()
 	_close_unit_info()
