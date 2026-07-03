@@ -653,7 +653,7 @@ func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String
 	var icon := String(option.get("icon", "◆"))
 	draw_string(font, rect.position + Vector2(15, 76), icon, HORIZONTAL_ALIGNMENT_CENTER, 48, 38, Color(type_color, 0.95))
 	draw_string(font, rect.position + Vector2(70, 64), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 22, Color("#1f2230"))
-	draw_string(font, rect.position + Vector2(70, 91), _skill_card_stat_text(option), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 14, Color("#596070"))
+	_draw_wrapped_stat_text(font, _skill_card_stat_text(option), Rect2(rect.position + Vector2(70, 82), Vector2(rect.size.x - 84, 32)), 13, 16.0, Color("#596070"))
 
 	var description := String(option.get("description", option.get("detail", "")))
 	var description_rect := Rect2(rect.position + Vector2(16, 116), Vector2(rect.size.x - 32, max(28.0, rect.size.y - 136.0)))
@@ -716,6 +716,37 @@ func _draw_wrapped_text(font: Font, text: String, rect: Rect2, font_size: int, l
 		if index == max_lines - 1 and lines.size() > max_lines:
 			line = line.substr(0, max(0, line.length() - 1)) + "…"
 		draw_string(font, rect.position + Vector2(0, font_size + index * line_height), line, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, font_size, color)
+
+
+func _draw_wrapped_stat_text(font: Font, text: String, rect: Rect2, font_size: int, line_height: float, color: Color) -> void:
+	var lines := _wrap_bullet_text(font, text, rect.size.x, font_size)
+	var max_lines: int = max(1, int(floor(rect.size.y / line_height)))
+	for index: int in range(min(lines.size(), max_lines)):
+		var line := String(lines[index])
+		if index == max_lines - 1 and lines.size() > max_lines:
+			line = line.substr(0, max(0, line.length() - 1)) + "…"
+		draw_string(font, rect.position + Vector2(0, font_size + index * line_height), line, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x, font_size, color)
+
+
+func _wrap_bullet_text(font: Font, text: String, width: float, font_size: int) -> PackedStringArray:
+	var parts := text.split(" · ", false)
+	if parts.size() <= 1:
+		return _wrap_text(font, text, width, font_size)
+	var lines := PackedStringArray()
+	var current := ""
+	for part: String in parts:
+		var candidate := part if current == "" else current + " · " + part
+		if font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+			current = candidate
+		else:
+			if current != "":
+				lines.append(current)
+			current = part
+	if current != "":
+		lines.append(current)
+	if lines.is_empty():
+		lines.append(text)
+	return lines
 
 
 func _wrap_text(font: Font, text: String, width: float, font_size: int) -> PackedStringArray:
