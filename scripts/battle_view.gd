@@ -935,44 +935,27 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
 	draw_string(font, rect.position + Vector2(16, 35), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, text_color)
 	var indicator_rect := Rect2(rect.position + Vector2(rect.size.x - 88.0, 0.0), Vector2(72.0, rect.size.y))
-	_draw_skill_cooldown_indicator(indicator_rect, skill, actor, ready, selected, font)
+	_draw_skill_cooldown_indicator(indicator_rect, skill, actor, selected)
 
 
-func _draw_skill_cooldown_indicator(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
+func _draw_skill_cooldown_indicator(rect: Rect2, skill: Dictionary, actor: Dictionary, selected: bool) -> void:
 	var cooldown := StudentDatabase.skill_cooldown(skill)
 	var remaining := _skill_cooldown_remaining(actor, skill)
 	var accent := Color("#eaf5ff") if selected else Color("#248aff")
-	var muted := Color("#52616f") if ready else Color("#7f8790")
-	var center := rect.position + Vector2(rect.size.x - 21.0, rect.size.y * 0.5)
-	if remaining > 0:
-		var radius := 15.0
-		var safe_cooldown: int = maxi(maxi(cooldown, remaining), 1)
-		var ready_ratio := 1.0 - clampf(float(remaining) / float(safe_cooldown), 0.0, 1.0)
-		draw_circle(center, radius + 3.0, Color("#071526", 0.20))
-		draw_arc(center, radius, -PI * 0.5, PI * 1.5, 32, Color("#9aa1aa", 0.72), 3.0, true)
-		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * ready_ratio, 32, accent, 4.0, true)
-		draw_string(font, center + Vector2(-radius, 7.0), str(remaining), HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 17, Color("#17253a") if selected else Color("#ffffff"))
-		return
+	var spent := Color("#d2d6dc") if selected else Color("#8c949f")
 	if cooldown <= 0:
-		var diamond := PackedVector2Array([
-			center + Vector2(0.0, -9.0),
-			center + Vector2(9.0, 0.0),
-			center + Vector2(0.0, 9.0),
-			center + Vector2(-9.0, 0.0)
-		])
-		draw_colored_polygon(diamond, Color(accent, 0.24))
-		var outline := PackedVector2Array(diamond)
-		outline.append(diamond[0])
-		draw_polyline(outline, accent, 2.0, true)
 		return
 
-	var pips: int = mini(cooldown, 4)
-	var start_x := rect.end.x - float(pips) * 10.0 - 6.0
+	var pips: int = maxi(cooldown, remaining)
+	var recovered_count: int = clampi(cooldown - remaining, 0, cooldown)
+	var gap := 9.0
+	var radius := 3.4
+	var start_x := rect.end.x - float(pips - 1) * gap - radius - 2.0
 	for index: int in range(pips):
-		var pip_center := Vector2(start_x + float(index) * 10.0, rect.position.y + rect.size.y * 0.5)
-		draw_circle(pip_center, 3.2, accent if selected else muted)
-	if cooldown > pips:
-		draw_circle(Vector2(rect.end.x - 4.0, rect.position.y + rect.size.y * 0.5), 2.0, muted)
+		var pip_center := Vector2(start_x + float(index) * gap, rect.position.y + rect.size.y * 0.5)
+		var pip_color := accent if index < recovered_count else spent
+		draw_circle(pip_center, radius + 1.3, Color("#071526", 0.16))
+		draw_circle(pip_center, radius, pip_color)
 
 
 func _draw_action_panel(font: Font) -> void:
