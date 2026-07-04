@@ -3,7 +3,7 @@ extends Control
 signal battle_finished(victory: bool)
 
 const ROOT_STUDENT_ID := "go_ayoung"
-const BATTLEFIELD_TEXTURE := preload("res://assets/battle/battlefield_night.png")
+const BATTLEFIELD_TEXTURE := preload("res://assets/battle/battlefield_morning.png")
 const ENEMY_BEAST_TEXTURE := preload("res://assets/battle/enemy_shadow_beast.png")
 const ENEMY_ELITE_TEXTURE := preload("res://assets/battle/enemy_shadow_elite.png")
 const ENEMY_BOSS_TEXTURE := preload("res://assets/battle/enemy_rift_boss.png")
@@ -404,7 +404,7 @@ func _draw_battlefield(font: Font) -> void:
 	var bottom := _bottom_ui_rect()
 	var field := Rect2(0, 0, size.x, bottom.position.y + 12.0)
 	_draw_cover_texture(BATTLEFIELD_TEXTURE, field)
-	draw_rect(field, Color(0.0, 0.0, 0.0, 0.10))
+	draw_rect(field, Color(1.0, 0.94, 0.78, 0.04))
 	draw_string(font, Vector2(22, 34), _encounter_title(), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#e8edd8"))
 
 
