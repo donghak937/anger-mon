@@ -20,8 +20,20 @@ const ENEMY_BLACK_ARMBAND_TEXTURE := preload("res://assets/battle/enemies/enemy_
 const ENEMY_SHADOW_BEAST_UNIQUE_TEXTURE := preload("res://assets/battle/enemies/enemy_shadow_beast_unique.png")
 const ENEMY_RIFT_WATCHER_TEXTURE := preload("res://assets/battle/enemies/enemy_rift_watcher.png")
 const ENEMY_RIFT_GATEKEEPER_TEXTURE := preload("res://assets/battle/enemies/enemy_rift_gatekeeper.png")
+const ENEMY_BLURRY_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_blurry_shadow_attack_sheet.png")
+const ENEMY_BLURRY_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_blurry_shadow_death_sheet.png")
+const ENEMY_SMALL_RIFT_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_rift_attack_sheet.png")
+const ENEMY_SMALL_RIFT_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_rift_death_sheet.png")
+const ENEMY_FAINT_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_faint_shadow_attack_sheet.png")
+const ENEMY_FAINT_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_faint_shadow_death_sheet.png")
+const ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_fragment_small_attack_sheet.png")
+const ENEMY_RIFT_FRAGMENT_SMALL_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_fragment_small_death_sheet.png")
+const ENEMY_SMALL_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_shadow_attack_sheet.png")
+const ENEMY_SMALL_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_shadow_death_sheet.png")
 const PLAYER_ACTION_PAUSE := 0.72
 const ENEMY_ACTION_PAUSE := 0.68
+const ENEMY_ATTACK_ANIMATION_DURATION := 0.48
+const ENEMY_DEATH_ANIMATION_DURATION := 0.72
 const SKILL_INFO_HOLD_MSEC := 480
 const UNIT_INFO_HOLD_MSEC := 480
 const WAIT_COOLDOWN_REDUCTION := 1
@@ -433,8 +445,15 @@ func _draw_enemy_area(font: Font) -> void:
 		var hit_effect := _enemy_hit_effect_for(enemy_index)
 		var hit_offset := _enemy_hit_offset(hit_effect)
 		var hit_flash_alpha := _enemy_hit_flash_alpha(hit_effect)
+		var source := Rect2(0, 0, texture.get_width(), texture.get_height())
+		var attack_effect := _enemy_attack_effect_for(enemy_index)
+		var attack_sheet_value: Variant = enemy.get("attack_sheet", null)
+		if not attack_effect.is_empty() and attack_sheet_value is Texture2D:
+			texture = attack_sheet_value
+			var attack_progress := clampf(float(attack_effect.get("age", 0.0)) / max(float(attack_effect.get("duration", ENEMY_ATTACK_ANIMATION_DURATION)), 0.01), 0.0, 0.999)
+			source = _sheet_source_for(texture, int(enemy.get("attack_frame_count", 1)), attack_progress)
 		enemy_target_rects[enemy_index] = Rect2(foot - Vector2(sprite_height * 0.58, sprite_height + 62.0), Vector2(sprite_height * 1.16, sprite_height + 154.0))
-		_draw_sprite_at_feet(texture, foot + hit_offset, sprite_height, true, hit_flash_alpha)
+		_draw_sprite_region_at_feet(texture, source, foot + hit_offset, sprite_height, true, hit_flash_alpha)
 		_draw_enemy_hit_burst(foot + hit_offset, sprite_height, hit_flash_alpha)
 		_draw_enemy_intent(enemy_index, enemy, foot + Vector2(0, -sprite_height - 36.0), font)
 		draw_string(font, foot + Vector2(-88, 26), String(enemy["name"]), HORIZONTAL_ALIGNMENT_CENTER, 176, 15, Color("#f1e6d0"))
@@ -1700,6 +1719,13 @@ func _enemy_hit_effect_for(enemy_index: int) -> Dictionary:
 	return {}
 
 
+func _enemy_attack_effect_for(enemy_index: int) -> Dictionary:
+	for effect: Dictionary in effects:
+		if String(effect.get("kind", "attack")) == "attack" and int(effect.get("source_enemy_index", -1)) == enemy_index:
+			return effect
+	return {}
+
+
 func _party_death_effect_for(party_index: int) -> Dictionary:
 	for effect: Dictionary in effects:
 		if String(effect.get("kind", "")) == "death" and int(effect.get("target_party_index", -1)) == party_index:
@@ -1716,19 +1742,24 @@ func _draw_cover_texture(texture: Texture2D, rect: Rect2) -> void:
 
 
 func _draw_sprite_at_feet(texture: Texture2D, foot: Vector2, sprite_height: float, flip_h: bool = false, flash_alpha: float = 0.0) -> void:
-	var texture_size := Vector2(texture.get_width(), texture.get_height())
-	var sprite_width: float = sprite_height * texture_size.x / max(texture_size.y, 1.0)
+	var source := Rect2(0, 0, texture.get_width(), texture.get_height())
+	_draw_sprite_region_at_feet(texture, source, foot, sprite_height, flip_h, flash_alpha)
+
+
+func _draw_sprite_region_at_feet(texture: Texture2D, source: Rect2, foot: Vector2, sprite_height: float, flip_h: bool = false, flash_alpha: float = 0.0) -> void:
+	var sprite_width: float = sprite_height * source.size.x / max(source.size.y, 1.0)
 	var dest := Rect2(foot - Vector2(sprite_width * 0.5, sprite_height), Vector2(sprite_width, sprite_height))
 	if flip_h:
 		draw_set_transform(Vector2(dest.position.x + dest.size.x, dest.position.y), 0.0, Vector2(-1.0, 1.0))
-		draw_texture_rect(texture, Rect2(Vector2.ZERO, dest.size), false)
+		var local_dest := Rect2(Vector2.ZERO, dest.size)
+		draw_texture_rect_region(texture, local_dest, source)
 		if flash_alpha > 0.0:
-			draw_texture_rect(texture, Rect2(Vector2.ZERO, dest.size), false, Color(2.4, 2.4, 2.4, flash_alpha))
+			draw_texture_rect_region(texture, local_dest, source, Color(2.4, 2.4, 2.4, flash_alpha))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect(texture, dest, false)
+		draw_texture_rect_region(texture, dest, source)
 		if flash_alpha > 0.0:
-			draw_texture_rect(texture, dest, false, Color(2.4, 2.4, 2.4, flash_alpha))
+			draw_texture_rect_region(texture, dest, source, Color(2.4, 2.4, 2.4, flash_alpha))
 
 
 func _draw_enemy_hit_burst(foot: Vector2, sprite_height: float, alpha: float) -> void:
@@ -1749,9 +1780,24 @@ func _draw_effects(font: Font) -> void:
 			"support":
 				_draw_support_effect(effect, font)
 			"death":
-				pass
+				if int(effect.get("target_enemy_index", -1)) >= 0:
+					_draw_enemy_death_effect(effect)
 			_:
 				_draw_attack_effect(effect, font)
+
+
+func _draw_enemy_death_effect(effect: Dictionary) -> void:
+	var texture_value: Variant = effect.get("texture", null)
+	if not texture_value is Texture2D:
+		return
+	var texture: Texture2D = texture_value
+	var duration: float = max(float(effect.get("duration", ENEMY_DEATH_ANIMATION_DURATION)), 0.01)
+	var progress: float = clampf(float(effect.get("age", 0.0)) / duration, 0.0, 0.999)
+	var frame_count := int(effect.get("frame_count", 1))
+	var source := _sheet_source_for(texture, frame_count, progress)
+	var foot: Vector2 = effect.get("to", Vector2.ZERO)
+	var sprite_height := float(effect.get("sprite_height", 150.0))
+	_draw_sprite_region_at_feet(texture, source, foot, sprite_height, true)
 
 
 func _draw_attack_effect(effect: Dictionary, font: Font) -> void:
@@ -2516,6 +2562,7 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 
 	var actor: Dictionary = party[user_index]
 	var enemy: Dictionary = enemies[target_index]
+	var enemy_was_alive := int(enemy.get("hp", 0)) > 0
 	var alive_before := _alive_enemy_indices()
 	var target_slot := _enemy_slot_for_index(target_index, alive_before)
 	var from_position := _party_position(user_index, party.size())
@@ -2555,6 +2602,8 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 	actor = party[user_index]
 
 	_spawn_attack_effect(from_position, target_position, damage, damage_type, relation, user_index, -1, target_index)
+	if enemy_was_alive and int(enemy.get("hp", 0)) <= 0:
+		_spawn_enemy_death_effect(target_index, target_position)
 	var suffix := ""
 	if not extra_log.is_empty():
 		suffix = " (" + ", ".join(extra_log) + ")"
@@ -2583,6 +2632,7 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 		if not _is_enemy_alive(current_target_index):
 			continue
 		var enemy: Dictionary = enemies[current_target_index]
+		var enemy_was_alive := int(enemy.get("hp", 0)) > 0
 		var relation := StudentDatabase.damage_relation(skill, enemy)
 		var damage := StudentDatabase.calculate_skill_damage(actor, skill, enemy)
 		if bonus > 0:
@@ -2609,6 +2659,8 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 
 		var target_position := _enemy_position(slot, max(alive_before.size(), 1))
 		_spawn_attack_effect(from_position, target_position, damage, damage_type, relation, user_index, -1, current_target_index)
+		if enemy_was_alive and int(enemy.get("hp", 0)) <= 0:
+			_spawn_enemy_death_effect(current_target_index, target_position)
 
 	if hit_count <= 0:
 		return
@@ -2747,7 +2799,7 @@ func _enemy_turn_sequence() -> void:
 			enemy["last_intent_kind"] = kind
 			enemies[enemy_index] = enemy
 			var damage_type := String(intent.get("damage_type", "물리"))
-			_spawn_attack_effect(_enemy_position(enemy_slot, alive_enemies.size()), _party_position(target_index, party.size()), damage, damage_type, "normal", -1, target_index)
+			_spawn_attack_effect(_enemy_position(enemy_slot, alive_enemies.size()), _party_position(target_index, party.size()), damage, damage_type, "normal", -1, target_index, -1, enemy_index)
 			if was_alive and int(target["hp"]) <= 0:
 				_spawn_death_effect(target_index)
 			_push_log(String(enemy["name"]) + " 공격 " + str(damage))
@@ -3048,7 +3100,7 @@ func _boss_enemy_set(level_bonus: int) -> Array[Dictionary]:
 
 
 func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistance: String, pattern: Array, texture: Texture2D, sprite_height: float) -> Dictionary:
-	return {
+	var enemy := {
 		"name": enemy_name,
 		"hp": hp,
 		"max_hp": hp,
@@ -3061,6 +3113,34 @@ func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistan
 		"next_attack_bonus_percent": 0,
 		"texture": texture,
 		"sprite_height": sprite_height
+	}
+	var motion_assets := _enemy_motion_assets(enemy_name)
+	for key: Variant in motion_assets.keys():
+		enemy[String(key)] = motion_assets[key]
+	return enemy
+
+
+func _enemy_motion_assets(enemy_name: String) -> Dictionary:
+	match enemy_name:
+		"흐릿한 그림자":
+			return _enemy_motion_pair(ENEMY_BLURRY_SHADOW_ATTACK_SHEET, ENEMY_BLURRY_SHADOW_DEATH_SHEET)
+		"작은 균열":
+			return _enemy_motion_pair(ENEMY_SMALL_RIFT_ATTACK_SHEET, ENEMY_SMALL_RIFT_DEATH_SHEET)
+		"희미한 그림자":
+			return _enemy_motion_pair(ENEMY_FAINT_SHADOW_ATTACK_SHEET, ENEMY_FAINT_SHADOW_DEATH_SHEET)
+		"균열 조각":
+			return _enemy_motion_pair(ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_SHEET, ENEMY_RIFT_FRAGMENT_SMALL_DEATH_SHEET)
+		"작은 그림자":
+			return _enemy_motion_pair(ENEMY_SMALL_SHADOW_ATTACK_SHEET, ENEMY_SMALL_SHADOW_DEATH_SHEET)
+	return {}
+
+
+func _enemy_motion_pair(attack_sheet: Texture2D, death_sheet: Texture2D) -> Dictionary:
+	return {
+		"attack_sheet": attack_sheet,
+		"attack_frame_count": 4,
+		"death_sheet": death_sheet,
+		"death_frame_count": 4
 	}
 
 
@@ -3155,13 +3235,15 @@ func _enemy_slot_for_index(enemy_index: int, alive_indices: PackedInt32Array) ->
 	return 0
 
 
-func _spawn_attack_effect(from: Vector2, to: Vector2, damage: int, damage_type: String, relation: String = "normal", source_party_index: int = -1, target_party_index: int = -1, target_enemy_index: int = -1) -> void:
+func _spawn_attack_effect(from: Vector2, to: Vector2, damage: int, damage_type: String, relation: String = "normal", source_party_index: int = -1, target_party_index: int = -1, target_enemy_index: int = -1, source_enemy_index: int = -1) -> void:
 	var duration: float = 0.48
 	if source_party_index >= 0:
 		if damage_type == "마법":
 			duration = PARTY_MAGIC_ATTACK_DURATION
 		else:
 			duration = PARTY_MELEE_ATTACK_DURATION
+	elif source_enemy_index >= 0:
+		duration = ENEMY_ATTACK_ANIMATION_DURATION
 	effects.append({
 		"kind": "attack",
 		"from": from,
@@ -3170,10 +3252,36 @@ func _spawn_attack_effect(from: Vector2, to: Vector2, damage: int, damage_type: 
 		"damage_type": damage_type,
 		"relation": relation,
 		"source_party_index": source_party_index,
+		"source_enemy_index": source_enemy_index,
 		"target_party_index": target_party_index,
 		"target_enemy_index": target_enemy_index,
 		"age": 0.0,
 		"duration": duration
+	})
+	set_process(true)
+	queue_redraw()
+
+
+func _spawn_enemy_death_effect(enemy_index: int, foot: Vector2) -> void:
+	if enemy_index < 0 or enemy_index >= enemies.size():
+		return
+	var enemy: Dictionary = enemies[enemy_index]
+	var death_sheet_value: Variant = enemy.get("death_sheet", null)
+	if not death_sheet_value is Texture2D:
+		return
+	for index: int in range(effects.size() - 1, -1, -1):
+		var effect: Dictionary = effects[index]
+		if String(effect.get("kind", "")) == "death" and int(effect.get("target_enemy_index", -1)) == enemy_index:
+			effects.remove_at(index)
+	effects.append({
+		"kind": "death",
+		"target_enemy_index": enemy_index,
+		"texture": death_sheet_value,
+		"frame_count": int(enemy.get("death_frame_count", 1)),
+		"sprite_height": float(enemy.get("sprite_height", 150.0)),
+		"to": foot,
+		"age": 0.0,
+		"duration": ENEMY_DEATH_ANIMATION_DURATION
 	})
 	set_process(true)
 	queue_redraw()
