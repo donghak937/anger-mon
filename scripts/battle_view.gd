@@ -30,6 +30,26 @@ const ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_SHEET := preload("res://assets/battle/ene
 const ENEMY_RIFT_FRAGMENT_SMALL_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_fragment_small_death_sheet.png")
 const ENEMY_SMALL_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_shadow_attack_sheet.png")
 const ENEMY_SMALL_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_shadow_death_sheet.png")
+const ENEMY_UNFAMILIAR_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_unfamiliar_shadow_attack_sheet.png")
+const ENEMY_UNFAMILIAR_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_unfamiliar_shadow_death_sheet.png")
+const ENEMY_HALLWAY_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_hallway_shadow_attack_sheet.png")
+const ENEMY_HALLWAY_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_hallway_shadow_death_sheet.png")
+const ENEMY_WANDERING_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_wandering_shadow_attack_sheet.png")
+const ENEMY_WANDERING_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_wandering_shadow_death_sheet.png")
+const ENEMY_TWISTED_DESK_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_twisted_desk_attack_sheet.png")
+const ENEMY_TWISTED_DESK_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_twisted_desk_death_sheet.png")
+const ENEMY_BLACK_LIGHT_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_light_attack_sheet.png")
+const ENEMY_BLACK_LIGHT_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_light_death_sheet.png")
+const ENEMY_RIFT_SHARD_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_shard_attack_sheet.png")
+const ENEMY_RIFT_SHARD_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_shard_death_sheet.png")
+const ENEMY_BLACK_ARMBAND_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_armband_attack_sheet.png")
+const ENEMY_BLACK_ARMBAND_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_armband_death_sheet.png")
+const ENEMY_SHADOW_BEAST_UNIQUE_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_shadow_beast_unique_attack_sheet.png")
+const ENEMY_SHADOW_BEAST_UNIQUE_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_shadow_beast_unique_death_sheet.png")
+const ENEMY_RIFT_WATCHER_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_watcher_attack_sheet.png")
+const ENEMY_RIFT_WATCHER_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_watcher_death_sheet.png")
+const ENEMY_RIFT_GATEKEEPER_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_gatekeeper_attack_sheet.png")
+const ENEMY_RIFT_GATEKEEPER_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_gatekeeper_death_sheet.png")
 const PLAYER_ACTION_PAUSE := 0.72
 const ENEMY_ACTION_PAUSE := 0.68
 const ENEMY_ATTACK_ANIMATION_DURATION := 0.48
@@ -3132,6 +3152,26 @@ func _enemy_motion_assets(enemy_name: String) -> Dictionary:
 			return _enemy_motion_pair(ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_SHEET, ENEMY_RIFT_FRAGMENT_SMALL_DEATH_SHEET)
 		"작은 그림자":
 			return _enemy_motion_pair(ENEMY_SMALL_SHADOW_ATTACK_SHEET, ENEMY_SMALL_SHADOW_DEATH_SHEET)
+		"낯선 그림자":
+			return _enemy_motion_pair(ENEMY_UNFAMILIAR_SHADOW_ATTACK_SHEET, ENEMY_UNFAMILIAR_SHADOW_DEATH_SHEET)
+		"복도 그림자":
+			return _enemy_motion_pair(ENEMY_HALLWAY_SHADOW_ATTACK_SHEET, ENEMY_HALLWAY_SHADOW_DEATH_SHEET)
+		"떠도는 그림자":
+			return _enemy_motion_pair(ENEMY_WANDERING_SHADOW_ATTACK_SHEET, ENEMY_WANDERING_SHADOW_DEATH_SHEET)
+		"뒤틀린 책상":
+			return _enemy_motion_pair(ENEMY_TWISTED_DESK_ATTACK_SHEET, ENEMY_TWISTED_DESK_DEATH_SHEET)
+		"검은 불빛":
+			return _enemy_motion_pair(ENEMY_BLACK_LIGHT_ATTACK_SHEET, ENEMY_BLACK_LIGHT_DEATH_SHEET)
+		"균열 파편":
+			return _enemy_motion_pair(ENEMY_RIFT_SHARD_ATTACK_SHEET, ENEMY_RIFT_SHARD_DEATH_SHEET)
+		"검은 완장":
+			return _enemy_motion_pair(ENEMY_BLACK_ARMBAND_ATTACK_SHEET, ENEMY_BLACK_ARMBAND_DEATH_SHEET)
+		"그림자 짐승":
+			return _enemy_motion_pair(ENEMY_SHADOW_BEAST_UNIQUE_ATTACK_SHEET, ENEMY_SHADOW_BEAST_UNIQUE_DEATH_SHEET)
+		"균열 감시자":
+			return _enemy_motion_pair(ENEMY_RIFT_WATCHER_ATTACK_SHEET, ENEMY_RIFT_WATCHER_DEATH_SHEET)
+		"균열 문지기":
+			return _enemy_motion_pair(ENEMY_RIFT_GATEKEEPER_ATTACK_SHEET, ENEMY_RIFT_GATEKEEPER_DEATH_SHEET)
 	return {}
 
 
