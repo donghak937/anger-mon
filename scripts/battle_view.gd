@@ -3,7 +3,7 @@ extends Control
 signal battle_finished(victory: bool)
 
 const ROOT_STUDENT_ID := "go_ayoung"
-const BATTLEFIELD_TEXTURE := preload("res://assets/battle/battlefield_morning.png")
+const BATTLEFIELD_TEXTURE := preload("res://assets/battle/image2.png")
 const ENEMY_BEAST_TEXTURE := preload("res://assets/battle/enemy_shadow_beast.png")
 const ENEMY_ELITE_TEXTURE := preload("res://assets/battle/enemy_shadow_elite.png")
 const ENEMY_BOSS_TEXTURE := preload("res://assets/battle/enemy_rift_boss.png")
