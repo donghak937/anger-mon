@@ -1370,8 +1370,8 @@ func _draw_enemy_info_sprite(enemy: Dictionary, panel: Rect2) -> void:
 	var texture: Texture2D = texture_value
 	var source := Rect2(0, 0, texture.get_width(), texture.get_height())
 	var preview_rect := Rect2(
-		panel.position + Vector2(panel.size.x * 0.56, 118.0),
-		Vector2(panel.size.x * 0.32, panel.size.y - 214.0)
+		panel.position + Vector2(panel.size.x * 0.55, 96.0),
+		Vector2(panel.size.x * 0.35, panel.size.y - 184.0)
 	)
 	if preview_rect.size.x <= 0.0 or preview_rect.size.y <= 0.0:
 		return
