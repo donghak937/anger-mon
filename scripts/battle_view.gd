@@ -153,6 +153,8 @@ func _process(delta: float) -> void:
 		needs_redraw = true
 	if _update_skill_hold():
 		needs_redraw = true
+	if _update_unit_hold():
+		needs_redraw = true
 
 	for index: int in range(effects.size() - 1, -1, -1):
 		var effect: Dictionary = effects[index]
