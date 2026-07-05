@@ -54,6 +54,7 @@ const PLAYER_ACTION_PAUSE := 0.72
 const ENEMY_ACTION_PAUSE := 0.68
 const ENEMY_ATTACK_ANIMATION_DURATION := 0.48
 const ENEMY_DEATH_ANIMATION_DURATION := 0.72
+const ENEMY_SPRITE_SCALE := 1.38
 const SKILL_INFO_HOLD_MSEC := 480
 const UNIT_INFO_HOLD_MSEC := 480
 const WAIT_COOLDOWN_REDUCTION := 1
@@ -3132,7 +3133,7 @@ func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistan
 		"shield": 0,
 		"next_attack_bonus_percent": 0,
 		"texture": texture,
-		"sprite_height": sprite_height
+		"sprite_height": sprite_height * ENEMY_SPRITE_SCALE
 	}
 	var motion_assets := _enemy_motion_assets(enemy_name)
 	for key: Variant in motion_assets.keys():
