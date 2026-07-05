@@ -483,7 +483,7 @@ func _draw_enemy_area(font: Font) -> void:
 				texture = attack_pose_value
 				source = Rect2(0, 0, texture.get_width(), texture.get_height())
 		enemy_target_rects[enemy_index] = Rect2(foot - Vector2(sprite_height * 0.58, sprite_height + 62.0), Vector2(sprite_height * 1.16, sprite_height + 154.0))
-		_draw_sprite_region_at_feet(texture, source, draw_foot, sprite_height, true, hit_flash_alpha)
+		_draw_sprite_region_at_feet(texture, source, draw_foot, sprite_height, false, hit_flash_alpha)
 		_draw_enemy_hit_burst(draw_foot, sprite_height, hit_flash_alpha)
 		_draw_enemy_intent(enemy_index, enemy, foot + Vector2(0, -sprite_height - 36.0), font)
 		draw_string(font, foot + Vector2(-88, 26), String(enemy["name"]), HORIZONTAL_ALIGNMENT_CENTER, 176, 15, Color("#f1e6d0"))
@@ -1855,7 +1855,7 @@ func _draw_enemy_death_effect(effect: Dictionary) -> void:
 	var foot: Vector2 = effect.get("to", Vector2.ZERO)
 	var sprite_height := float(effect.get("sprite_height", 150.0)) * lerpf(1.0, 0.86, eased)
 	var draw_foot := foot + Vector2(0.0, 18.0 * eased)
-	_draw_sprite_region_at_feet(texture, source, draw_foot, sprite_height, true, 0.0, Color(1.0, 1.0, 1.0, 1.0 - eased))
+	_draw_sprite_region_at_feet(texture, source, draw_foot, sprite_height, false, 0.0, Color(1.0, 1.0, 1.0, 1.0 - eased))
 
 
 func _draw_attack_effect(effect: Dictionary, font: Font) -> void:
