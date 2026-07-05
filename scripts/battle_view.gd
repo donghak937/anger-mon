@@ -1351,15 +1351,38 @@ func _draw_unit_info_popup(font: Font) -> void:
 	_draw_separator_line(panel.position + Vector2(42, 86), panel.size.x - 84)
 
 	var content_origin := panel.position + Vector2(58, 126)
-	var content_width := panel.size.x - 116
+	var content_width: float = min(270.0, panel.size.x * 0.50)
 	if unit_info_kind == "enemy":
 		_draw_enemy_info_rows(font, unit, content_origin, content_width)
+		_draw_enemy_info_sprite(unit, panel)
 	else:
 		_draw_party_info_rows(font, unit, content_origin, content_width)
 
 	unit_info_confirm_rect = Rect2(panel.position + Vector2((panel.size.x - 220.0) * 0.5, panel.size.y - 68), Vector2(220, 44))
 	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 11), unit_info_confirm_rect)
 	draw_string(font, unit_info_confirm_rect.position + Vector2(0, 30), "확인", HORIZONTAL_ALIGNMENT_CENTER, unit_info_confirm_rect.size.x, 22, Color("#17253a"))
+
+
+func _draw_enemy_info_sprite(enemy: Dictionary, panel: Rect2) -> void:
+	var texture_value: Variant = enemy.get("texture", null)
+	if not texture_value is Texture2D:
+		return
+	var texture: Texture2D = texture_value
+	var source := Rect2(0, 0, texture.get_width(), texture.get_height())
+	var preview_rect := Rect2(
+		panel.position + Vector2(panel.size.x * 0.56, 118.0),
+		Vector2(panel.size.x * 0.32, panel.size.y - 214.0)
+	)
+	if preview_rect.size.x <= 0.0 or preview_rect.size.y <= 0.0:
+		return
+	var max_height_by_width: float = preview_rect.size.x * source.size.y / max(source.size.x, 1.0)
+	var max_sprite_height: float = min(preview_rect.size.y, max_height_by_width)
+	if max_sprite_height <= 0.0:
+		return
+	var min_sprite_height: float = min(116.0, max_sprite_height)
+	var sprite_height: float = clampf(float(enemy.get("sprite_height", 150.0)) * 0.82, min_sprite_height, max_sprite_height)
+	var foot := Vector2(preview_rect.position.x + preview_rect.size.x * 0.5, preview_rect.end.y)
+	_draw_sprite_region_at_feet(texture, source, foot, sprite_height, false)
 
 
 func _draw_party_summary_popup(font: Font, actor: Dictionary) -> void:
