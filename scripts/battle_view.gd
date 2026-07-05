@@ -20,41 +20,47 @@ const ENEMY_BLACK_ARMBAND_TEXTURE := preload("res://assets/battle/enemies/enemy_
 const ENEMY_SHADOW_BEAST_UNIQUE_TEXTURE := preload("res://assets/battle/enemies/enemy_shadow_beast_unique.png")
 const ENEMY_RIFT_WATCHER_TEXTURE := preload("res://assets/battle/enemies/enemy_rift_watcher.png")
 const ENEMY_RIFT_GATEKEEPER_TEXTURE := preload("res://assets/battle/enemies/enemy_rift_gatekeeper.png")
-const ENEMY_BLURRY_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_blurry_shadow_attack_sheet.png")
-const ENEMY_BLURRY_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_blurry_shadow_death_sheet.png")
-const ENEMY_SMALL_RIFT_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_rift_attack_sheet.png")
-const ENEMY_SMALL_RIFT_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_rift_death_sheet.png")
-const ENEMY_FAINT_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_faint_shadow_attack_sheet.png")
-const ENEMY_FAINT_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_faint_shadow_death_sheet.png")
-const ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_fragment_small_attack_sheet.png")
-const ENEMY_RIFT_FRAGMENT_SMALL_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_fragment_small_death_sheet.png")
-const ENEMY_SMALL_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_shadow_attack_sheet.png")
-const ENEMY_SMALL_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_small_shadow_death_sheet.png")
-const ENEMY_UNFAMILIAR_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_unfamiliar_shadow_attack_sheet.png")
-const ENEMY_UNFAMILIAR_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_unfamiliar_shadow_death_sheet.png")
-const ENEMY_HALLWAY_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_hallway_shadow_attack_sheet.png")
-const ENEMY_HALLWAY_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_hallway_shadow_death_sheet.png")
-const ENEMY_WANDERING_SHADOW_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_wandering_shadow_attack_sheet.png")
-const ENEMY_WANDERING_SHADOW_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_wandering_shadow_death_sheet.png")
-const ENEMY_TWISTED_DESK_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_twisted_desk_attack_sheet.png")
-const ENEMY_TWISTED_DESK_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_twisted_desk_death_sheet.png")
-const ENEMY_BLACK_LIGHT_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_light_attack_sheet.png")
-const ENEMY_BLACK_LIGHT_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_light_death_sheet.png")
-const ENEMY_RIFT_SHARD_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_shard_attack_sheet.png")
-const ENEMY_RIFT_SHARD_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_shard_death_sheet.png")
-const ENEMY_BLACK_ARMBAND_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_armband_attack_sheet.png")
-const ENEMY_BLACK_ARMBAND_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_black_armband_death_sheet.png")
-const ENEMY_SHADOW_BEAST_UNIQUE_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_shadow_beast_unique_attack_sheet.png")
-const ENEMY_SHADOW_BEAST_UNIQUE_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_shadow_beast_unique_death_sheet.png")
-const ENEMY_RIFT_WATCHER_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_watcher_attack_sheet.png")
-const ENEMY_RIFT_WATCHER_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_watcher_death_sheet.png")
-const ENEMY_RIFT_GATEKEEPER_ATTACK_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_gatekeeper_attack_sheet.png")
-const ENEMY_RIFT_GATEKEEPER_DEATH_SHEET := preload("res://assets/battle/enemies/motions/enemy_rift_gatekeeper_death_sheet.png")
+const ENEMY_BLURRY_SHADOW_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_blurry_shadow_attack_pose.png")
+const ENEMY_BLURRY_SHADOW_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_blurry_shadow_death_pose.png")
+const ENEMY_SMALL_RIFT_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_small_rift_attack_pose.png")
+const ENEMY_SMALL_RIFT_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_small_rift_death_pose.png")
+const ENEMY_FAINT_SHADOW_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_faint_shadow_attack_pose.png")
+const ENEMY_FAINT_SHADOW_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_faint_shadow_death_pose.png")
+const ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_fragment_small_attack_pose.png")
+const ENEMY_RIFT_FRAGMENT_SMALL_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_fragment_small_death_pose.png")
+const ENEMY_SMALL_SHADOW_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_small_shadow_attack_pose.png")
+const ENEMY_SMALL_SHADOW_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_small_shadow_death_pose.png")
+const ENEMY_UNFAMILIAR_SHADOW_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_unfamiliar_shadow_attack_pose.png")
+const ENEMY_UNFAMILIAR_SHADOW_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_unfamiliar_shadow_death_pose.png")
+const ENEMY_HALLWAY_SHADOW_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_hallway_shadow_attack_pose.png")
+const ENEMY_HALLWAY_SHADOW_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_hallway_shadow_death_pose.png")
+const ENEMY_WANDERING_SHADOW_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_wandering_shadow_attack_pose.png")
+const ENEMY_WANDERING_SHADOW_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_wandering_shadow_death_pose.png")
+const ENEMY_TWISTED_DESK_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_twisted_desk_attack_pose.png")
+const ENEMY_TWISTED_DESK_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_twisted_desk_death_pose.png")
+const ENEMY_BLACK_LIGHT_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_black_light_attack_pose.png")
+const ENEMY_BLACK_LIGHT_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_black_light_death_pose.png")
+const ENEMY_RIFT_SHARD_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_shard_attack_pose.png")
+const ENEMY_RIFT_SHARD_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_shard_death_pose.png")
+const ENEMY_BLACK_ARMBAND_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_black_armband_attack_pose.png")
+const ENEMY_BLACK_ARMBAND_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_black_armband_death_pose.png")
+const ENEMY_SHADOW_BEAST_UNIQUE_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_shadow_beast_unique_attack_pose.png")
+const ENEMY_SHADOW_BEAST_UNIQUE_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_shadow_beast_unique_death_pose.png")
+const ENEMY_RIFT_WATCHER_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_watcher_attack_pose.png")
+const ENEMY_RIFT_WATCHER_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_watcher_death_pose.png")
+const ENEMY_RIFT_GATEKEEPER_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_gatekeeper_attack_pose.png")
+const ENEMY_RIFT_GATEKEEPER_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_gatekeeper_death_pose.png")
 const PLAYER_ACTION_PAUSE := 0.72
 const ENEMY_ACTION_PAUSE := 0.68
 const ENEMY_ATTACK_ANIMATION_DURATION := 0.48
 const ENEMY_DEATH_ANIMATION_DURATION := 0.72
 const ENEMY_SPRITE_SCALE := 1.38
+const ENEMY_ATTACK_POSE_START := 0.16
+const ENEMY_ATTACK_POSE_END := 0.72
+const ENEMY_ATTACK_APPROACH_END := 0.32
+const ENEMY_ATTACK_STRIKE_END := 0.62
+const ENEMY_ATTACK_LUNGE_DISTANCE := 54.0
+const ENEMY_ATTACK_BOB_DISTANCE := 8.0
 const SKILL_INFO_HOLD_MSEC := 480
 const UNIT_INFO_HOLD_MSEC := 480
 const WAIT_COOLDOWN_REDUCTION := 1
@@ -468,14 +474,17 @@ func _draw_enemy_area(font: Font) -> void:
 		var hit_flash_alpha := _enemy_hit_flash_alpha(hit_effect)
 		var source := Rect2(0, 0, texture.get_width(), texture.get_height())
 		var attack_effect := _enemy_attack_effect_for(enemy_index)
-		var attack_sheet_value: Variant = enemy.get("attack_sheet", null)
-		if not attack_effect.is_empty() and attack_sheet_value is Texture2D:
-			texture = attack_sheet_value
+		var draw_foot := foot + hit_offset
+		if not attack_effect.is_empty():
 			var attack_progress := clampf(float(attack_effect.get("age", 0.0)) / max(float(attack_effect.get("duration", ENEMY_ATTACK_ANIMATION_DURATION)), 0.01), 0.0, 0.999)
-			source = _sheet_source_for(texture, int(enemy.get("attack_frame_count", 1)), attack_progress)
+			draw_foot = _enemy_attack_draw_foot(foot, attack_effect) + hit_offset
+			var attack_pose_value: Variant = enemy.get("attack_pose_texture", null)
+			if _enemy_attack_pose_active(attack_progress) and attack_pose_value is Texture2D:
+				texture = attack_pose_value
+				source = Rect2(0, 0, texture.get_width(), texture.get_height())
 		enemy_target_rects[enemy_index] = Rect2(foot - Vector2(sprite_height * 0.58, sprite_height + 62.0), Vector2(sprite_height * 1.16, sprite_height + 154.0))
-		_draw_sprite_region_at_feet(texture, source, foot + hit_offset, sprite_height, true, hit_flash_alpha)
-		_draw_enemy_hit_burst(foot + hit_offset, sprite_height, hit_flash_alpha)
+		_draw_sprite_region_at_feet(texture, source, draw_foot, sprite_height, true, hit_flash_alpha)
+		_draw_enemy_hit_burst(draw_foot, sprite_height, hit_flash_alpha)
 		_draw_enemy_intent(enemy_index, enemy, foot + Vector2(0, -sprite_height - 36.0), font)
 		draw_string(font, foot + Vector2(-88, 26), String(enemy["name"]), HORIZONTAL_ALIGNMENT_CENTER, 176, 15, Color("#f1e6d0"))
 		_draw_enemy_vitals_bar(Rect2(foot + Vector2(-70, 43), Vector2(140, 14)), enemy, font)
@@ -1558,6 +1567,25 @@ func _party_magic_cast_offset(base_foot: Vector2, attack_effect: Dictionary) -> 
 	return Vector2.ZERO
 
 
+func _enemy_attack_draw_foot(base_foot: Vector2, attack_effect: Dictionary) -> Vector2:
+	if not _is_enemy_attack_effect(attack_effect):
+		return base_foot
+	var duration: float = max(float(attack_effect.get("duration", ENEMY_ATTACK_ANIMATION_DURATION)), 0.01)
+	var progress := clampf(float(attack_effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var target: Vector2 = attack_effect.get("to", base_foot)
+	var side := _effect_side_toward_target(base_foot, target)
+	var amount := 0.0
+	if progress < ENEMY_ATTACK_APPROACH_END:
+		amount = _smooth_step(progress / ENEMY_ATTACK_APPROACH_END)
+	elif progress < ENEMY_ATTACK_STRIKE_END:
+		amount = 1.0
+	else:
+		var return_progress := clampf((progress - ENEMY_ATTACK_STRIKE_END) / max(1.0 - ENEMY_ATTACK_STRIKE_END, 0.01), 0.0, 1.0)
+		amount = 1.0 - _smooth_step(return_progress)
+	var bob := -sin(clampf(progress, 0.0, 1.0) * PI) * ENEMY_ATTACK_BOB_DISTANCE
+	return base_foot + Vector2(side * ENEMY_ATTACK_LUNGE_DISTANCE * amount, bob)
+
+
 func _effect_side_toward_target(from: Vector2, to: Vector2) -> float:
 	if to.x < from.x:
 		return -1.0
@@ -1711,8 +1739,16 @@ func _is_party_attack_effect(effect: Dictionary) -> bool:
 	return not effect.is_empty() and String(effect.get("kind", "attack")) == "attack" and int(effect.get("source_party_index", -1)) >= 0
 
 
+func _is_enemy_attack_effect(effect: Dictionary) -> bool:
+	return not effect.is_empty() and String(effect.get("kind", "attack")) == "attack" and int(effect.get("source_enemy_index", -1)) >= 0
+
+
 func _party_attack_pose_active(progress: float) -> bool:
 	return progress >= PARTY_MELEE_STRIKE_START and progress < PARTY_MELEE_STRIKE_END
+
+
+func _enemy_attack_pose_active(progress: float) -> bool:
+	return progress >= ENEMY_ATTACK_POSE_START and progress < ENEMY_ATTACK_POSE_END
 
 
 func _party_magic_cast_pose_active(progress: float) -> bool:
@@ -1767,18 +1803,18 @@ func _draw_sprite_at_feet(texture: Texture2D, foot: Vector2, sprite_height: floa
 	_draw_sprite_region_at_feet(texture, source, foot, sprite_height, flip_h, flash_alpha)
 
 
-func _draw_sprite_region_at_feet(texture: Texture2D, source: Rect2, foot: Vector2, sprite_height: float, flip_h: bool = false, flash_alpha: float = 0.0) -> void:
+func _draw_sprite_region_at_feet(texture: Texture2D, source: Rect2, foot: Vector2, sprite_height: float, flip_h: bool = false, flash_alpha: float = 0.0, modulate: Color = Color(1, 1, 1, 1)) -> void:
 	var sprite_width: float = sprite_height * source.size.x / max(source.size.y, 1.0)
 	var dest := Rect2(foot - Vector2(sprite_width * 0.5, sprite_height), Vector2(sprite_width, sprite_height))
 	if flip_h:
 		draw_set_transform(Vector2(dest.position.x + dest.size.x, dest.position.y), 0.0, Vector2(-1.0, 1.0))
 		var local_dest := Rect2(Vector2.ZERO, dest.size)
-		draw_texture_rect_region(texture, local_dest, source)
+		draw_texture_rect_region(texture, local_dest, source, modulate)
 		if flash_alpha > 0.0:
 			draw_texture_rect_region(texture, local_dest, source, Color(2.4, 2.4, 2.4, flash_alpha))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_texture_rect_region(texture, dest, source)
+		draw_texture_rect_region(texture, dest, source, modulate)
 		if flash_alpha > 0.0:
 			draw_texture_rect_region(texture, dest, source, Color(2.4, 2.4, 2.4, flash_alpha))
 
@@ -1813,12 +1849,13 @@ func _draw_enemy_death_effect(effect: Dictionary) -> void:
 		return
 	var texture: Texture2D = texture_value
 	var duration: float = max(float(effect.get("duration", ENEMY_DEATH_ANIMATION_DURATION)), 0.01)
-	var progress: float = clampf(float(effect.get("age", 0.0)) / duration, 0.0, 0.999)
-	var frame_count := int(effect.get("frame_count", 1))
-	var source := _sheet_source_for(texture, frame_count, progress)
+	var progress: float = clampf(float(effect.get("age", 0.0)) / duration, 0.0, 1.0)
+	var eased := _smooth_step(progress)
+	var source := Rect2(0, 0, texture.get_width(), texture.get_height())
 	var foot: Vector2 = effect.get("to", Vector2.ZERO)
-	var sprite_height := float(effect.get("sprite_height", 150.0))
-	_draw_sprite_region_at_feet(texture, source, foot, sprite_height, true)
+	var sprite_height := float(effect.get("sprite_height", 150.0)) * lerpf(1.0, 0.86, eased)
+	var draw_foot := foot + Vector2(0.0, 18.0 * eased)
+	_draw_sprite_region_at_feet(texture, source, draw_foot, sprite_height, true, 0.0, Color(1.0, 1.0, 1.0, 1.0 - eased))
 
 
 func _draw_attack_effect(effect: Dictionary, font: Font) -> void:
@@ -3135,53 +3172,51 @@ func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistan
 		"texture": texture,
 		"sprite_height": sprite_height * ENEMY_SPRITE_SCALE
 	}
-	var motion_assets := _enemy_motion_assets(enemy_name)
-	for key: Variant in motion_assets.keys():
-		enemy[String(key)] = motion_assets[key]
+	var pose_assets := _enemy_pose_assets(enemy_name)
+	for key: Variant in pose_assets.keys():
+		enemy[String(key)] = pose_assets[key]
 	return enemy
 
 
-func _enemy_motion_assets(enemy_name: String) -> Dictionary:
+func _enemy_pose_assets(enemy_name: String) -> Dictionary:
 	match enemy_name:
 		"흐릿한 그림자":
-			return _enemy_motion_pair(ENEMY_BLURRY_SHADOW_ATTACK_SHEET, ENEMY_BLURRY_SHADOW_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_BLURRY_SHADOW_ATTACK_POSE, ENEMY_BLURRY_SHADOW_DEATH_POSE)
 		"작은 균열":
-			return _enemy_motion_pair(ENEMY_SMALL_RIFT_ATTACK_SHEET, ENEMY_SMALL_RIFT_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_SMALL_RIFT_ATTACK_POSE, ENEMY_SMALL_RIFT_DEATH_POSE)
 		"희미한 그림자":
-			return _enemy_motion_pair(ENEMY_FAINT_SHADOW_ATTACK_SHEET, ENEMY_FAINT_SHADOW_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_FAINT_SHADOW_ATTACK_POSE, ENEMY_FAINT_SHADOW_DEATH_POSE)
 		"균열 조각":
-			return _enemy_motion_pair(ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_SHEET, ENEMY_RIFT_FRAGMENT_SMALL_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_RIFT_FRAGMENT_SMALL_ATTACK_POSE, ENEMY_RIFT_FRAGMENT_SMALL_DEATH_POSE)
 		"작은 그림자":
-			return _enemy_motion_pair(ENEMY_SMALL_SHADOW_ATTACK_SHEET, ENEMY_SMALL_SHADOW_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_SMALL_SHADOW_ATTACK_POSE, ENEMY_SMALL_SHADOW_DEATH_POSE)
 		"낯선 그림자":
-			return _enemy_motion_pair(ENEMY_UNFAMILIAR_SHADOW_ATTACK_SHEET, ENEMY_UNFAMILIAR_SHADOW_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_UNFAMILIAR_SHADOW_ATTACK_POSE, ENEMY_UNFAMILIAR_SHADOW_DEATH_POSE)
 		"복도 그림자":
-			return _enemy_motion_pair(ENEMY_HALLWAY_SHADOW_ATTACK_SHEET, ENEMY_HALLWAY_SHADOW_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_HALLWAY_SHADOW_ATTACK_POSE, ENEMY_HALLWAY_SHADOW_DEATH_POSE)
 		"떠도는 그림자":
-			return _enemy_motion_pair(ENEMY_WANDERING_SHADOW_ATTACK_SHEET, ENEMY_WANDERING_SHADOW_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_WANDERING_SHADOW_ATTACK_POSE, ENEMY_WANDERING_SHADOW_DEATH_POSE)
 		"뒤틀린 책상":
-			return _enemy_motion_pair(ENEMY_TWISTED_DESK_ATTACK_SHEET, ENEMY_TWISTED_DESK_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_TWISTED_DESK_ATTACK_POSE, ENEMY_TWISTED_DESK_DEATH_POSE)
 		"검은 불빛":
-			return _enemy_motion_pair(ENEMY_BLACK_LIGHT_ATTACK_SHEET, ENEMY_BLACK_LIGHT_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_BLACK_LIGHT_ATTACK_POSE, ENEMY_BLACK_LIGHT_DEATH_POSE)
 		"균열 파편":
-			return _enemy_motion_pair(ENEMY_RIFT_SHARD_ATTACK_SHEET, ENEMY_RIFT_SHARD_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_RIFT_SHARD_ATTACK_POSE, ENEMY_RIFT_SHARD_DEATH_POSE)
 		"검은 완장":
-			return _enemy_motion_pair(ENEMY_BLACK_ARMBAND_ATTACK_SHEET, ENEMY_BLACK_ARMBAND_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_BLACK_ARMBAND_ATTACK_POSE, ENEMY_BLACK_ARMBAND_DEATH_POSE)
 		"그림자 짐승":
-			return _enemy_motion_pair(ENEMY_SHADOW_BEAST_UNIQUE_ATTACK_SHEET, ENEMY_SHADOW_BEAST_UNIQUE_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_SHADOW_BEAST_UNIQUE_ATTACK_POSE, ENEMY_SHADOW_BEAST_UNIQUE_DEATH_POSE)
 		"균열 감시자":
-			return _enemy_motion_pair(ENEMY_RIFT_WATCHER_ATTACK_SHEET, ENEMY_RIFT_WATCHER_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_RIFT_WATCHER_ATTACK_POSE, ENEMY_RIFT_WATCHER_DEATH_POSE)
 		"균열 문지기":
-			return _enemy_motion_pair(ENEMY_RIFT_GATEKEEPER_ATTACK_SHEET, ENEMY_RIFT_GATEKEEPER_DEATH_SHEET)
+			return _enemy_pose_pair(ENEMY_RIFT_GATEKEEPER_ATTACK_POSE, ENEMY_RIFT_GATEKEEPER_DEATH_POSE)
 	return {}
 
 
-func _enemy_motion_pair(attack_sheet: Texture2D, death_sheet: Texture2D) -> Dictionary:
+func _enemy_pose_pair(attack_pose: Texture2D, death_pose: Texture2D) -> Dictionary:
 	return {
-		"attack_sheet": attack_sheet,
-		"attack_frame_count": 4,
-		"death_sheet": death_sheet,
-		"death_frame_count": 4
+		"attack_pose_texture": attack_pose,
+		"death_pose_texture": death_pose
 	}
 
 
@@ -3307,8 +3342,8 @@ func _spawn_enemy_death_effect(enemy_index: int, foot: Vector2) -> void:
 	if enemy_index < 0 or enemy_index >= enemies.size():
 		return
 	var enemy: Dictionary = enemies[enemy_index]
-	var death_sheet_value: Variant = enemy.get("death_sheet", null)
-	if not death_sheet_value is Texture2D:
+	var death_pose_value: Variant = enemy.get("death_pose_texture", null)
+	if not death_pose_value is Texture2D:
 		return
 	for index: int in range(effects.size() - 1, -1, -1):
 		var effect: Dictionary = effects[index]
@@ -3317,8 +3352,7 @@ func _spawn_enemy_death_effect(enemy_index: int, foot: Vector2) -> void:
 	effects.append({
 		"kind": "death",
 		"target_enemy_index": enemy_index,
-		"texture": death_sheet_value,
-		"frame_count": int(enemy.get("death_frame_count", 1)),
+		"texture": death_pose_value,
 		"sprite_height": float(enemy.get("sprite_height", 150.0)),
 		"to": foot,
 		"age": 0.0,
