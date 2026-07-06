@@ -93,3 +93,4 @@
 - 2026-07-03 12:17:38: Fix memory leak in scene transition
 - 2026-07-03 20:11:18: Fix memory leak in scene transition
 - 2026-07-06 13:19:25: Fix collision detection bug in Level 1
+- 2026-07-06 13:14:35: Refactor weapon system
