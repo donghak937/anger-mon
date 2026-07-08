@@ -124,6 +124,32 @@ func equipped_costume_id_for_tests() -> String:
 	return equipped_costume_id_go_ayoung
 
 
+func battle_win_count_for_tests() -> int:
+	return battle_win_count
+
+
+func force_defeat_reset_for_tests() -> void:
+	if available_node_ids.is_empty():
+		return
+	battle_win_count = 3
+	cleared_node_ids.append("test_cleared")
+	_add_owned_student("oh_heemin")
+	_add_owned_ayoung_costume("ayoung_kunoichi")
+	equipped_costume_id_go_ayoung = "ayoung_kunoichi"
+	equipped_skill_ids_go_ayoung = PackedStringArray(["kunoichi_shuriken_throw"])
+	student_runtime_states[ROOT_STUDENT_ID] = {
+		"level": 9,
+		"hp": 0,
+		"max_hp": 45,
+		"mp": 0,
+		"max_mp": 8,
+		"attack": 20,
+		"magic": 20
+	}
+	active_battle_node_id = available_node_ids[0]
+	_on_battle_finished(false)
+
+
 func owned_costume_ids_for_tests() -> PackedStringArray:
 	return owned_costume_ids_go_ayoung
 
@@ -825,17 +851,17 @@ func _on_battle_finished(won: bool) -> void:
 
 	var node_id := active_battle_node_id
 	active_battle_node_id = ""
+	if not won:
+		_reset_run_after_defeat()
+		queue_redraw()
+		return
+
 	var node := _node_by_id(node_id)
 	if node.is_empty():
 		return
 
 	_sync_party_state_from_battle()
 	var gained_levels := _level_up_owned_students()
-
-	if not won:
-		field_message = "전투 패배"
-		queue_redraw()
-		return
 	battle_win_count += 1
 
 	if not gained_levels.is_empty():
@@ -849,12 +875,30 @@ func _on_battle_finished(won: bool) -> void:
 
 	if String(node["kind"]) == "boss":
 		_complete_node(node_id, "보스전 승리")
-	else:
-		pending_node_id = node_id
-		reward_mode = "skill"
-		reward_options = _skill_reward_options(int(node["floor"]))
-		field_message = "전투 승리"
+		return
+	pending_node_id = node_id
+	reward_mode = "skill"
+	reward_options = _skill_reward_options(int(node["floor"]))
+	field_message = "전투 승리"
 	queue_redraw()
+
+
+func _reset_run_after_defeat() -> void:
+	pending_node_id = ""
+	reward_mode = ""
+	reward_options.clear()
+	pending_skill_reward.clear()
+	level_up_entries.clear()
+	battle_win_count = 0
+	owned_student_ids = PackedStringArray([ROOT_STUDENT_ID])
+	owned_costume_ids_go_ayoung = PackedStringArray(["basic_uniform"])
+	equipped_costume_id_go_ayoung = "basic_uniform"
+	equipped_skill_ids_go_ayoung = PackedStringArray()
+	student_runtime_states.clear()
+	_init_default_skills()
+	_generate_map()
+	_scroll_to_start()
+	field_message = "처음으로 돌아왔습니다."
 
 
 func _apply_reward_option(index: int) -> void:

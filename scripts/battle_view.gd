@@ -1485,10 +1485,12 @@ func _draw_result(font: Font) -> void:
 	draw_style_box(_style(Color("#fff8ea"), Color("#172033"), 5, 18), panel)
 	draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 1, 12), panel.grow(-12))
 	draw_string(font, panel.position + Vector2(0, 72), "전투 승리" if victory else "전투 패배", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 34, Color("#17253a"))
-	draw_string(font, panel.position + Vector2(0, 112), "계속해서 지도를 진행합니다.", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 15, Color("#52616f"))
+	var result_message := "계속해서 지도를 진행합니다." if victory else "처음부터 다시 시작합니다."
+	draw_string(font, panel.position + Vector2(0, 112), result_message, HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 15, Color("#52616f"))
 	continue_rect = Rect2(panel.position + Vector2(130, 150), Vector2(220, 48))
 	draw_style_box(_style(Color("#dff0ff"), Color("#24466e"), 3, 12), continue_rect)
-	draw_string(font, continue_rect.position + Vector2(0, 32), "계속", HORIZONTAL_ALIGNMENT_CENTER, continue_rect.size.x, 22, Color("#17253a"))
+	var continue_label := "계속" if victory else "처음으로"
+	draw_string(font, continue_rect.position + Vector2(0, 32), continue_label, HORIZONTAL_ALIGNMENT_CENTER, continue_rect.size.x, 22, Color("#17253a"))
 
 
 func _bottom_ui_rect() -> Rect2:

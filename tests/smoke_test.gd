@@ -197,6 +197,28 @@ func _run() -> void:
 			character_view.call("close_menu_for_tests")
 			await process_frame
 
+	if route_map.has_method("force_defeat_reset_for_tests"):
+		route_map.call("force_defeat_reset_for_tests")
+		await process_frame
+		if route_map.has_method("available_node_count_for_tests") and int(route_map.call("available_node_count_for_tests")) <= 0:
+			push_error("ProgressionMap did not restore start nodes after defeat")
+			quit(1)
+			return
+		if route_map.has_method("battle_win_count_for_tests") and int(route_map.call("battle_win_count_for_tests")) != 0:
+			push_error("ProgressionMap did not reset battle win count after defeat")
+			quit(1)
+			return
+		if route_map.has_method("equipped_costume_id_for_tests") and String(route_map.call("equipped_costume_id_for_tests")) != "basic_uniform":
+			push_error("ProgressionMap did not reset equipped costume after defeat")
+			quit(1)
+			return
+		if route_map.has_method("student_data_for_hud"):
+			var reset_student: Dictionary = route_map.call("student_data_for_hud", "go_ayoung")
+			if int(reset_student.get("hp", 0)) <= 0:
+				push_error("ProgressionMap kept defeated HP after reset")
+				quit(1)
+				return
+
 	var ayoung := StudentDatabase.get_student_by_id("go_ayoung")
 	var shadow_step := StudentDatabase.get_skill_by_id(ayoung, "shadow_step")
 	var expected_fixed_damage := int(round((float(ayoung["attack"]) * float(shadow_step["power"]) + float(ayoung["magic"]) * float(shadow_step["power"])) * 0.5))
