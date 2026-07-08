@@ -500,8 +500,9 @@ func _draw_party_area(font: Font) -> void:
 		var draw_foot := _party_draw_foot(foot, index)
 		var hit_height := _party_sprite_height()
 		var hit_width := maxf(150.0, hit_height * 0.62)
-		party_actor_rects[index] = Rect2(draw_foot - Vector2(hit_width * 0.5, hit_height + 22.0), Vector2(hit_width, hit_height + 48.0))
+		party_actor_rects[index] = Rect2(draw_foot - Vector2(hit_width * 0.5, hit_height + 22.0), Vector2(hit_width, hit_height + 86.0))
 		_draw_party_sprite(actor, draw_foot, index)
+		_draw_party_vitals_bar(Rect2(draw_foot + Vector2(-70.0, 18.0), Vector2(140.0, 14.0)), actor, font)
 		if not battle_over:
 			_draw_party_plan_label(index, draw_foot, font)
 
@@ -1677,7 +1678,7 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 		var skill_index := int(plan.get("skill_index", -1))
 		if skill_index >= 0 and skill_index < skills.size():
 			label = String(skills[skill_index].get("name", "스킬"))
-	var rect := Rect2(foot + Vector2(-58, 18), Vector2(116, 28))
+	var rect := Rect2(foot + Vector2(-58, 42), Vector2(116, 28))
 	var selected := index == actor_index
 	draw_style_box(_style(Color("#386bd9") if selected else Color("#fffaf0", 0.95), Color("#64bfff") if selected else Color("#172033"), 2, 10), rect)
 	draw_string(font, rect.position + Vector2(0, 19), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color.WHITE if selected else Color("#17253a"))
@@ -3453,6 +3454,32 @@ func _draw_bar(rect: Rect2, value: int, max_value: int, color: Color) -> void:
 	if max_value > 0:
 		ratio = clampf(float(value) / float(max_value), 0.0, 1.0)
 	draw_rect(Rect2(rect.position, Vector2(rect.size.x * ratio, rect.size.y)), color)
+
+
+func _draw_party_vitals_bar(rect: Rect2, actor: Dictionary, font: Font) -> void:
+	var hp: int = max(0, int(actor.get("hp", 0)))
+	var max_hp: int = max(1, int(actor.get("max_hp", 1)))
+	var shield: int = max(0, int(actor.get("shield", 0)))
+	var scale_max: int = max(max_hp, hp + shield)
+	var hp_width: float = rect.size.x * clampf(float(hp) / float(scale_max), 0.0, 1.0)
+	var shield_width: float = rect.size.x * clampf(float(shield) / float(scale_max), 0.0, 1.0)
+
+	draw_rect(rect, Color("#202733"))
+	draw_rect(Rect2(rect.position, Vector2(hp_width, rect.size.y)), Color("#62c66d"))
+	if shield > 0:
+		draw_rect(Rect2(rect.position + Vector2(hp_width, 0), Vector2(minf(shield_width, rect.size.x - hp_width), rect.size.y)), Color("#4f9ee8"))
+	draw_rect(rect, Color("#fff8ea", 0.26), false, 1.0)
+
+	var hp_text := str(hp) + "/" + str(max_hp)
+	var text_pos := rect.position + Vector2(0, 12)
+	draw_string(font, text_pos + Vector2(1, 1), hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color(0, 0, 0, 0.72))
+	draw_string(font, text_pos, hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color("#fff8ea"))
+	if shield > 0:
+		var shield_text := "+" + str(shield)
+		var shield_width_for_text := 40.0
+		var shield_text_pos := rect.end + Vector2(4, 12)
+		draw_string(font, shield_text_pos + Vector2(1, 1), shield_text, HORIZONTAL_ALIGNMENT_CENTER, shield_width_for_text, 12, Color(0, 0, 0, 0.72))
+		draw_string(font, shield_text_pos, shield_text, HORIZONTAL_ALIGNMENT_CENTER, shield_width_for_text, 12, Color("#dff0ff"))
 
 
 func _draw_enemy_vitals_bar(rect: Rect2, enemy: Dictionary, font: Font) -> void:
