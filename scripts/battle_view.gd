@@ -501,6 +501,7 @@ func _draw_party_area(font: Font) -> void:
 		var hit_height := _party_sprite_height()
 		var hit_width := maxf(150.0, hit_height * 0.62)
 		party_actor_rects[index] = Rect2(draw_foot - Vector2(hit_width * 0.5, hit_height + 22.0), Vector2(hit_width, hit_height + 86.0))
+		_draw_party_ground_shadow(draw_foot, hit_height)
 		_draw_party_sprite(actor, draw_foot, index)
 		_draw_party_vitals_bar(Rect2(draw_foot + Vector2(-70.0, 18.0), Vector2(140.0, 14.0)), actor, font)
 		if not battle_over:
@@ -1531,8 +1532,13 @@ func _party_position(index: int, total: int) -> Vector2:
 	var field_height: float = _bottom_ui_rect().position.y
 	if total <= 1:
 		return Vector2(size.x * 0.24, field_height * 0.70)
-	var x: float = size.x * (0.22 + index * 0.085)
-	var y: float = field_height * (0.54 + index * 0.13)
+	var safe_total: int = max(1, total)
+	var safe_index: int = clampi(index, 0, safe_total - 1)
+	var formation_span: float = minf(0.18, 0.075 * float(safe_total - 1))
+	var step: float = formation_span / float(max(1, safe_total - 1))
+	var y_ratio: float = 0.70 - formation_span * 0.5 + step * float(safe_index)
+	var x: float = size.x * (0.22 + safe_index * 0.085)
+	var y: float = field_height * y_ratio
 	return Vector2(x, y)
 
 
@@ -1682,6 +1688,13 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 	var selected := index == actor_index
 	draw_style_box(_style(Color("#386bd9") if selected else Color("#fffaf0", 0.95), Color("#64bfff") if selected else Color("#172033"), 2, 10), rect)
 	draw_string(font, rect.position + Vector2(0, 19), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color.WHITE if selected else Color("#17253a"))
+
+
+func _draw_party_ground_shadow(foot: Vector2, sprite_height: float) -> void:
+	var shadow_radius: float = clampf(sprite_height * 0.22, 48.0, 72.0)
+	draw_set_transform(foot + Vector2(0.0, -4.0), 0.0, Vector2(1.0, 0.18))
+	draw_circle(Vector2.ZERO, shadow_radius, Color(0.0, 0.0, 0.0, 0.16))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_party_sprite(actor: Dictionary, foot: Vector2, party_index: int) -> void:
