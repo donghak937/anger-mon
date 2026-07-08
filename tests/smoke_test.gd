@@ -58,6 +58,13 @@ func _run() -> void:
 		quit(1)
 		return
 
+	if route_map.has_method("node_preview_detail_for_tests"):
+		var treasure_preview := String(route_map.call("node_preview_detail_for_tests", "treasure"))
+		if treasure_preview.find("획득") < 0:
+			push_error("ProgressionMap node preview did not describe treasure rewards")
+			quit(1)
+			return
+
 	if route_map.has_method("force_skill_reward_for_tests"):
 		var old_first_skill := ""
 		if route_map.has_method("equipped_skill_id_for_tests"):
@@ -219,6 +226,25 @@ func _run() -> void:
 				quit(1)
 				return
 
+	if route_map.has_method("force_boss_clear_for_tests"):
+		route_map.call("force_boss_clear_for_tests")
+		await process_frame
+		if route_map.has_method("run_completed_for_tests") and not bool(route_map.call("run_completed_for_tests")):
+			push_error("ProgressionMap did not enter run-complete state after boss")
+			quit(1)
+			return
+		if route_map.has_method("reset_run_from_clear_for_tests"):
+			route_map.call("reset_run_from_clear_for_tests")
+			await process_frame
+			if route_map.has_method("run_completed_for_tests") and bool(route_map.call("run_completed_for_tests")):
+				push_error("ProgressionMap did not leave run-complete state after restart")
+				quit(1)
+				return
+			if route_map.has_method("available_node_count_for_tests") and int(route_map.call("available_node_count_for_tests")) <= 0:
+				push_error("ProgressionMap did not restore start nodes after clear restart")
+				quit(1)
+				return
+
 	var ayoung := StudentDatabase.get_student_by_id("go_ayoung")
 	var shadow_step := StudentDatabase.get_skill_by_id(ayoung, "shadow_step")
 	var expected_fixed_damage := int(round((float(ayoung["attack"]) * float(shadow_step["power"]) + float(ayoung["magic"]) * float(shadow_step["power"])) * 0.5))
@@ -275,6 +301,11 @@ func _run() -> void:
 
 		if battle_view.has_method("selected_skill_index_for_tests") and int(battle_view.call("selected_skill_index_for_tests")) != -1:
 			push_error("BattleView preselected a skill")
+			quit(1)
+			return
+
+		if battle_view.has_method("battle_status_text_for_tests") and String(battle_view.call("battle_status_text_for_tests")) == "":
+			push_error("BattleView did not expose a battle status prompt")
 			quit(1)
 			return
 

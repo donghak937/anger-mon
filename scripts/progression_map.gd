@@ -51,6 +51,9 @@ var level_up_entries: Array[Dictionary] = []
 var field_message := "경로를 선택하세요."
 var battle_node: Node
 var active_battle_node_id := ""
+var hovered_node_id := ""
+var run_completed := false
+var run_restart_rect := Rect2()
 
 
 func _ready() -> void:
@@ -83,6 +86,22 @@ func available_node_count_for_tests() -> int:
 
 func map_node_count_for_tests() -> int:
 	return map_nodes.size()
+
+
+func run_completed_for_tests() -> bool:
+	return run_completed
+
+
+func force_boss_clear_for_tests() -> void:
+	_complete_node("boss", "보스전 승리")
+
+
+func reset_run_from_clear_for_tests() -> void:
+	_reset_run_to_start("새 경로를 시작합니다.")
+
+
+func node_preview_detail_for_tests(kind: String) -> String:
+	return _node_preview_detail(kind)
 
 
 func force_skill_reward_for_tests() -> void:
@@ -335,6 +354,12 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	if run_completed:
+		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed and run_restart_rect.has_point(event.position):
+			_reset_run_to_start("새 경로를 시작합니다.")
+			queue_redraw()
+		accept_event()
+		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 		_set_scroll(scroll_y + 120.0)
 		accept_event()
@@ -347,6 +372,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		return
 
 	if reward_mode != "":
+		hovered_node_id = ""
 		if event.pressed:
 			if reward_skip_rect.has_point(event.position):
 				_skip_reward()
@@ -366,6 +392,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		drag_active = true
 		drag_last_y = event.position.y
 		drag_distance = 0.0
+		hovered_node_id = ""
 		accept_event()
 		return
 
@@ -378,7 +405,13 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 
 
 func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
-	if not drag_active or reward_mode != "":
+	if reward_mode != "" or run_completed:
+		if hovered_node_id != "":
+			hovered_node_id = ""
+			queue_redraw()
+		return
+	if not drag_active:
+		_set_hovered_node_at(event.position)
 		return
 	var delta_y := event.position.y - drag_last_y
 	drag_last_y = event.position.y
@@ -387,11 +420,26 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	accept_event()
 
 
+func _set_hovered_node_at(position: Vector2) -> void:
+	var next_hover := ""
+	for node_id: Variant in node_rects.keys():
+		var id := String(node_id)
+		var rect: Rect2 = node_rects[node_id]
+		if rect.has_point(position) and _is_node_available(id):
+			next_hover = id
+			break
+	if hovered_node_id == next_hover:
+		return
+	hovered_node_id = next_hover
+	queue_redraw()
+
+
 func _try_activate_node_at(position: Vector2) -> void:
 	for node_id: Variant in node_rects.keys():
 		var id := String(node_id)
 		var rect: Rect2 = node_rects[node_id]
 		if rect.has_point(position) and _is_node_available(id):
+			hovered_node_id = ""
 			_activate_node(id)
 			return
 
@@ -405,8 +453,11 @@ func _draw() -> void:
 	_draw_route_lines()
 	_draw_route_nodes(font)
 	_draw_overlay(font)
+	_draw_node_preview(font)
 	if reward_mode != "":
 		_draw_reward_popup(font)
+	elif run_completed:
+		_draw_run_complete_popup(font)
 
 
 func _draw_backdrop() -> void:
@@ -459,6 +510,11 @@ func _draw_route_nodes(font: Font) -> void:
 		if cleared:
 			symbol = Color(0.22, 0.21, 0.23, 0.58)
 
+		if selected:
+			draw_arc(position, radius + 7.0, 0.0, TAU, 48, Color("#fff8ea", 0.52), 2.2, true)
+		if node_id == hovered_node_id:
+			draw_circle(position, radius + 11.0, Color("#fff8ea", 0.10))
+			draw_arc(position, radius + 11.0, 0.0, TAU, 48, Color("#fff8ea", 0.86), 2.8, true)
 		_draw_symbol(kind, position, radius, symbol, font)
 
 
@@ -536,6 +592,37 @@ func _draw_overlay(font: Font) -> void:
 	var hint := Rect2(size.x - LEGEND_WIDTH - 18, size.y - 62, LEGEND_WIDTH, 38)
 	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.72), Color("#3d4050"), 1, 8), hint)
 	draw_string(font, hint.position + Vector2(0, 25), "드래그 / 휠", HORIZONTAL_ALIGNMENT_CENTER, hint.size.x, 13, Color("#cfc7b8"))
+
+
+func _draw_node_preview(font: Font) -> void:
+	if hovered_node_id == "" or drag_active or reward_mode != "" or run_completed:
+		return
+	var node := _node_by_id(hovered_node_id)
+	if node.is_empty():
+		return
+	var kind := String(node["kind"])
+	var center := _node_screen_position(node, _map_content_rect())
+	var preview_size := Vector2(238.0, 88.0)
+	var position := center + Vector2(30.0, -preview_size.y - 16.0)
+	position.x = clampf(position.x, 18.0, size.x - preview_size.x - 18.0)
+	position.y = clampf(position.y, 86.0, size.y - preview_size.y - 18.0)
+	var rect := Rect2(position, preview_size)
+	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.86), Color("#d6c49d"), 2, 10), rect)
+	draw_style_box(_rounded_style(Color("#fffaf0", 0.96), Color("#7b746a"), 1, 8), rect.grow(-6))
+	draw_string(font, rect.position + Vector2(18, 34), _kind_label(kind), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0, 22, Color("#17253a"))
+	draw_string(font, rect.position + Vector2(18, 62), _node_preview_detail(kind), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0, 14, Color("#52616f"))
+
+
+func _draw_run_complete_popup(font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.06, 0.58))
+	var panel := Rect2((size - Vector2(520.0, 238.0)) * 0.5, Vector2(520.0, 238.0))
+	draw_style_box(_rounded_style(Color("#fff8ea"), Color("#172033"), 5, 18), panel)
+	draw_style_box(_rounded_style(Color("#fffdf6"), Color("#d6c49d"), 1, 12), panel.grow(-12))
+	draw_string(font, panel.position + Vector2(0, 70), "이세계 돌파", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 34, Color("#17253a"))
+	draw_string(font, panel.position + Vector2(0, 112), "나들목고로 돌아갈 길을 열었습니다.", HORIZONTAL_ALIGNMENT_CENTER, panel.size.x, 16, Color("#52616f"))
+	run_restart_rect = Rect2(panel.position + Vector2(150.0, 156.0), Vector2(220.0, 48.0))
+	draw_style_box(_rounded_style(Color("#dff0ff"), Color("#24466e"), 3, 12), run_restart_rect)
+	draw_string(font, run_restart_rect.position + Vector2(0, 32), "처음으로", HORIZONTAL_ALIGNMENT_CENTER, run_restart_rect.size.x, 22, Color("#17253a"))
 
 
 func _draw_reward_popup(font: Font) -> void:
@@ -884,11 +971,18 @@ func _on_battle_finished(won: bool) -> void:
 
 
 func _reset_run_after_defeat() -> void:
+	_reset_run_to_start("처음으로 돌아왔습니다.")
+
+
+func _reset_run_to_start(message: String) -> void:
 	pending_node_id = ""
 	reward_mode = ""
 	reward_options.clear()
 	pending_skill_reward.clear()
 	level_up_entries.clear()
+	hovered_node_id = ""
+	run_completed = false
+	run_restart_rect = Rect2()
 	battle_win_count = 0
 	owned_student_ids = PackedStringArray([ROOT_STUDENT_ID])
 	owned_costume_ids_go_ayoung = PackedStringArray(["basic_uniform"])
@@ -898,7 +992,7 @@ func _reset_run_after_defeat() -> void:
 	_init_default_skills()
 	_generate_map()
 	_scroll_to_start()
-	field_message = "처음으로 돌아왔습니다."
+	field_message = message
 
 
 func _apply_reward_option(index: int) -> void:
@@ -985,6 +1079,13 @@ func _complete_node(node_id: String, message: String) -> void:
 		cleared_node_ids.append(node_id)
 	var node := _node_by_id(node_id)
 	available_node_ids.clear()
+	if node_id == "boss":
+		field_message = message
+		run_completed = true
+		hovered_node_id = ""
+		run_restart_rect = Rect2()
+		queue_redraw()
+		return
 	if not node.is_empty():
 		var children: PackedStringArray = node["children"]
 		for child_id: String in children:
@@ -1425,6 +1526,26 @@ func _kind_label(kind: String) -> String:
 			return "보스"
 		_:
 			return "?"
+
+
+func _node_preview_detail(kind: String) -> String:
+	match kind:
+		"enemy":
+			return "전투 · 승리 시 스킬 보상"
+		"elite":
+			return "강한 전투 · 좋은 보상"
+		"mystery":
+			return "동료, 상자, 통과 중 선택"
+		"shop":
+			return "상점 방문"
+		"treasure":
+			return "코스튬 또는 스킬 획득"
+		"rest":
+			return "휴식 또는 강화"
+		"boss":
+			return "최종 전투"
+		_:
+			return ""
 
 
 func _map_content_rect() -> Rect2:

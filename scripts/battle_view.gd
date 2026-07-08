@@ -237,6 +237,10 @@ func selected_action_for_tests() -> String:
 	return selected_action
 
 
+func battle_status_text_for_tests() -> String:
+	return _battle_status_text()
+
+
 func party_snapshots_after_battle() -> Dictionary:
 	var snapshots := {}
 	for actor: Dictionary in party:
@@ -443,6 +447,8 @@ func _draw() -> void:
 	_draw_party_order_strip(font)
 	_draw_turn_end_button(font)
 	_draw_action_menu(font)
+	_draw_battle_status_banner(font)
+	_draw_log(font)
 
 	if skill_info_popup_open:
 		_draw_skill_info_popup(font)
@@ -1471,12 +1477,32 @@ func _draw_log(font: Font) -> void:
 		return
 
 	var bottom := _bottom_ui_rect()
-	var rect := Rect2(32, bottom.position.y - 54, min(size.x - 64.0, 760.0), 38)
+	var usable_width := size.x - 258.0
+	if battle_over:
+		usable_width = size.x - 64.0
+	var rect := Rect2(32, bottom.position.y - 54, clampf(usable_width, 260.0, 760.0), 38)
 	draw_style_box(_style(Color(0.02, 0.03, 0.06, 0.74), Color("#d6c49d"), 1, 10), rect)
 	var text := ""
 	for line: String in log_lines:
 		text += line + "   "
 	draw_string(font, rect.position + Vector2(16, 25), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 15, Color("#fff8ea"))
+
+
+func _draw_battle_status_banner(font: Font) -> void:
+	var text := _battle_status_text()
+	if text == "" or battle_over:
+		return
+	var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, 16).x
+	var width := clampf(text_width + 48.0, 190.0, minf(430.0, size.x - 48.0))
+	var rect := Rect2(Vector2((size.x - width) * 0.5, 18.0), Vector2(width, 36.0))
+	var fill := Color(0.02, 0.03, 0.06, 0.70)
+	var border := Color("#3d4050")
+	if _all_living_party_planned() and not action_locked:
+		fill = Color("#dff0ff", 0.92)
+		border = Color("#24466e")
+	var text_color := Color("#fff8ea") if fill.a < 0.9 else Color("#17253a")
+	draw_style_box(_style(fill, border, 2, 14), rect)
+	draw_string(font, rect.position + Vector2(0, 24), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 16, text_color)
 
 
 func _draw_result(font: Font) -> void:
@@ -2359,6 +2385,14 @@ func _all_living_party_planned() -> bool:
 	return _first_unplanned_party_index() < 0
 
 
+func _living_party_count() -> int:
+	var count := 0
+	for actor: Dictionary in party:
+		if int(actor.get("hp", 0)) > 0:
+			count += 1
+	return count
+
+
 func _first_unplanned_party_index() -> int:
 	for index: int in range(party.size()):
 		if int(party[index].get("hp", 0)) <= 0:
@@ -2388,6 +2422,28 @@ func _actor_has_turn_plan(index: int) -> bool:
 	if action != "skill":
 		return false
 	return not _planned_skill_for_actor(index).is_empty()
+
+
+func _battle_status_text() -> String:
+	if battle_over:
+		return "전투 종료"
+	if action_locked:
+		return "행동 처리 중"
+	if _target_select_active():
+		var skill := _skill_for_actor(target_select_actor_index, target_select_skill_index)
+		if StudentDatabase.is_area_skill(skill):
+			return "전체 대상"
+		return "대상 선택"
+
+	var living_count := _living_party_count()
+	if living_count <= 0:
+		return "전투 불능"
+	var planned_count := living_count - _unplanned_party_count()
+	if _all_living_party_planned():
+		return "턴 준비 완료"
+	if action_menu_open and action_menu_actor_index >= 0 and action_menu_actor_index < party.size():
+		return String(party[action_menu_actor_index].get("name", "학생")) + " 행동 예약"
+	return "행동 예약 " + str(planned_count) + "/" + str(living_count)
 
 
 func _refresh_enemy_intents() -> void:
