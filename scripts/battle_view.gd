@@ -501,7 +501,7 @@ func _draw_party_area(font: Font) -> void:
 		var hit_height := _party_sprite_height()
 		var hit_width := maxf(150.0, hit_height * 0.62)
 		party_actor_rects[index] = Rect2(draw_foot - Vector2(hit_width * 0.5, hit_height + 22.0), Vector2(hit_width, hit_height + 86.0))
-		_draw_party_ground_shadow(draw_foot, hit_height)
+		_draw_party_ground_shadow(actor, draw_foot, hit_height)
 		_draw_party_sprite(actor, draw_foot, index)
 		_draw_party_vitals_bar(Rect2(draw_foot + Vector2(-70.0, 18.0), Vector2(140.0, 14.0)), actor, font)
 		if not battle_over:
@@ -1690,9 +1690,10 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 	draw_string(font, rect.position + Vector2(0, 19), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color.WHITE if selected else Color("#17253a"))
 
 
-func _draw_party_ground_shadow(foot: Vector2, sprite_height: float) -> void:
+func _draw_party_ground_shadow(actor: Dictionary, foot: Vector2, sprite_height: float) -> void:
 	var shadow_radius: float = clampf(sprite_height * 0.22, 48.0, 72.0)
-	draw_set_transform(foot + Vector2(0.0, -4.0), 0.0, Vector2(1.0, 0.18))
+	var visual_foot_offset: float = sprite_height * clampf(float(actor.get("visual_foot_offset_ratio", 0.0)), 0.0, 0.35)
+	draw_set_transform(foot + Vector2(0.0, -4.0 - visual_foot_offset), 0.0, Vector2(1.0, 0.18))
 	draw_circle(Vector2.ZERO, shadow_radius, Color(0.0, 0.0, 0.0, 0.16))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -2976,6 +2977,7 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"skill_cooldowns": {},
 		"texture": actor_student.get("texture", null),
 		"region": actor_student.get("region", Rect2()),
+		"visual_foot_offset_ratio": _texture_bottom_padding_ratio(actor_student.get("texture", null), actor_student.get("region", Rect2())),
 		"attack_sheet": actor_student.get("attack_sheet", null),
 		"attack_frame_count": int(actor_student.get("attack_frame_count", 0)),
 		"attack_pose_texture": actor_student.get("attack_pose_texture", null),
@@ -2987,6 +2989,28 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"death_frame_count": int(actor_student.get("death_frame_count", 0)),
 		"skills": _equipped_skills(student, ayoung_skill_ids)
 	}
+
+
+func _texture_bottom_padding_ratio(texture_value: Variant, region_value: Variant) -> float:
+	if not texture_value is Texture2D:
+		return 0.0
+	var texture: Texture2D = texture_value
+	var source := Rect2(Vector2.ZERO, Vector2(texture.get_width(), texture.get_height()))
+	if typeof(region_value) == TYPE_RECT2:
+		var region: Rect2 = region_value
+		if region.size.x > 0.0 and region.size.y > 0.0:
+			source = region
+	var image := texture.get_image()
+	if image == null:
+		return 0.0
+	var used_rect_i := image.get_used_rect()
+	if used_rect_i.size.x <= 0 or used_rect_i.size.y <= 0:
+		return 0.0
+	var used_rect := Rect2(used_rect_i.position, used_rect_i.size)
+	var used_in_source := source.intersection(used_rect)
+	if used_in_source.size.y <= 0.0:
+		return 0.0
+	return clampf((source.end.y - used_in_source.end.y) / max(source.size.y, 1.0), 0.0, 0.35)
 
 
 func _equipped_skills(student: Dictionary, ayoung_skill_ids: PackedStringArray) -> Array[Dictionary]:
