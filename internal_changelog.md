@@ -96,3 +96,4 @@
 - 2026-07-06 13:14:35: Refactor weapon system
 - 2026-07-06 13:23:48: Update dependency version
 - 2026-07-07 16:33:00: Clean up unused scripts
+- 2026-07-08 11:01:34: Fix UI scaling on different resolutions
