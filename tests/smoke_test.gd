@@ -279,6 +279,16 @@ func _run() -> void:
 			quit(1)
 			return
 
+		if battle_view.has_method("sfx_stream_count_for_tests") and int(battle_view.call("sfx_stream_count_for_tests")) < 9:
+			push_error("BattleView did not load the expected SFX streams")
+			quit(1)
+			return
+
+		if battle_view.has_method("sfx_player_count_for_tests") and int(battle_view.call("sfx_player_count_for_tests")) < 4:
+			push_error("BattleView did not prepare enough SFX players")
+			quit(1)
+			return
+
 		if battle_view.has_method("party_count_for_tests") and int(battle_view.call("party_count_for_tests")) < 1:
 			push_error("BattleView has no party")
 			quit(1)

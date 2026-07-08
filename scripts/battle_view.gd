@@ -50,6 +50,17 @@ const ENEMY_RIFT_WATCHER_ATTACK_POSE := preload("res://assets/battle/enemies/pos
 const ENEMY_RIFT_WATCHER_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_watcher_death_pose.png")
 const ENEMY_RIFT_GATEKEEPER_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_gatekeeper_attack_pose.png")
 const ENEMY_RIFT_GATEKEEPER_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_gatekeeper_death_pose.png")
+const SFX_FILES := {
+	"ui_select": "res://assets/audio/sfx/ui_select.wav",
+	"attack": "res://assets/audio/sfx/attack.wav",
+	"magic": "res://assets/audio/sfx/magic.wav",
+	"hit": "res://assets/audio/sfx/hit.wav",
+	"guard": "res://assets/audio/sfx/guard.wav",
+	"support": "res://assets/audio/sfx/support.wav",
+	"death": "res://assets/audio/sfx/death.wav",
+	"victory": "res://assets/audio/sfx/victory.wav",
+	"defeat": "res://assets/audio/sfx/defeat.wav"
+}
 const PLAYER_ACTION_PAUSE := 0.72
 const ENEMY_ACTION_PAUSE := 0.68
 const ENEMY_ATTACK_ANIMATION_DURATION := 0.48
@@ -138,12 +149,134 @@ var party_order_dragging := false
 var action_menu_open := false
 var action_menu_actor_index := -1
 var action_menu_rect := Rect2()
+var sfx_streams: Dictionary = {}
+var sfx_players: Array[AudioStreamPlayer] = []
+var sfx_player_index := 0
 
 
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_load_sfx_streams()
+	_setup_sfx_players()
 	set_process(false)
+
+
+func _load_sfx_streams() -> void:
+	if not sfx_streams.is_empty():
+		return
+	for sfx_name: String in SFX_FILES.keys():
+		var stream := _load_wav_stream(String(SFX_FILES[sfx_name]))
+		if stream != null:
+			sfx_streams[sfx_name] = stream
+
+
+func _load_wav_stream(path: String) -> AudioStreamWAV:
+	if not FileAccess.file_exists(path):
+		return null
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.size() < 44:
+		return null
+	if _bytes_ascii(bytes, 0, 4) != "RIFF" or _bytes_ascii(bytes, 8, 4) != "WAVE":
+		return null
+
+	var channels := 1
+	var sample_rate := 44100
+	var bits_per_sample := 16
+	var data_start := -1
+	var data_size := 0
+	var offset := 12
+	while offset + 8 <= bytes.size():
+		var chunk_id := _bytes_ascii(bytes, offset, 4)
+		var chunk_size := _read_u32_le(bytes, offset + 4)
+		var chunk_data := offset + 8
+		if chunk_id == "fmt " and chunk_data + 16 <= bytes.size():
+			if _read_u16_le(bytes, chunk_data) != 1:
+				return null
+			channels = _read_u16_le(bytes, chunk_data + 2)
+			sample_rate = _read_u32_le(bytes, chunk_data + 4)
+			bits_per_sample = _read_u16_le(bytes, chunk_data + 14)
+		elif chunk_id == "data":
+			data_start = chunk_data
+			data_size = mini(chunk_size, bytes.size() - chunk_data)
+			break
+		offset = chunk_data + chunk_size + int(chunk_size % 2)
+
+	if data_start < 0 or data_size <= 0 or bits_per_sample != 16:
+		return null
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = channels > 1
+	stream.data = bytes.slice(data_start, data_start + data_size)
+	return stream
+
+
+func _bytes_ascii(bytes: PackedByteArray, start: int, length: int) -> String:
+	if start < 0 or start + length > bytes.size():
+		return ""
+	return bytes.slice(start, start + length).get_string_from_ascii()
+
+
+func _read_u16_le(bytes: PackedByteArray, offset: int) -> int:
+	if offset + 1 >= bytes.size():
+		return 0
+	return int(bytes[offset]) | (int(bytes[offset + 1]) << 8)
+
+
+func _read_u32_le(bytes: PackedByteArray, offset: int) -> int:
+	if offset + 3 >= bytes.size():
+		return 0
+	return int(bytes[offset]) | (int(bytes[offset + 1]) << 8) | (int(bytes[offset + 2]) << 16) | (int(bytes[offset + 3]) << 24)
+
+
+func _setup_sfx_players() -> void:
+	if not sfx_players.is_empty():
+		return
+	for index: int in range(6):
+		var player := AudioStreamPlayer.new()
+		player.name = "SfxPlayer" + str(index + 1)
+		player.bus = "Master"
+		player.volume_db = -7.0
+		add_child(player)
+		sfx_players.append(player)
+
+
+func _play_sfx(name: String) -> void:
+	if sfx_streams.is_empty():
+		_load_sfx_streams()
+	var stream_value: Variant = sfx_streams.get(name, null)
+	if not stream_value is AudioStream:
+		return
+	if sfx_players.is_empty():
+		_setup_sfx_players()
+	if sfx_players.is_empty():
+		return
+	var player := sfx_players[sfx_player_index % sfx_players.size()]
+	sfx_player_index = (sfx_player_index + 1) % sfx_players.size()
+	player.stop()
+	player.stream = stream_value
+	player.play()
+
+
+func _play_sfx_delayed(name: String, delay: float) -> void:
+	if delay > 0.0:
+		await get_tree().create_timer(delay).timeout
+	if not is_inside_tree():
+		return
+	_play_sfx(name)
+
+
+func _attack_sfx_name(damage_type: String) -> String:
+	return "magic" if damage_type == "마법" else "attack"
+
+
+func _hit_sfx_delay(damage_type: String, source_party_index: int, source_enemy_index: int) -> float:
+	if source_party_index >= 0:
+		return PARTY_MAGIC_RELEASE_PEAK if damage_type == "마법" else PARTY_MELEE_STRIKE_START
+	if source_enemy_index >= 0:
+		return ENEMY_ATTACK_STRIKE_END * ENEMY_ATTACK_ANIMATION_DURATION
+	return 0.08
 
 
 func _process(delta: float) -> void:
@@ -237,6 +370,14 @@ func selected_action_for_tests() -> String:
 	return selected_action
 
 
+func sfx_stream_count_for_tests() -> int:
+	return sfx_streams.size()
+
+
+func sfx_player_count_for_tests() -> int:
+	return sfx_players.size()
+
+
 func battle_status_text_for_tests() -> String:
 	return _battle_status_text()
 
@@ -317,6 +458,7 @@ func _gui_input(event: InputEvent) -> void:
 
 	if battle_over:
 		if mouse_event.pressed and continue_rect.has_point(mouse_event.position):
+			_play_sfx("ui_select")
 			_close_battle()
 		accept_event()
 		return
@@ -448,7 +590,6 @@ func _draw() -> void:
 	_draw_turn_end_button(font)
 	_draw_action_menu(font)
 	_draw_battle_status_banner(font)
-	_draw_log(font)
 
 	if skill_info_popup_open:
 		_draw_skill_info_popup(font)
@@ -1149,6 +1290,7 @@ func _start_target_select(actor_slot: int, skill_index: int, position: Vector2) 
 	target_select_actor_index = actor_slot
 	target_select_skill_index = skill_index
 	target_select_position = position
+	_play_sfx("ui_select")
 
 
 func _reset_target_select() -> void:
@@ -2269,6 +2411,7 @@ func _set_planned_skill_target(planning_actor_index: int, skill_index: int, targ
 		"target_index": target_index
 	}
 	_mark_actor_in_order(planning_actor_index)
+	_play_sfx("ui_select")
 	return true
 
 
@@ -2295,6 +2438,7 @@ func _set_planned_wait(index: int) -> void:
 		"target_index": -1
 	}
 	_mark_actor_in_order(index)
+	_play_sfx("ui_select")
 
 
 func _set_planned_target(enemy_index: int) -> void:
@@ -2680,6 +2824,7 @@ func _apply_wait_action(user_index: int) -> void:
 	var reduced := _reduce_actor_cooldowns(user_index, WAIT_COOLDOWN_REDUCTION)
 	var label := "쿨타임 -" + str(reduced) if reduced > 0 else "대기"
 	_spawn_support_effect(_party_position(user_index, party.size()), label)
+	_play_sfx("support")
 	_push_log(String(actor["name"]) + " · 대기")
 
 
@@ -2735,10 +2880,11 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 		extra_log.append("방어 -" + str(broken))
 
 	var shield := int(enemy.get("shield", 0))
+	var blocked_damage := 0
 	if shield > 0 and not bool(StudentDatabase.skill_utility(skill, "pierce_shield", false)):
-		var blocked: int = min(shield, damage)
-		damage -= blocked
-		enemy["shield"] = shield - blocked
+		blocked_damage = min(shield, damage)
+		damage -= blocked_damage
+		enemy["shield"] = shield - blocked_damage
 	elif shield > 0:
 		extra_log.append("방어 무시")
 
@@ -2757,6 +2903,8 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 			extra_log.append("쿨타임 -" + str(reduced))
 	actor = party[user_index]
 
+	_play_sfx(_attack_sfx_name(damage_type))
+	_play_sfx_delayed("guard" if blocked_damage > 0 else "hit", _hit_sfx_delay(damage_type, user_index, -1))
 	_spawn_attack_effect(from_position, target_position, damage, damage_type, relation, user_index, -1, target_index)
 	if enemy_was_alive and int(enemy.get("hp", 0)) <= 0:
 		_spawn_enemy_death_effect(target_index, target_position)
@@ -2782,6 +2930,7 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 	var total_damage := 0
 	var hit_count := 0
 	var shield_broken_total := 0
+	var shield_blocked_total := 0
 	var pierced_shield := false
 	for slot: int in range(alive_before.size()):
 		var current_target_index: int = alive_before[slot]
@@ -2805,6 +2954,7 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 			var blocked: int = min(shield, damage)
 			damage -= blocked
 			enemy["shield"] = shield - blocked
+			shield_blocked_total += blocked
 		elif shield > 0:
 			pierced_shield = true
 
@@ -2821,6 +2971,8 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 	if hit_count <= 0:
 		return
 
+	_play_sfx(_attack_sfx_name(damage_type))
+	_play_sfx_delayed("guard" if shield_blocked_total > 0 else "hit", _hit_sfx_delay(damage_type, user_index, -1))
 	actor = party[user_index]
 	var extra_log := PackedStringArray()
 	extra_log.append("전체 " + str(hit_count) + "명")
@@ -2850,6 +3002,7 @@ func _apply_support_skill(user_index: int, skill: Dictionary, target_index: int 
 	var actor: Dictionary = party[user_index]
 	var target: Dictionary = party[target_index]
 	var target_name := String(target.get("name", "아군"))
+	_play_sfx("support")
 	match String(skill.get("effect_type", "shield")):
 		"heal":
 			var heal := int(skill.get("heal", 14))
@@ -2922,6 +3075,7 @@ func _enemy_turn_sequence() -> void:
 			enemy["last_intent_kind"] = kind
 			enemies[enemy_index] = enemy
 			_spawn_support_effect(_enemy_position(enemy_slot, alive_enemies.size()), "방어 +" + str(guard_value))
+			_play_sfx("guard")
 			_push_log(String(enemy["name"]) + " 방어 +" + str(guard_value))
 		elif kind == "charge":
 			var bonus := int(intent.get("value", 50))
@@ -2930,6 +3084,7 @@ func _enemy_turn_sequence() -> void:
 			enemy["last_intent_kind"] = kind
 			enemies[enemy_index] = enemy
 			_spawn_support_effect(_enemy_position(enemy_slot, alive_enemies.size()), "공격 +" + str(bonus) + "%")
+			_play_sfx("support")
 			_push_log(String(enemy["name"]) + " 힘 모으기")
 		else:
 			var damage := int(intent.get("value", enemy.get("attack", 1)))
@@ -2942,10 +3097,11 @@ func _enemy_turn_sequence() -> void:
 			if int(enemy.get("next_attack_bonus_percent", 0)) > 0:
 				enemy["next_attack_bonus_percent"] = 0
 			var shield := int(target.get("shield", 0))
+			var blocked_damage := 0
 			if shield > 0:
-				var blocked: int = min(shield, damage)
-				damage -= blocked
-				target["shield"] = shield - blocked
+				blocked_damage = min(shield, damage)
+				damage -= blocked_damage
+				target["shield"] = shield - blocked_damage
 			var reduction := int(target.get("damage_reduction_percent", 0))
 			if reduction > 0:
 				damage = max(0, int(ceil(float(damage) * (100.0 - float(reduction)) / 100.0)))
@@ -2955,6 +3111,8 @@ func _enemy_turn_sequence() -> void:
 			enemy["last_intent_kind"] = kind
 			enemies[enemy_index] = enemy
 			var damage_type := String(intent.get("damage_type", "물리"))
+			_play_sfx(_attack_sfx_name(damage_type))
+			_play_sfx_delayed("guard" if blocked_damage > 0 else "hit", _hit_sfx_delay(damage_type, -1, enemy_index))
 			_spawn_attack_effect(_enemy_position(enemy_slot, alive_enemies.size()), _party_position(target_index, party.size()), damage, damage_type, "normal", -1, target_index, -1, enemy_index)
 			if was_alive and int(target["hp"]) <= 0:
 				_spawn_death_effect(target_index)
@@ -2980,6 +3138,7 @@ func _finish_battle(result: bool) -> void:
 	battle_over = true
 	victory = result
 	action_locked = false
+	_play_sfx("victory" if result else "defeat")
 	_push_log("승리" if result else "패배")
 	queue_redraw()
 
@@ -3479,6 +3638,7 @@ func _spawn_enemy_death_effect(enemy_index: int, foot: Vector2) -> void:
 		"age": 0.0,
 		"duration": ENEMY_DEATH_ANIMATION_DURATION
 	})
+	_play_sfx_delayed("death", 0.08)
 	set_process(true)
 	queue_redraw()
 
@@ -3494,6 +3654,7 @@ func _spawn_death_effect(party_index: int) -> void:
 		"age": 0.0,
 		"duration": PARTY_DEATH_ANIMATION_DURATION
 	})
+	_play_sfx_delayed("death", 0.08)
 	set_process(true)
 	queue_redraw()
 
