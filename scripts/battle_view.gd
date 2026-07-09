@@ -1347,18 +1347,26 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	var icon_alpha := 0.96 if ready else 0.42
 	var cooldown := StudentDatabase.skill_cooldown(skill)
 	var remaining := _skill_cooldown_remaining(actor, skill)
-	if cooldown > 0 or remaining > 0:
-		var cooldown_rect := Rect2(card.position + Vector2(8.0, 8.0), Vector2(22.0, 22.0))
-		_draw_skill_icon(SKILL_ICON_COOLDOWN, cooldown_rect, Color(1, 1, 1, icon_alpha))
-		var cooldown_text := str(remaining if remaining > 0 else cooldown)
-		var cooldown_color := Color("#b06f26") if ready else Color("#747b86")
-		draw_string(font, cooldown_rect.position + Vector2(21.0, 17.0), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, cooldown_color)
 
 	var custom_icon := _skill_custom_icon(skill)
 	if custom_icon != null:
-		var art_rect := Rect2(card.position + Vector2(6.0, 4.0), Vector2(card.size.x - 12.0, card.size.y - 38.0))
+		var art_rect := Rect2(card.position + Vector2(8.0, 10.0), Vector2(card.size.x - 16.0, card.size.y - 47.0))
 		draw_style_box(_style(Color("#ffffff", 0.66 if ready else 0.28), Color(1, 1, 1, 0), 0, 5), art_rect)
 		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
+
+		if cooldown > 0 or remaining > 0:
+			var custom_cooldown_rect := Rect2(card.position + Vector2(8.0, 8.0), Vector2(22.0, 22.0))
+			draw_style_box(_style(Color("#fffaf0", 0.78 if ready else 0.38), Color("#172033", 0.24), 1, 6), custom_cooldown_rect.grow(2.0))
+			_draw_skill_icon(SKILL_ICON_COOLDOWN, custom_cooldown_rect, Color(1, 1, 1, icon_alpha))
+			var custom_cooldown_text := str(remaining if remaining > 0 else cooldown)
+			var custom_cooldown_color := Color("#7b5627") if ready else Color("#747b86")
+			draw_string(font, custom_cooldown_rect.position + Vector2(21.0, 17.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, custom_cooldown_color)
+
+		var custom_type_icon := _skill_type_icon(skill)
+		if custom_type_icon != null:
+			var custom_type_rect := Rect2(card.position + Vector2(card.size.x - 34.0, 8.0), Vector2(26.0, 26.0))
+			draw_style_box(_style(Color("#fffaf0", 0.78 if ready else 0.38), Color("#172033", 0.24), 1, 7), custom_type_rect.grow(2.0))
+			_draw_skill_icon(custom_type_icon, custom_type_rect, Color(1, 1, 1, icon_alpha))
 
 		var label_rect := Rect2(card.position + Vector2(7.0, card.size.y - 31.0), Vector2(card.size.x - 14.0, 24.0))
 		draw_style_box(_style(Color("#fffdf6", 0.88 if ready else 0.58), Color(1, 1, 1, 0), 0, 5), label_rect)
@@ -1369,6 +1377,13 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		if not ready:
 			draw_style_box(_style(Color("#071526", 0.30), Color(1, 1, 1, 0), 0, 7), card.grow(-4))
 		return
+
+	if cooldown > 0 or remaining > 0:
+		var cooldown_rect := Rect2(card.position + Vector2(8.0, 8.0), Vector2(22.0, 22.0))
+		_draw_skill_icon(SKILL_ICON_COOLDOWN, cooldown_rect, Color(1, 1, 1, icon_alpha))
+		var cooldown_text := str(remaining if remaining > 0 else cooldown)
+		var cooldown_color := Color("#b06f26") if ready else Color("#747b86")
+		draw_string(font, cooldown_rect.position + Vector2(21.0, 17.0), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, cooldown_color)
 
 	var type_icon := _skill_type_icon(skill)
 	if type_icon != null:
