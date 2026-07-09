@@ -50,6 +50,12 @@ const ENEMY_RIFT_WATCHER_ATTACK_POSE := preload("res://assets/battle/enemies/pos
 const ENEMY_RIFT_WATCHER_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_watcher_death_pose.png")
 const ENEMY_RIFT_GATEKEEPER_ATTACK_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_gatekeeper_attack_pose.png")
 const ENEMY_RIFT_GATEKEEPER_DEATH_POSE := preload("res://assets/battle/enemies/poses/enemy_rift_gatekeeper_death_pose.png")
+const SKILL_ICON_PHYSICAL := preload("res://assets/ui/skill_icons/physical.png")
+const SKILL_ICON_MAGIC := preload("res://assets/ui/skill_icons/magic.png")
+const SKILL_ICON_FIXED := preload("res://assets/ui/skill_icons/fixed.png")
+const SKILL_ICON_DEFENSE := preload("res://assets/ui/skill_icons/defense.png")
+const SKILL_ICON_WEAKEN := preload("res://assets/ui/skill_icons/weaken.png")
+const SKILL_ICON_COOLDOWN := preload("res://assets/ui/skill_icons/cooldown.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -383,6 +389,14 @@ func selected_skill_index_for_tests() -> int:
 
 func selected_action_for_tests() -> String:
 	return selected_action
+
+
+func open_action_menu_for_tests(index: int = 0) -> void:
+	_open_action_menu(index)
+
+
+func select_skill_for_tests(index: int, actor_slot: int = 0) -> void:
+	_select_skill_for_actor(actor_slot, index)
 
 
 func sfx_stream_count_for_tests() -> int:
@@ -1172,11 +1186,19 @@ func _open_action_menu(index: int) -> void:
 		return
 	if int(party[index].get("hp", 0)) <= 0:
 		return
+	var keep_skill_index := -1
+	if index == actor_index and selected_action == "skill":
+		var selected_skill := _skill_for_actor(index, selected_skill_index)
+		if not selected_skill.is_empty() and _skill_is_ready(party[index], selected_skill):
+			keep_skill_index = selected_skill_index
 	_select_actor(index)
 	_close_unit_info()
 	action_menu_actor_index = index
 	action_menu_open = true
-	if selected_skill_index < 0:
+	if keep_skill_index >= 0:
+		selected_action = "skill"
+		selected_skill_index = keep_skill_index
+	elif selected_skill_index < 0:
 		var first_ready := _first_ready_skill_index(party[index])
 		if first_ready >= 0:
 			selected_action = "skill"
@@ -1259,6 +1281,37 @@ func _draw_action_menu_status_bar(font: Font, rect: Rect2, label: String, value:
 	draw_string(font, rect.position + Vector2(0, 15), value_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x, 13, Color("#52616f"))
 
 
+func _skill_type_icon(skill: Dictionary) -> Texture2D:
+	match String(skill.get("damage_type", "보조")):
+		"물리":
+			return SKILL_ICON_PHYSICAL
+		"마법":
+			return SKILL_ICON_MAGIC
+		"고정":
+			return SKILL_ICON_FIXED
+		"보조":
+			match String(skill.get("effect_type", "shield")):
+				"mp_restore":
+					return SKILL_ICON_COOLDOWN
+				"damage_bonus":
+					return SKILL_ICON_WEAKEN
+				_:
+					return SKILL_ICON_DEFENSE
+	return SKILL_ICON_FIXED
+
+
+func _draw_skill_icon(texture: Texture2D, rect: Rect2, modulate: Color = Color.WHITE) -> void:
+	if texture == null or rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return
+	var texture_size := Vector2(texture.get_width(), texture.get_height())
+	if texture_size.x <= 0.0 or texture_size.y <= 0.0:
+		return
+	var scale: float = minf(rect.size.x / texture_size.x, rect.size.y / texture_size.y)
+	var draw_size := texture_size * scale
+	var draw_pos := rect.position + (rect.size - draw_size) * 0.5
+	draw_texture_rect(texture, Rect2(draw_pos, draw_size), false, modulate)
+
+
 func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
 	var card := rect
 	if selected:
@@ -1274,10 +1327,21 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	draw_style_box(_style(fill, border, 4 if selected else 3, 7), card)
 	draw_style_box(_style(Color(type_color, 0.13 if ready else 0.05), Color(1, 1, 1, 0), 0, 6), card.grow(-7))
 
-	var cooldown_text := _skill_cooldown_label(actor, skill)
-	var cost_color := type_text_color if ready else Color("#747b86")
-	draw_string(font, card.position + Vector2(8, 22), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 16, 16, cost_color)
-	draw_string(font, card.position + Vector2(card.size.x - 38.0, 22), damage_type.substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 30, 13, Color("#52616f") if ready else Color("#8a8d94"))
+	var icon_alpha := 0.96 if ready else 0.42
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	var remaining := _skill_cooldown_remaining(actor, skill)
+	if cooldown > 0 or remaining > 0:
+		var cooldown_rect := Rect2(card.position + Vector2(8.0, 8.0), Vector2(22.0, 22.0))
+		_draw_skill_icon(SKILL_ICON_COOLDOWN, cooldown_rect, Color(1, 1, 1, icon_alpha))
+		var cooldown_text := str(remaining if remaining > 0 else cooldown)
+		var cooldown_color := Color("#b06f26") if ready else Color("#747b86")
+		draw_string(font, cooldown_rect.position + Vector2(21.0, 17.0), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, cooldown_color)
+
+	var type_icon := _skill_type_icon(skill)
+	if type_icon != null:
+		var type_rect := Rect2(card.position + Vector2(card.size.x - 34.0, 8.0), Vector2(26.0, 26.0))
+		draw_style_box(_style(Color("#fffaf0", 0.76 if ready else 0.38), Color("#172033", 0.30), 1, 7), type_rect.grow(2.0))
+		_draw_skill_icon(type_icon, type_rect, Color(1, 1, 1, icon_alpha))
 
 	var icon_text := String(skill.get("icon", "◆"))
 	var icon_color := type_text_color if ready else Color("#747b86")

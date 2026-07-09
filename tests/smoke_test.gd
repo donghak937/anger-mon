@@ -469,6 +469,16 @@ func _run() -> void:
 			quit(1)
 			return
 
+		if battle_view.has_method("open_action_menu_for_tests") and battle_view.has_method("select_skill_for_tests"):
+			battle_view.call("open_action_menu_for_tests", 0)
+			battle_view.call("select_skill_for_tests", 2, 0)
+			battle_view.call("open_action_menu_for_tests", 0)
+			await process_frame
+			if battle_view.has_method("selected_skill_index_for_tests") and int(battle_view.call("selected_skill_index_for_tests")) != 2:
+				push_error("BattleView reset the selected skill when reopening the same actor")
+				quit(1)
+				return
+
 		if battle_view.has_method("party_snapshots_after_battle"):
 			var snapshots: Dictionary = battle_view.call("party_snapshots_after_battle")
 			var snapshot: Dictionary = snapshots.get("go_ayoung", {})
