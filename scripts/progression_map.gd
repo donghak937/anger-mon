@@ -763,24 +763,26 @@ func _reward_popup_subtitle() -> String:
 
 
 func _draw_shop_page(font: Font) -> void:
-	var page_size := Vector2(min(size.x - 70.0, 980.0), min(size.y - 64.0, 620.0))
+	var page_size := Vector2(min(size.x - 70.0, 1080.0), min(size.y - 64.0, 650.0))
 	var page := Rect2((size - page_size) * 0.5, page_size)
-	draw_style_box(_rounded_style(Color("#f7f0df"), Color("#172033"), 5, 16), page)
-	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#d2bf94"), 1, 11), page.grow(-12))
+	_draw_shop_cloth(page, font)
 
-	var header := Rect2(page.position + Vector2(28, 24), Vector2(page.size.x - 56, 76))
-	draw_style_box(_rounded_style(Color("#26354f"), Color("#d6c49d"), 2, 10), header)
-	draw_string(font, header.position + Vector2(24, 49), "상점", HORIZONTAL_ALIGNMENT_LEFT, 200, 30, Color("#fff8ea"))
-	draw_string(font, header.position + Vector2(160, 49), "필요한 물건만 사고 바로 다음 경로로 이동합니다.", HORIZONTAL_ALIGNMENT_LEFT, header.size.x - 390, 15, Color("#d7dfec"))
-	var gold_rect := Rect2(header.end - Vector2(210, 56), Vector2(180, 36))
-	draw_style_box(_rounded_style(Color("#fff4bf"), Color("#8f7640"), 2, 10), gold_rect)
-	draw_string(font, gold_rect.position + Vector2(0, 25), "골드 " + str(gold), HORIZONTAL_ALIGNMENT_CENTER, gold_rect.size.x, 18, Color("#453314"))
+	var header := Rect2(page.position + Vector2(34, 22), Vector2(page.size.x - 68, 62))
+	draw_style_box(_rounded_style(Color("#1d3442"), Color("#0f1c24"), 2, 8), header)
+	draw_string(font, header.position + Vector2(22, 42), "상점", HORIZONTAL_ALIGNMENT_LEFT, 190, 29, Color("#fff6dd"))
+	draw_string(font, header.position + Vector2(124, 40), "필요한 것만 챙기고 바로 다음 경로로 이동합니다.", HORIZONTAL_ALIGNMENT_LEFT, header.size.x - 360, 15, Color("#cddfd9"))
+	_draw_gold_purse(Rect2(header.end - Vector2(206, 48), Vector2(176, 34)), font)
 
-	var grid := Rect2(page.position + Vector2(32, 122), Vector2(page.size.x - 64, page.size.y - 204))
-	var columns := 2
+	var bubble := Rect2(page.position + Vector2(34, 114), Vector2(186, 104))
+	_draw_shopkeeper_bubble(bubble, font)
+
+	var grid := Rect2(page.position + Vector2(244, 112), Vector2(page.size.x - 282, page.size.y - 190))
+	var columns := 3 if page.size.x >= 920.0 else 2
 	var gap := 16.0
 	var card_width := (grid.size.x - gap) / float(columns)
-	var card_height := 118.0
+	if columns == 3:
+		card_width = (grid.size.x - gap * 2.0) / 3.0
+	var card_height := 158.0 if columns == 3 else 128.0
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
 		var column := index % columns
@@ -791,28 +793,139 @@ func _draw_shop_page(font: Font) -> void:
 		option_rects.append(rect)
 		_draw_shop_item(option, rect, font)
 
-	reward_skip_rect = Rect2(page.position + Vector2(page.size.x - 176.0, page.size.y - 60.0), Vector2(140, 38))
-	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#8c7f67"), 2, 10), reward_skip_rect)
-	draw_string(font, reward_skip_rect.position + Vector2(0, 27), "나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x, 17, Color("#596070"))
+	reward_skip_rect = Rect2(page.position + Vector2(34.0, page.size.y - 66.0), Vector2(154, 42))
+	var back_points := PackedVector2Array([
+		reward_skip_rect.position + Vector2(0, 0),
+		reward_skip_rect.position + Vector2(reward_skip_rect.size.x, 0),
+		reward_skip_rect.position + Vector2(reward_skip_rect.size.x - 18, reward_skip_rect.size.y * 0.5),
+		reward_skip_rect.position + Vector2(reward_skip_rect.size.x, reward_skip_rect.size.y),
+		reward_skip_rect.position + Vector2(0, reward_skip_rect.size.y),
+		reward_skip_rect.position + Vector2(14, reward_skip_rect.size.y * 0.5)
+	])
+	draw_colored_polygon(back_points, Color("#b94436"))
+	draw_polyline(back_points + PackedVector2Array([back_points[0]]), Color("#6d251f"), 2.0, true)
+	draw_string(font, reward_skip_rect.position + Vector2(10, 29), "← 나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x - 18, 18, Color("#fff7e7"))
+
+
+func _draw_shop_cloth(page: Rect2, font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.016, 0.35))
+	var shadow := page.grow(14)
+	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.26), Color(0, 0, 0, 0), 0, 18), shadow)
+	var cloth_points := PackedVector2Array([
+		page.position + Vector2(26, 0),
+		page.position + Vector2(page.size.x - 34, 0),
+		page.position + Vector2(page.size.x, 34),
+		page.position + Vector2(page.size.x - 18, page.size.y - 18),
+		page.position + Vector2(page.size.x - 58, page.size.y),
+		page.position + Vector2(42, page.size.y - 4),
+		page.position + Vector2(0, page.size.y - 38),
+		page.position + Vector2(10, 42)
+	])
+	draw_colored_polygon(cloth_points, Color("#6c9c88"))
+	draw_polyline(cloth_points + PackedVector2Array([cloth_points[0]]), Color("#213740"), 5.0, true)
+	draw_polyline(cloth_points + PackedVector2Array([cloth_points[0]]), Color("#c6b270"), 1.5, true)
+
+	var pattern_rect := page.grow(-42)
+	for row: int in range(8):
+		for column: int in range(10):
+			var center := pattern_rect.position + Vector2(48 + column * 92, 86 + row * 62)
+			if not pattern_rect.has_point(center):
+				continue
+			var color := Color(0.86, 0.79, 0.33, 0.28)
+			draw_line(center + Vector2(-14, 9), center + Vector2(0, -7), color, 4.0, true)
+			draw_line(center + Vector2(14, 9), center + Vector2(0, -7), color, 4.0, true)
+	draw_string(font, page.position + Vector2(page.size.x - 124, page.size.y - 26), "나들목 상점", HORIZONTAL_ALIGNMENT_RIGHT, 100, 12, Color(0.11, 0.20, 0.23, 0.45))
+
+
+func _draw_gold_purse(rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#ffe6a2"), Color("#8f7640"), 2, 12), rect)
+	draw_circle(rect.position + Vector2(23, rect.size.y * 0.5), 11, Color("#d9a734"))
+	draw_arc(rect.position + Vector2(23, rect.size.y * 0.5), 8, 0.0, TAU, 28, Color("#fff0b5"), 2.0, true)
+	draw_string(font, rect.position + Vector2(44, 23), str(gold), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 54, 18, Color("#453314"))
+
+
+func _draw_shopkeeper_bubble(rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#203e49"), Color("#17262d"), 2, 22), rect)
+	var tail := PackedVector2Array([
+		rect.position + Vector2(rect.size.x - 18, rect.size.y - 18),
+		rect.position + Vector2(rect.size.x + 26, rect.size.y - 4),
+		rect.position + Vector2(rect.size.x - 8, rect.size.y - 42)
+	])
+	draw_colored_polygon(tail, Color("#203e49"))
+	draw_string(font, rect.position + Vector2(18, 38), "돈이 더", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36, 21, Color("#f2ead3"))
+	draw_string(font, rect.position + Vector2(18, 68), "필요한 것 같군요.", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36, 18, Color("#f2ead3"))
 
 
 func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font) -> void:
 	var cost := int(option.get("cost", 0))
 	var affordable := cost <= gold
-	var fill := Color("#fffdf6") if affordable else Color("#eee7d8")
-	var border := Color("#2b3650") if affordable else Color("#9b9280")
+	var action := String(option.get("action", ""))
+	var palette := _shop_item_palette(action)
+	var accent: Color = palette["accent"]
+	var fill := Color("#fff7df") if affordable else Color("#ddd6ca")
+	var border := accent if affordable else Color("#817769")
 	var title_color := Color("#17253a") if affordable else Color("#817769")
 	var detail_color := Color("#52616f") if affordable else Color("#8e8474")
+	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.16), Color(0, 0, 0, 0), 0, 10), Rect2(rect.position + Vector2(4, 5), rect.size))
 	draw_style_box(_rounded_style(fill, border, 2, 10), rect)
-	var kind_label := _shop_item_kind_label(String(option.get("action", "")))
-	var chip := Rect2(rect.position + Vector2(16, 14), Vector2(88, 24))
-	draw_style_box(_rounded_style(Color("#edf7ff") if affordable else Color("#e0dbd0"), Color("#75a6d8") if affordable else Color("#b8ad98"), 1, 10), chip)
-	draw_string(font, chip.position + Vector2(0, 17), kind_label, HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 13, Color("#24466e") if affordable else Color("#817769"))
-	draw_string(font, rect.position + Vector2(16, 65), String(option.get("name", "상품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 154, 22, title_color)
-	draw_string(font, rect.position + Vector2(16, 91), String(option.get("shop_detail", option.get("detail", ""))), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 34, 14, detail_color)
-	var price_rect := Rect2(rect.end - Vector2(118, 42), Vector2(96, 28))
-	draw_style_box(_rounded_style(Color("#ffe9a8") if affordable else Color("#ded6c5"), Color("#8f7640") if affordable else Color("#9b9280"), 1, 9), price_rect)
-	draw_string(font, price_rect.position + Vector2(0, 20), str(cost) + " G", HORIZONTAL_ALIGNMENT_CENTER, price_rect.size.x, 15, Color("#453314") if affordable else Color("#817769"))
+	var art_rect := Rect2(rect.position + Vector2(14, 14), Vector2(rect.size.x - 28, 54))
+	draw_style_box(_rounded_style(Color(accent, 0.16) if affordable else Color("#d0c9bc"), Color(accent, 0.45) if affordable else Color("#a69a88"), 1, 8), art_rect)
+	_draw_shop_item_art(option, art_rect, font, affordable, accent)
+
+	var chip := Rect2(rect.position + Vector2(14, 76), Vector2(76, 22))
+	draw_style_box(_rounded_style(Color(accent, 0.90) if affordable else Color("#c7bfb1"), Color("#2b3650") if affordable else Color("#9b9280"), 1, 10), chip)
+	draw_string(font, chip.position + Vector2(0, 16), _shop_item_kind_label(action), HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 12, Color.WHITE if affordable else Color("#817769"))
+	draw_string(font, rect.position + Vector2(98, 94), String(option.get("name", "상품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, title_color)
+	var detail_rect := Rect2(rect.position + Vector2(16, 106), Vector2(rect.size.x - 32, max(20.0, rect.size.y - 144.0)))
+	_draw_wrapped_text(font, String(option.get("shop_detail", option.get("detail", ""))), detail_rect, 12, 16.0, detail_color)
+
+	var coin_center := rect.end - Vector2(42, 28)
+	draw_circle(coin_center, 21, Color("#d9a734") if affordable else Color("#b9ad94"))
+	draw_arc(coin_center, 17, 0.0, TAU, 32, Color("#fff0b5") if affordable else Color("#ded6c5"), 2.0, true)
+	draw_string(font, coin_center + Vector2(-26, 6), str(cost), HORIZONTAL_ALIGNMENT_CENTER, 52, 16, Color("#453314") if affordable else Color("#817769"))
+	if not affordable:
+		draw_style_box(_rounded_style(Color(0.17, 0.12, 0.10, 0.38), Color(0, 0, 0, 0), 0, 10), rect)
+		draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 8), "골드 부족", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, Color("#fff5e5"))
+
+
+func _draw_shop_item_art(option: Dictionary, rect: Rect2, font: Font, affordable: bool, accent: Color) -> void:
+	if String(option.get("action", "")) == "shop_costume":
+		_draw_costume_art(option, rect.grow(-4))
+		return
+	var icon := _shop_item_icon(String(option.get("action", "")))
+	var icon_color := Color("#ffffff") if affordable else Color("#817769")
+	draw_circle(rect.position + Vector2(34, rect.size.y * 0.5), 21, Color(accent, 0.82) if affordable else Color("#b8ad98"))
+	draw_string(font, rect.position + Vector2(9, rect.size.y * 0.5 + 14), icon, HORIZONTAL_ALIGNMENT_CENTER, 50, 27, icon_color)
+	draw_line(rect.position + Vector2(72, 18), rect.end - Vector2(18, rect.size.y - 18), Color(accent, 0.28) if affordable else Color("#b8ad98"), 4.0, true)
+	draw_line(rect.position + Vector2(72, 34), rect.end - Vector2(38, rect.size.y - 34), Color(accent, 0.20) if affordable else Color("#c8c0b3"), 3.0, true)
+
+
+func _shop_item_icon(action: String) -> String:
+	match action:
+		"shop_heal":
+			return "+"
+		"shop_skill":
+			return "◆"
+		"shop_passive":
+			return "✦"
+		"shop_costume":
+			return "▣"
+		_:
+			return "?"
+
+
+func _shop_item_palette(action: String) -> Dictionary:
+	match action:
+		"shop_heal":
+			return {"accent": Color("#4f9f72")}
+		"shop_skill":
+			return {"accent": Color("#4d7da6")}
+		"shop_passive":
+			return {"accent": Color("#b88a2d")}
+		"shop_costume":
+			return {"accent": Color("#8f5fb3")}
+		_:
+			return {"accent": Color("#596070")}
 
 
 func _shop_item_kind_label(action: String) -> String:
