@@ -98,3 +98,4 @@
 - 2026-07-07 16:33:00: Clean up unused scripts
 - 2026-07-08 11:01:34: Fix UI scaling on different resolutions
 - 2026-07-09 14:53:18: Tweak background music volume
+- 2026-07-09 22:09:42: Add pause menu functionality
