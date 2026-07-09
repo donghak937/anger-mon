@@ -56,6 +56,10 @@ const SKILL_ICON_FIXED := preload("res://assets/ui/skill_icons/fixed.png")
 const SKILL_ICON_DEFENSE := preload("res://assets/ui/skill_icons/defense.png")
 const SKILL_ICON_WEAKEN := preload("res://assets/ui/skill_icons/weaken.png")
 const SKILL_ICON_COOLDOWN := preload("res://assets/ui/skill_icons/cooldown.png")
+const SKILL_ICON_AYOUNG_BAG_SWING := preload("res://assets/ui/skill_icons/ayoung_basic/bag_swing.png")
+const SKILL_ICON_AYOUNG_CHALK_DUST := preload("res://assets/ui/skill_icons/ayoung_basic/chalk_dust.png")
+const SKILL_ICON_AYOUNG_BACKPACK_GUARD := preload("res://assets/ui/skill_icons/ayoung_basic/backpack_guard.png")
+const SKILL_ICON_AYOUNG_WEAK_SPOT_POKE := preload("res://assets/ui/skill_icons/ayoung_basic/weak_spot_poke.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -1281,6 +1285,19 @@ func _draw_action_menu_status_bar(font: Font, rect: Rect2, label: String, value:
 	draw_string(font, rect.position + Vector2(0, 15), value_text, HORIZONTAL_ALIGNMENT_RIGHT, rect.size.x, 13, Color("#52616f"))
 
 
+func _skill_custom_icon(skill: Dictionary) -> Texture2D:
+	match String(skill.get("id", "")):
+		"bag_swing":
+			return SKILL_ICON_AYOUNG_BAG_SWING
+		"chalk_dust":
+			return SKILL_ICON_AYOUNG_CHALK_DUST
+		"backpack_guard":
+			return SKILL_ICON_AYOUNG_BACKPACK_GUARD
+		"weak_spot_poke":
+			return SKILL_ICON_AYOUNG_WEAK_SPOT_POKE
+	return null
+
+
 func _skill_type_icon(skill: Dictionary) -> Texture2D:
 	match String(skill.get("damage_type", "보조")):
 		"물리":
@@ -1337,7 +1354,9 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		var cooldown_color := Color("#b06f26") if ready else Color("#747b86")
 		draw_string(font, cooldown_rect.position + Vector2(21.0, 17.0), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, cooldown_color)
 
-	var type_icon := _skill_type_icon(skill)
+	var type_icon := _skill_custom_icon(skill)
+	if type_icon == null:
+		type_icon = _skill_type_icon(skill)
 	if type_icon != null:
 		var type_rect := Rect2(card.position + Vector2(card.size.x - 34.0, 8.0), Vector2(26.0, 26.0))
 		draw_style_box(_style(Color("#fffaf0", 0.76 if ready else 0.38), Color("#172033", 0.30), 1, 7), type_rect.grow(2.0))
@@ -1405,6 +1424,20 @@ func _draw_action_panel(font: Font) -> void:
 
 
 func _draw_skill_command_card(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
+	var custom_icon := _skill_custom_icon(skill)
+	if custom_icon != null:
+		var border := Color("#64bfff") if selected else Color("#2b3650")
+		if not ready:
+			border = Color("#9aa1aa")
+		draw_style_box(_style(Color("#ffffff") if ready else Color("#ece6dc"), border, 3 if selected else 2, 10), rect)
+		_draw_skill_icon(custom_icon, rect.grow(-5.0), Color(1, 1, 1, 0.98 if ready else 0.42))
+		_draw_skill_cooldown_indicator(rect.grow(-10.0), skill, actor, selected)
+		if selected:
+			draw_style_box(_style(Color(1, 1, 1, 0.0), Color("#64bfff"), 4, 10), rect)
+		if not ready:
+			draw_style_box(_style(Color("#071526", 0.30), Color(1, 1, 1, 0), 0, 9), rect.grow(-4.0))
+		return
+
 	var fill := Color("#ffffff") if ready else Color("#ece6dc")
 	var border := Color("#64bfff") if selected else Color("#2b3650")
 	if not ready:
@@ -1722,10 +1755,16 @@ func _draw_skill_info_popup(font: Font) -> void:
 	draw_string(font, skill_info_close_rect.position + Vector2(0, 36), "×", HORIZONTAL_ALIGNMENT_CENTER, skill_info_close_rect.size.x, 32, Color("#8a6f48"))
 
 	var icon_center := panel.position + Vector2(150, 128)
-	draw_circle(icon_center, 68, Color("#d6c49d"))
-	draw_circle(icon_center, 58, Color(type_color, 0.96))
-	draw_circle(icon_center, 43, Color(type_color, 0.82))
-	draw_string(font, icon_center - Vector2(54, -18), String(skill.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, 108, 42, Color.WHITE)
+	var custom_icon := _skill_custom_icon(skill)
+	if custom_icon != null:
+		var icon_rect := Rect2(icon_center - Vector2(70, 70), Vector2(140, 140))
+		draw_style_box(_style(Color("#fffdf6"), Color("#d6c49d"), 2, 12), icon_rect.grow(4.0))
+		_draw_skill_icon(custom_icon, icon_rect)
+	else:
+		draw_circle(icon_center, 68, Color("#d6c49d"))
+		draw_circle(icon_center, 58, Color(type_color, 0.96))
+		draw_circle(icon_center, 43, Color(type_color, 0.82))
+		draw_string(font, icon_center - Vector2(54, -18), String(skill.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, 108, 42, Color.WHITE)
 
 	var title_pos := panel.position + Vector2(300, 144)
 	var title_text := String(skill.get("name", "스킬"))
