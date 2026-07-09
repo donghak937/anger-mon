@@ -205,11 +205,77 @@ func _draw_list_panel(rect: Rect2, students: Array[Dictionary], font: Font) -> v
 	draw_style_box(_rounded_style(Color("#4d7da6"), Color("#d6c49d"), 1, 6), ribbon)
 	draw_string(font, ribbon.position + Vector2(0, 25), "✦  내 정보  ✦", HORIZONTAL_ALIGNMENT_CENTER, ribbon.size.x, 17, Color("#fff9ea"))
 
-	for index in students.size():
-		var row := Rect2(rect.position + Vector2(14, 72 + index * 82), Vector2(rect.size.x - 28, 68))
+	var passives: Array[Dictionary] = _owned_passives()
+	var content := Rect2(rect.position + Vector2(14, 66), Vector2(rect.size.x - 28, rect.size.y - 84))
+	var section_gap: float = 16.0
+	var title_height: float = 24.0
+	var student_row_height: float = 68.0
+	var passive_row_height: float = 60.0
+	var row_gap: float = 10.0
+	var passive_rows_needed: int = maxi(1, mini(passives.size(), 3))
+	var reserved_passive_height: float = title_height + float(passive_rows_needed) * passive_row_height + float(passive_rows_needed - 1) * row_gap + section_gap
+	var available_student_height: float = maxf(student_row_height, content.size.y - reserved_passive_height)
+	var student_capacity: int = maxi(1, int(floor((available_student_height + row_gap) / (student_row_height + row_gap))))
+	var visible_students: int = mini(students.size(), student_capacity)
+	var y: float = content.position.y
+
+	_draw_list_section_title(Rect2(Vector2(content.position.x, y), Vector2(content.size.x, title_height)), "동료", font)
+	y += title_height + 8.0
+	for index: int in range(visible_students):
+		var row := Rect2(Vector2(content.position.x, y), Vector2(content.size.x, student_row_height))
 		student_row_rects.append(row)
 		student_costume_arrow_rects.append(Rect2(row.end - Vector2(54, 56), Vector2(44, 44)))
 		_draw_student_row(students[index], row, index == selected_owned_index, font)
+		y += student_row_height + row_gap
+	if students.size() > visible_students:
+		var hidden_students := students.size() - visible_students
+		var overflow_row := Rect2(Vector2(content.position.x, y), Vector2(content.size.x, 34.0))
+		_draw_list_overflow_row(overflow_row, "+" + str(hidden_students) + "명", font)
+		y += overflow_row.size.y + row_gap
+
+	y += section_gap
+	_draw_list_section_title(Rect2(Vector2(content.position.x, y), Vector2(content.size.x, title_height)), "유물", font)
+	y += title_height + 8.0
+	var passive_area_height: float = maxf(passive_row_height, content.end.y - y)
+	var passive_capacity: int = maxi(1, int(floor((passive_area_height + row_gap) / (passive_row_height + row_gap))))
+	if passives.is_empty():
+		_draw_empty_passive_row(Rect2(Vector2(content.position.x, y), Vector2(content.size.x, passive_row_height)), font)
+		return
+
+	var visible_passives: int = mini(passives.size(), passive_capacity)
+	if passives.size() > passive_capacity:
+		visible_passives = maxi(0, passive_capacity - 1)
+	for index: int in range(visible_passives):
+		var passive_row := Rect2(Vector2(content.position.x, y), Vector2(content.size.x, passive_row_height))
+		_draw_passive_row(passives[index], passive_row, font)
+		y += passive_row_height + row_gap
+	var hidden_passives: int = passives.size() - visible_passives
+	if hidden_passives > 0:
+		_draw_list_overflow_row(Rect2(Vector2(content.position.x, y), Vector2(content.size.x, passive_row_height)), "+" + str(hidden_passives) + "개", font)
+
+
+func _draw_list_section_title(rect: Rect2, label: String, font: Font) -> void:
+	draw_string(font, rect.position + Vector2(4, 19), "✦ " + label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 8, 15, Color("#52616f"))
+	draw_line(rect.position + Vector2(78, rect.size.y - 6), rect.end - Vector2(4, 6), Color("#d6c49d"), 2.0, true)
+
+
+func _draw_passive_row(passive: Dictionary, rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#fffdf6"), Color("#e1d5bd"), 1, 8), rect)
+	_draw_passive_icon(passive, Rect2(rect.position + Vector2(14, 9), Vector2(42, 42)), true)
+	draw_string(font, rect.position + Vector2(74, 27), String(passive.get("name", "유물")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 92, 17, Color("#17253a"))
+	draw_string(font, rect.position + Vector2(74, 48), String(passive.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 92, 12, Color("#52616f"))
+
+
+func _draw_empty_passive_row(rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#f6f1e6"), Color("#e1d5bd"), 1, 8), rect)
+	draw_style_box(_rounded_style(Color("#efe6d4"), Color("#d8ccb6"), 1, 7), Rect2(rect.position + Vector2(14, 12), Vector2(36, 36)))
+	draw_string(font, rect.position + Vector2(14, 39), "✦", HORIZONTAL_ALIGNMENT_CENTER, 36, 16, Color("#b7a98e"))
+	draw_string(font, rect.position + Vector2(70, 37), "보유 유물 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 88, 15, Color("#8a806f"))
+
+
+func _draw_list_overflow_row(rect: Rect2, label: String, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#edf7ff"), Color("#9aa7b5"), 1, 8), rect)
+	draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 6.0), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, Color("#38587d"))
 
 
 func _draw_student_row(student: Dictionary, rect: Rect2, selected: bool, font: Font) -> void:
@@ -285,11 +351,6 @@ func _draw_detail_card(student: Dictionary, rect: Rect2, font: Font) -> void:
 	_draw_separator(rect.position + Vector2(34, 314), rect.size.x - 68)
 	draw_string(font, rect.position + Vector2(36, 340), "▣ 스킬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
 	_draw_skill_buttons(student, Rect2(rect.position + Vector2(36, 362), Vector2(rect.size.x - 72, 72)), font)
-	_draw_separator(rect.position + Vector2(34, 430), rect.size.x - 68)
-	draw_string(font, rect.position + Vector2(36, 454), "✦ 유물", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
-	var passive_list_y := 476.0
-	var passive_list_height: float = max(0.0, rect.size.y - passive_list_y - 18.0)
-	_draw_passive_list(Rect2(rect.position + Vector2(36, passive_list_y), Vector2(rect.size.x - 72, passive_list_height)), font)
 
 
 func _draw_vitals(student: Dictionary, origin: Vector2, width: float, font: Font) -> void:
