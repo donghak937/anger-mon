@@ -2216,32 +2216,70 @@ func _skill_reward_options(floor: int) -> Array[Dictionary]:
 	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
 	_init_default_skills()
 	var candidate_skills := StudentDatabase.get_costume_skills(student, PackedStringArray([equipped_costume_id_go_ayoung]))
-	var max_rarity := StudentDatabase.max_skill_rarity_for_floor(floor)
-	var max_rarity_rank := StudentDatabase.skill_rarity_rank(max_rarity)
-	var candidates: Array[Dictionary] = []
+	var candidates_by_rarity: Dictionary = {}
+	for rarity_value: Variant in StudentDatabase.SKILL_RARITY_ORDER:
+		candidates_by_rarity[String(rarity_value)] = []
+	var candidate_count := 0
 	for skill: Dictionary in candidate_skills:
 		var skill_id := String(skill.get("id", ""))
 		if equipped_skill_ids_go_ayoung.has(skill_id):
 			continue
-		if StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(skill)) > max_rarity_rank:
-			continue
-		candidates.append(skill)
-
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_rank := StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(a))
-		var b_rank := StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(b))
-		if a_rank == b_rank:
-			return String(a.get("id", "")) < String(b.get("id", ""))
-		return a_rank < b_rank
-	)
+		var rarity := StudentDatabase.skill_rarity(skill)
+		var bucket: Array = candidates_by_rarity.get(rarity, [])
+		bucket.append(skill)
+		candidates_by_rarity[rarity] = bucket
+		candidate_count += 1
 
 	var options: Array[Dictionary] = []
-	if candidates.is_empty():
+	if candidate_count <= 0:
 		return options
-	var start_index := floor % candidates.size()
-	for offset: int in range(min(3, candidates.size())):
-		options.append(_skill_reward_option_from_skill(candidates[(start_index + offset) % candidates.size()]))
+	for _option_index: int in range(min(3, candidate_count)):
+		var rarity := _roll_skill_reward_rarity(floor, candidates_by_rarity)
+		if rarity == "":
+			break
+		var bucket: Array = candidates_by_rarity.get(rarity, [])
+		if bucket.is_empty():
+			break
+		var picked_index := rng.randi_range(0, bucket.size() - 1)
+		var picked_skill: Dictionary = bucket[picked_index]
+		bucket.remove_at(picked_index)
+		candidates_by_rarity[rarity] = bucket
+		options.append(_skill_reward_option_from_skill(picked_skill))
 	return options
+
+
+func _roll_skill_reward_rarity(floor: int, candidates_by_rarity: Dictionary) -> String:
+	var weights := StudentDatabase.skill_rarity_weights_for_floor(floor)
+	var total_weight := 0
+	for rarity_value: Variant in StudentDatabase.SKILL_RARITY_ORDER:
+		var rarity := String(rarity_value)
+		var bucket: Array = candidates_by_rarity.get(rarity, [])
+		if bucket.is_empty():
+			continue
+		total_weight += max(0, int(weights.get(rarity, 0)))
+	if total_weight <= 0:
+		return _first_available_skill_rarity(candidates_by_rarity)
+
+	var roll := rng.randi_range(1, total_weight)
+	var accumulated := 0
+	for rarity_value: Variant in StudentDatabase.SKILL_RARITY_ORDER:
+		var rarity := String(rarity_value)
+		var bucket: Array = candidates_by_rarity.get(rarity, [])
+		if bucket.is_empty():
+			continue
+		accumulated += max(0, int(weights.get(rarity, 0)))
+		if roll <= accumulated:
+			return rarity
+	return _first_available_skill_rarity(candidates_by_rarity)
+
+
+func _first_available_skill_rarity(candidates_by_rarity: Dictionary) -> String:
+	for rarity_value: Variant in StudentDatabase.SKILL_RARITY_ORDER:
+		var rarity := String(rarity_value)
+		var bucket: Array = candidates_by_rarity.get(rarity, [])
+		if not bucket.is_empty():
+			return rarity
+	return ""
 
 
 func _mystery_event_options(floor: int) -> Array[Dictionary]:

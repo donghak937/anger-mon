@@ -64,6 +64,16 @@ func _run() -> void:
 		push_error("StudentDatabase near death skill text is not player-readable")
 		quit(1)
 		return
+	var early_skill_weights := StudentDatabase.skill_rarity_weights_for_floor(1)
+	var late_skill_weights := StudentDatabase.skill_rarity_weights_for_floor(21)
+	if int(early_skill_weights.get("레어", 0)) <= 0 or int(early_skill_weights.get("전설", 0)) <= 0:
+		push_error("StudentDatabase early skill rewards do not allow higher rarity spikes")
+		quit(1)
+		return
+	if int(late_skill_weights.get("전설", 0)) <= int(early_skill_weights.get("전설", 0)):
+		push_error("StudentDatabase late skill rewards do not improve legendary odds")
+		quit(1)
+		return
 
 	var start_flow := main.get_node_or_null("Interface/StartFlow")
 	if start_flow != null and start_flow.has_method("force_complete_for_tests"):

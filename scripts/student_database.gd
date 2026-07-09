@@ -1437,6 +1437,68 @@ static func max_skill_rarity_for_floor(floor: int) -> String:
 	return "일반"
 
 
+static func skill_rarity_weights_for_floor(floor: int) -> Dictionary:
+	var safe_floor := maxi(floor, 1)
+	if safe_floor <= 1:
+		return _skill_rarity_weight_map(72, 20, 6, 1, 1)
+	if safe_floor == 2:
+		return _skill_rarity_weight_map(68, 22, 8, 1, 1)
+	if safe_floor == 3:
+		return _skill_rarity_weight_map(64, 24, 10, 1, 1)
+	if safe_floor == 4:
+		return _skill_rarity_weight_map(56, 30, 10, 3, 1)
+	if safe_floor == 5:
+		return _skill_rarity_weight_map(51, 31, 13, 4, 1)
+	if safe_floor == 6:
+		return _skill_rarity_weight_map(46, 32, 15, 5, 2)
+	if safe_floor == 7:
+		return _skill_rarity_weight_map(41, 33, 18, 6, 2)
+	if safe_floor == 8:
+		return _skill_rarity_weight_map(35, 34, 21, 7, 3)
+	if safe_floor == 9:
+		return _skill_rarity_weight_map(31, 33, 23, 9, 4)
+	if safe_floor == 10:
+		return _skill_rarity_weight_map(27, 32, 25, 11, 5)
+	if safe_floor == 11:
+		return _skill_rarity_weight_map(24, 30, 27, 13, 6)
+	if safe_floor == 12:
+		return _skill_rarity_weight_map(21, 29, 28, 15, 7)
+	if safe_floor == 13:
+		return _skill_rarity_weight_map(18, 27, 30, 17, 8)
+	if safe_floor == 14:
+		return _skill_rarity_weight_map(15, 24, 31, 20, 10)
+	if safe_floor == 15:
+		return _skill_rarity_weight_map(13, 22, 31, 22, 12)
+	if safe_floor == 16:
+		return _skill_rarity_weight_map(11, 20, 31, 24, 14)
+	if safe_floor == 17:
+		return _skill_rarity_weight_map(10, 18, 30, 26, 16)
+	if safe_floor == 18:
+		return _skill_rarity_weight_map(8, 16, 30, 28, 18)
+	if safe_floor == 19:
+		return _skill_rarity_weight_map(7, 14, 29, 30, 20)
+	if safe_floor == 20:
+		return _skill_rarity_weight_map(6, 12, 28, 32, 22)
+	var late_floor_bonus: int = mini(safe_floor - 21, 9)
+	return _skill_rarity_weight_map(
+		maxi(2, 5 - late_floor_bonus / 2),
+		maxi(6, 10 - late_floor_bonus / 2),
+		maxi(18, 25 - late_floor_bonus),
+		mini(40, 35 + late_floor_bonus / 2),
+		mini(34, 25 + late_floor_bonus)
+	)
+
+
+static func _skill_rarity_weight_map(common: int, rare: int, epic: int, mythic: int, legendary: int) -> Dictionary:
+	return {
+		"일반": common,
+		"레어": rare,
+		"에픽": epic,
+		"신화": mythic,
+		"전설": legendary
+	}
+
+
 static func skill_utility(skill: Dictionary, key: String, default_value: Variant = null) -> Variant:
 	if skill.has(key):
 		return skill[key]
