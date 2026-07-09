@@ -609,13 +609,13 @@ func _draw_skill_popup(student: Dictionary, font: Font) -> void:
 
 
 func _draw_damage_sentence(font: Font, origin: Vector2, damage: int, damage_type: String) -> void:
-	var prefix := "대상에게 "
+	var prefix := "기본 피해 "
 	var damage_text := str(damage)
-	var connector := "의 "
-	var suffix := " 피해를 입힙니다."
+	var connector := " · 대상에게 "
+	var suffix := " 공격을 합니다."
 	draw_string(font, origin, prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#52616f"))
 	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
-	draw_string(font, origin + Vector2(prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#ff3b30"))
+	draw_string(font, origin + Vector2(prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, StudentDatabase.get_damage_type_text_color(damage_type))
 	var damage_width := font.get_string_size(damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 	var connector_width := font.get_string_size(connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
 	var type_width := font.get_string_size(damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x

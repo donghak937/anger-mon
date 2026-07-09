@@ -2467,7 +2467,7 @@ func _skill_card_stat_text(skill: Dictionary) -> String:
 	if damage_type != "보조":
 		var damage := StudentDatabase.calculate_skill_damage(_ayoung_damage_preview_actor(), skill)
 		var target_prefix := "전체 " if StudentDatabase.is_area_skill(skill) else ""
-		damage_text = target_prefix + damage_type + " 피해 " + str(damage)
+		damage_text = target_prefix + damage_type + " 기본 피해 " + str(damage)
 		var effect_text := StudentDatabase.skill_effect_text(skill)
 		if effect_text != "":
 			damage_text += " · " + effect_text

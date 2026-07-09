@@ -1515,12 +1515,14 @@ func _draw_skill_info_popup(font: Font) -> void:
 	draw_style_box(_style(Color(1, 0.96, 0.84, 0.32), Color("#eadcc2"), 1, 10), panel.grow(-26))
 
 	var skill := skill_info_skill
+	var actor := skill_info_actor
 	var damage_type := String(skill.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
 	var type_text_color := StudentDatabase.get_damage_type_text_color(damage_type)
 	var cooldown := StudentDatabase.skill_cooldown(skill)
 	var cooldown_label := "쿨타임: " + str(cooldown) + "턴" if cooldown > 0 else "쿨타임 없음"
 	var is_area := StudentDatabase.is_area_skill(skill)
+	var base_damage := StudentDatabase.calculate_skill_damage(actor, skill)
 
 	skill_info_close_rect = Rect2(panel.end - Vector2(82, panel.size.y - 30), Vector2(52, 52))
 	draw_style_box(_style(Color("#fffaf0"), Color("#9a8a70"), 3, 11), skill_info_close_rect)
@@ -1553,7 +1555,7 @@ func _draw_skill_info_popup(font: Font) -> void:
 	if damage_type == "보조":
 		draw_string(font, Vector2(content_x, content_y), StudentDatabase.skill_effect_text(skill), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 28, Color("#52616f"))
 	else:
-		_draw_popup_damage_sentence(font, Vector2(content_x, content_y), damage_type, is_area)
+		_draw_popup_damage_sentence(font, Vector2(content_x, content_y), base_damage, damage_type, is_area)
 
 	var description := String(skill.get("description", ""))
 	draw_string(font, Vector2(content_x, content_y + 48), description, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 20, Color("#52616f"))
@@ -1695,14 +1697,22 @@ func _draw_info_row(font: Font, position: Vector2, label: String, value: String,
 	draw_string(font, position + Vector2(116, 0), value, HORIZONTAL_ALIGNMENT_LEFT, width - 116, 20, Color("#17253a"))
 
 
-func _draw_popup_damage_sentence(font: Font, origin: Vector2, damage_type: String, is_area: bool = false) -> void:
-	var prefix := "모든 적에게 " if is_area else "대상에게 "
+func _draw_popup_damage_sentence(font: Font, origin: Vector2, base_damage: int, damage_type: String, is_area: bool = false) -> void:
+	var base_prefix := "기본 피해 "
+	var damage_text := str(base_damage)
+	var connector := " · "
+	var target_prefix := "모든 적에게 " if is_area else "대상에게 "
 	var suffix := " 공격을 합니다."
-	draw_string(font, origin, prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
-	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	draw_string(font, origin, base_prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	var base_prefix_width := font.get_string_size(base_prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	draw_string(font, origin + Vector2(base_prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, StudentDatabase.get_damage_type_text_color(damage_type))
+	var damage_width := font.get_string_size(damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	draw_string(font, origin + Vector2(base_prefix_width + damage_width, 0), connector + target_prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	var connector_target_width := font.get_string_size(connector + target_prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	var type_width := font.get_string_size(damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	draw_string(font, origin + Vector2(prefix_width, 0), damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, StudentDatabase.get_damage_type_text_color(damage_type))
-	draw_string(font, origin + Vector2(prefix_width + type_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	var type_x := base_prefix_width + damage_width + connector_target_width
+	draw_string(font, origin + Vector2(type_x, 0), damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, StudentDatabase.get_damage_type_text_color(damage_type))
+	draw_string(font, origin + Vector2(type_x + type_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
 
 
 func _draw_log(font: Font) -> void:
