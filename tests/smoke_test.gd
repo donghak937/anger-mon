@@ -35,6 +35,36 @@ func _run() -> void:
 		quit(1)
 		return
 
+	var near_death_skill := {
+		"damage_type": "물리",
+		"power": 1.0,
+		"near_death_bonus_damage": 5
+	}
+	var near_death_actor := {"attack": 10, "magic": 10}
+	var healthy_target := {"hp": 5, "max_hp": 10}
+	var near_death_target := {"hp": 4, "max_hp": 10}
+	if StudentDatabase.is_near_death(healthy_target):
+		push_error("StudentDatabase marked a healthy target as near death")
+		quit(1)
+		return
+	if not StudentDatabase.is_near_death(near_death_target):
+		push_error("StudentDatabase did not mark low HP target as near death")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(near_death_actor, near_death_skill, healthy_target) != 10:
+		push_error("StudentDatabase applied near death bonus to a healthy target")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(near_death_actor, near_death_skill, near_death_target) != 15:
+		push_error("StudentDatabase did not apply fixed near death damage")
+		quit(1)
+		return
+	var near_death_text := StudentDatabase.skill_effect_text(near_death_skill)
+	if not near_death_text.contains("빈사") or near_death_text.contains("%"):
+		push_error("StudentDatabase near death skill text is not player-readable")
+		quit(1)
+		return
+
 	var start_flow := main.get_node_or_null("Interface/StartFlow")
 	if start_flow != null and start_flow.has_method("force_complete_for_tests"):
 		start_flow.call("force_complete_for_tests")

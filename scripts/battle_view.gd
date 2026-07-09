@@ -1611,6 +1611,8 @@ func _draw_party_summary_popup(font: Font, actor: Dictionary) -> void:
 
 func _draw_enemy_info_rows(font: Font, enemy: Dictionary, origin: Vector2, width: float) -> void:
 	var hp_text := str(int(enemy.get("hp", 0))) + "/" + str(int(enemy.get("max_hp", 1)))
+	if StudentDatabase.is_near_death(enemy):
+		hp_text = "빈사 " + hp_text
 	var shield := int(enemy.get("shield", 0))
 	_draw_info_row(font, origin + Vector2(0, 0), "HP", hp_text, width)
 	_draw_info_row(font, origin + Vector2(0, 34), "방어", str(shield) if shield > 0 else "없음", width)
@@ -3834,14 +3836,16 @@ func _draw_enemy_vitals_bar(rect: Rect2, enemy: Dictionary, font: Font) -> void:
 	var scale_max: int = max(max_hp, hp + shield)
 	var hp_width: float = rect.size.x * clampf(float(hp) / float(scale_max), 0.0, 1.0)
 	var shield_width: float = rect.size.x * clampf(float(shield) / float(scale_max), 0.0, 1.0)
+	var near_death := StudentDatabase.is_near_death(enemy)
+	var hp_color := Color("#ff6b5c") if near_death else Color("#d85b5b")
 
 	draw_rect(rect, Color("#202733"))
-	draw_rect(Rect2(rect.position, Vector2(hp_width, rect.size.y)), Color("#d85b5b"))
+	draw_rect(Rect2(rect.position, Vector2(hp_width, rect.size.y)), hp_color)
 	if shield > 0:
 		draw_rect(Rect2(rect.position + Vector2(hp_width, 0), Vector2(minf(shield_width, rect.size.x - hp_width), rect.size.y)), Color("#4f9ee8"))
 	draw_rect(rect, Color("#fff8ea", 0.24), false, 1.0)
 
-	var hp_text := str(hp) + "/" + str(max_hp)
+	var hp_text := ("빈사 " if near_death else "") + str(hp) + "/" + str(max_hp)
 	var text_pos := rect.position + Vector2(0, 12)
 	draw_string(font, text_pos + Vector2(1, 1), hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color(0, 0, 0, 0.72))
 	draw_string(font, text_pos, hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color("#fff8ea"))

@@ -7,7 +7,7 @@ const SKILL_UTILITY_DEFAULTS := {
 	"chalk_dust": {"restore_mp_on_hit": 1},
 	"book_corner": {"break_shield": 4},
 	"chair_push": {"self_shield": 3},
-	"weak_spot_poke": {"execute_threshold_percent": 40, "execute_bonus_percent": 60},
+	"weak_spot_poke": {"near_death_bonus_damage": 5},
 	"fire_extinguisher": {"target_scope": "all_enemies", "area_damage_percent": 45},
 	"tray_bounce": {"pierce_shield": true},
 	"locker_shove": {"break_shield": 10},
@@ -16,8 +16,8 @@ const SKILL_UTILITY_DEFAULTS := {
 	"window_reflection": {"restore_mp_on_hit": 2},
 	"chalk_storm": {"target_scope": "all_enemies", "area_damage_percent": 45},
 	"extinguisher_burst": {"target_scope": "all_enemies", "area_damage_percent": 50},
-	"weak_spot_combo": {"execute_threshold_percent": 45, "execute_bonus_percent": 70},
-	"resolve_strike": {"execute_threshold_percent": 50, "execute_bonus_percent": 80},
+	"weak_spot_combo": {"near_death_bonus_damage": 12},
+	"resolve_strike": {"near_death_bonus_damage": 14},
 	"heemin_chalk_line": {"restore_mp_on_hit": 1},
 	"heemin_pen_throw": {"pierce_shield": true},
 	"heemin_eraser_toss": {"break_shield": 3},
@@ -30,12 +30,14 @@ const SKILL_UTILITY_DEFAULTS := {
 	"heemin_curtain_wave": {"target_scope": "all_enemies", "area_damage_percent": 45},
 	"heemin_stationery_scatter": {"target_scope": "all_enemies", "area_damage_percent": 45},
 	"heemin_broom_poke": {"break_shield": 8},
-	"heemin_blind_throw": {"execute_threshold_percent": 40, "execute_bonus_percent": 50},
+	"heemin_blind_throw": {"near_death_bonus_damage": 5},
 	"heemin_classroom_dust": {"target_scope": "all_enemies", "area_damage_percent": 50},
 	"heemin_emergency_light": {"target_scope": "all_enemies", "area_damage_percent": 55},
-	"heemin_desperate_push": {"execute_threshold_percent": 50, "execute_bonus_percent": 80},
+	"heemin_desperate_push": {"near_death_bonus_damage": 10},
 	"heemin_final_throw": {"pierce_shield": true}
 }
+
+const NEAR_DEATH_THRESHOLD_PERCENT := 40
 
 
 static func get_all_students() -> Array[Dictionary]:
@@ -212,9 +214,8 @@ static func get_all_students() -> Array[Dictionary]:
 					"damage": 0,
 					"power": 1.15,
 					"mp_cost": 4,
-					"execute_threshold_percent": 40,
-					"execute_bonus_percent": 60,
-					"description": "체력이 낮은 적에게 더 크게 들어가는 단일 베기."
+					"near_death_bonus_damage": 8,
+					"description": "빈사 적에게 더 깊게 들어가는 단일 베기."
 				},
 				{
 					"id": "kunoichi_low_sweep",
@@ -371,9 +372,8 @@ static func get_all_students() -> Array[Dictionary]:
 					"damage": 0,
 					"power": 1.05,
 					"mp_cost": 3,
-					"execute_threshold_percent": 40,
-					"execute_bonus_percent": 50,
-					"description": "약해진 적의 남은 좌표를 끊어 더 큰 피해를 준다."
+					"near_death_bonus_damage": 7,
+					"description": "빈사 적의 남은 좌표를 끊어 더 큰 피해를 준다."
 				},
 				{
 					"id": "escape_opening",
@@ -1421,6 +1421,14 @@ static func is_area_skill(skill: Dictionary) -> bool:
 	return skill_target_scope(skill) == "all_enemies"
 
 
+static func is_near_death(target: Dictionary) -> bool:
+	if target.is_empty():
+		return false
+	var target_max_hp: int = max(int(target.get("max_hp", 1)), 1)
+	var target_hp: int = clampi(int(target.get("hp", 0)), 0, target_max_hp)
+	return target_hp > 0 and target_hp * 100 <= target_max_hp * NEAR_DEATH_THRESHOLD_PERCENT
+
+
 static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target: Dictionary = {}) -> int:
 	var damage_type := String(skill.get("damage_type", "보조"))
 	if damage_type == "보조":
@@ -1446,13 +1454,9 @@ static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target:
 			damage = int(ceil(float(damage) * 1.5))
 		"weak":
 			damage = max(1, int(floor(float(damage) * 0.5)))
-	var execute_threshold := int(skill_utility(skill, "execute_threshold_percent", 0))
-	var execute_bonus := int(skill_utility(skill, "execute_bonus_percent", 0))
-	if execute_threshold > 0 and execute_bonus > 0 and not target.is_empty():
-		var target_hp := int(target.get("hp", 0))
-		var target_max_hp: int = max(int(target.get("max_hp", 1)), 1)
-		if target_hp * 100 <= target_max_hp * execute_threshold:
-			damage = max(1, int(ceil(float(damage) * (100.0 + float(execute_bonus)) / 100.0)))
+	var near_death_bonus := int(skill_utility(skill, "near_death_bonus_damage", 0))
+	if near_death_bonus > 0 and is_near_death(target):
+		damage += near_death_bonus
 	if is_area_skill(skill):
 		var area_damage_percent := int(skill_utility(skill, "area_damage_percent", 70))
 		damage = max(1, int(round(float(damage) * float(area_damage_percent) / 100.0)))
@@ -1483,8 +1487,8 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			parts.append("사용 후 방어 +" + str(int(skill_utility(skill, "self_shield", 0))))
 		if int(skill_utility(skill, "restore_mp_on_hit", 0)) > 0:
 			parts.append("명중 후 쿨타임 " + str(int(skill_utility(skill, "restore_mp_on_hit", 0))) + " 감소")
-		if int(skill_utility(skill, "execute_threshold_percent", 0)) > 0 and int(skill_utility(skill, "execute_bonus_percent", 0)) > 0:
-			parts.append("대상 HP " + str(int(skill_utility(skill, "execute_threshold_percent", 0))) + "% 이하 피해 +" + str(int(skill_utility(skill, "execute_bonus_percent", 0))) + "%")
+		if int(skill_utility(skill, "near_death_bonus_damage", 0)) > 0:
+			parts.append("빈사 적에게 피해 +" + str(int(skill_utility(skill, "near_death_bonus_damage", 0))))
 		return " · ".join(parts)
 
 	match String(skill.get("effect_type", "shield")):
