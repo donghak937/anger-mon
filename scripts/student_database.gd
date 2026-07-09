@@ -39,6 +39,8 @@ const SKILL_UTILITY_DEFAULTS := {
 
 const NEAR_DEATH_THRESHOLD_PERCENT := 40
 const SKILL_RARITY_ORDER := ["일반", "레어", "에픽", "신화", "전설"]
+const WEAKNESS_DAMAGE_MULTIPLIER := 1.5
+const RESISTANCE_DAMAGE_MULTIPLIER := 0.75
 
 
 static func get_all_students() -> Array[Dictionary]:
@@ -1545,9 +1547,9 @@ static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target:
 	var damage: int = max(1, int(round(raw_damage)))
 	match damage_relation(skill, target):
 		"strong":
-			damage = int(ceil(float(damage) * 1.5))
+			damage = int(ceil(float(damage) * WEAKNESS_DAMAGE_MULTIPLIER))
 		"weak":
-			damage = max(1, int(floor(float(damage) * 0.5)))
+			damage = max(1, int(round(float(damage) * RESISTANCE_DAMAGE_MULTIPLIER)))
 	var near_death_bonus := int(skill_utility(skill, "near_death_bonus_damage", 0))
 	if near_death_bonus > 0 and is_near_death(target):
 		damage += near_death_bonus

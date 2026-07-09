@@ -1678,8 +1678,8 @@ func _draw_enemy_info_rows(font: Font, enemy: Dictionary, origin: Vector2, width
 	_draw_info_row(font, origin + Vector2(0, 0), "HP", hp_text, width)
 	_draw_info_row(font, origin + Vector2(0, 34), "방어", str(shield) if shield > 0 else "없음", width)
 	_draw_info_row(font, origin + Vector2(0, 68), "공격", str(int(enemy.get("attack", 0))), width)
-	_draw_info_row(font, origin + Vector2(0, 102), "약점", String(enemy.get("weakness", "-")), width)
-	_draw_info_row(font, origin + Vector2(0, 136), "내성", String(enemy.get("resistance", "-")), width)
+	_draw_info_row(font, origin + Vector2(0, 102), "약점", _enemy_relation_label(enemy, "weakness"), width)
+	_draw_info_row(font, origin + Vector2(0, 136), "내성", _enemy_relation_label(enemy, "resistance"), width)
 
 
 func _draw_party_info_rows(font: Font, actor: Dictionary, origin: Vector2, width: float) -> void:
@@ -1695,6 +1695,11 @@ func _draw_party_info_rows(font: Font, actor: Dictionary, origin: Vector2, width
 func _draw_info_row(font: Font, position: Vector2, label: String, value: String, width: float) -> void:
 	draw_string(font, position, label, HORIZONTAL_ALIGNMENT_LEFT, 110, 18, Color("#8a7b63"))
 	draw_string(font, position + Vector2(116, 0), value, HORIZONTAL_ALIGNMENT_LEFT, width - 116, 20, Color("#17253a"))
+
+
+func _enemy_relation_label(enemy: Dictionary, key: String) -> String:
+	var value := String(enemy.get(key, "-"))
+	return "없음" if value == "" or value == "-" else value
 
 
 func _draw_popup_damage_sentence(font: Font, origin: Vector2, base_damage: int, damage_type: String, is_area: bool = false) -> void:
@@ -3373,7 +3378,7 @@ func _build_enemies(kind: String, floor: int) -> Array[Dictionary]:
 	var level_bonus: int = max(floor, 0)
 	match kind:
 		"boss":
-			result.append(_enemy("균열 문지기", 150 + level_bonus * 7, 13 + level_bonus / 3, "마법", "물리", [
+			result.append(_enemy("균열 문지기", 150 + level_bonus * 7, 13 + level_bonus / 3, "마법", "-", [
 				{"kind": "attack", "label": "균열타", "damage_type": "마법", "multiplier": 1.0},
 				{"kind": "guard", "label": "보호막", "shield": 10},
 				{"kind": "attack", "label": "붕괴", "damage_type": "마법", "multiplier": 1.6}
@@ -3391,7 +3396,7 @@ func _build_enemies(kind: String, floor: int) -> Array[Dictionary]:
 			], ENEMY_SHADOW_BEAST_UNIQUE_TEXTURE, 150.0))
 		_:
 			var weakness := "물리" if floor % 2 == 0 else "마법"
-			var resistance := "마법" if weakness == "물리" else "물리"
+			var resistance := "-" if floor % 3 == 0 else ("마법" if weakness == "물리" else "물리")
 			result.append(_enemy("낯선 그림자", 34 + level_bonus * 4, 6 + level_bonus / 5, weakness, resistance, [
 				{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
 				{"kind": "guard", "label": "웅크림", "shield": 4},
@@ -3473,11 +3478,11 @@ func _easy_enemy_set(set_index: int, level_bonus: int) -> Array[Dictionary]:
 			]
 		_:
 			return [
-				_enemy("희미한 그림자", 18 + level_bonus * 2, 3 + level_bonus / 7, "물리", "마법", [
+				_enemy("희미한 그림자", 18 + level_bonus * 2, 3 + level_bonus / 7, "물리", "-", [
 					{"kind": "attack", "label": "치기", "damage_type": "물리", "multiplier": 0.8},
 					{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0}
 				], ENEMY_FAINT_SHADOW_TEXTURE, 104.0),
-				_enemy("균열 조각", 16 + level_bonus * 2, 3 + level_bonus / 7, "마법", "물리", [
+				_enemy("균열 조각", 16 + level_bonus * 2, 3 + level_bonus / 7, "마법", "-", [
 					{"kind": "attack", "label": "마력 조각", "damage_type": "마법", "multiplier": 0.8},
 					{"kind": "guard", "label": "방어", "shield": 1}
 				], ENEMY_RIFT_FRAGMENT_SMALL_TEXTURE, 96.0)
@@ -3490,7 +3495,7 @@ func _normal_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 	match variant_index:
 		0:
 			return [
-				_enemy("복도 그림자", 34 + level_bonus * 4, 6 + level_bonus / 5, "물리", "마법", [
+				_enemy("복도 그림자", 34 + level_bonus * 4, 6 + level_bonus / 5, "물리", "-", [
 					{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
 					{"kind": "guard", "label": "웅크림", "shield": 4 + tier},
 					{"kind": "attack", "label": "강공격", "damage_type": "물리", "multiplier": 1.25}
@@ -3502,14 +3507,14 @@ func _normal_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 					{"kind": "attack", "label": "마력탄", "damage_type": "마법", "multiplier": 1.0},
 					{"kind": "attack", "label": "불안정 폭발", "damage_type": "마법", "multiplier": 1.25}
 				], ENEMY_SMALL_RIFT_TEXTURE, 118.0),
-				_enemy("떠도는 그림자", 26 + level_bonus * 3, 5 + level_bonus / 5, "물리", "마법", [
+				_enemy("떠도는 그림자", 26 + level_bonus * 3, 5 + level_bonus / 5, "물리", "-", [
 					{"kind": "attack", "label": "할퀴기", "damage_type": "물리", "multiplier": 0.95},
 					{"kind": "guard", "label": "방어", "shield": 3 + tier}
 				], ENEMY_WANDERING_SHADOW_TEXTURE, 126.0)
 			]
 		2:
 			return [
-				_enemy("뒤틀린 책상", 42 + level_bonus * 4, 5 + level_bonus / 6, "마법", "물리", [
+				_enemy("뒤틀린 책상", 42 + level_bonus * 4, 5 + level_bonus / 6, "마법", "-", [
 					{"kind": "guard", "label": "책상 방어", "shield": 7 + tier * 2},
 					{"kind": "attack", "label": "밀치기", "damage_type": "물리", "multiplier": 1.05},
 					{"kind": "attack", "label": "찍어누르기", "damage_type": "물리", "multiplier": 1.35}
@@ -3517,7 +3522,7 @@ func _normal_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 			]
 		3:
 			return [
-				_enemy("검은 불빛", 30 + level_bonus * 4, 6 + level_bonus / 5, "물리", "마법", [
+				_enemy("검은 불빛", 30 + level_bonus * 4, 6 + level_bonus / 5, "물리", "-", [
 					{"kind": "attack", "label": "마력 깜빡임", "damage_type": "마법", "multiplier": 1.0},
 					{"kind": "charge", "label": "빛 모으기", "bonus": 35},
 					{"kind": "attack", "label": "섬광", "damage_type": "마법", "multiplier": 1.2}
@@ -3538,10 +3543,10 @@ func _normal_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 				_enemy("작은 균열", 22 + level_bonus * 3, 5 + level_bonus / 5, "마법", "물리", [
 					{"kind": "attack", "label": "마력탄", "damage_type": "마법", "multiplier": 0.95}
 				], ENEMY_SMALL_RIFT_TEXTURE, 108.0),
-				_enemy("작은 그림자", 22 + level_bonus * 3, 5 + level_bonus / 5, "물리", "마법", [
+				_enemy("작은 그림자", 22 + level_bonus * 3, 5 + level_bonus / 5, "물리", "-", [
 					{"kind": "attack", "label": "치기", "damage_type": "물리", "multiplier": 0.95}
 				], ENEMY_SMALL_SHADOW_TEXTURE, 108.0),
-				_enemy("검은 불빛", 25 + level_bonus * 3, 5 + level_bonus / 5, "물리", "마법", [
+				_enemy("검은 불빛", 25 + level_bonus * 3, 5 + level_bonus / 5, "물리", "-", [
 					{"kind": "charge", "label": "빛 모으기", "bonus": 25},
 					{"kind": "attack", "label": "섬광", "damage_type": "마법", "multiplier": 1.1}
 				], ENEMY_BLACK_LIGHT_TEXTURE, 112.0)
@@ -3553,7 +3558,7 @@ func _elite_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 	match variant_index:
 		0:
 			return [
-				_enemy("검은 완장", 62 + level_bonus * 5, 9 + level_bonus / 4, "물리", "마법", [
+				_enemy("검은 완장", 62 + level_bonus * 5, 9 + level_bonus / 4, "물리", "-", [
 					{"kind": "attack", "label": "공격", "damage_type": "물리", "multiplier": 1.0},
 					{"kind": "guard", "label": "방어", "shield": 7},
 					{"kind": "attack", "label": "강공격", "damage_type": "물리", "multiplier": 1.45}
@@ -3572,7 +3577,7 @@ func _elite_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 			]
 		_:
 			return [
-				_enemy("균열 감시자", 58 + level_bonus * 5, 8 + level_bonus / 4, "물리", "마법", [
+				_enemy("균열 감시자", 58 + level_bonus * 5, 8 + level_bonus / 4, "물리", "-", [
 					{"kind": "attack", "label": "마력타", "damage_type": "마법", "multiplier": 1.0},
 					{"kind": "charge", "label": "균열 집중", "bonus": 50},
 					{"kind": "attack", "label": "균열파", "damage_type": "마법", "multiplier": 1.5}
@@ -3582,7 +3587,7 @@ func _elite_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
 
 func _boss_enemy_set(level_bonus: int) -> Array[Dictionary]:
 	return [
-		_enemy("균열 문지기", 150 + level_bonus * 7, 13 + level_bonus / 3, "마법", "물리", [
+		_enemy("균열 문지기", 150 + level_bonus * 7, 13 + level_bonus / 3, "마법", "-", [
 			{"kind": "attack", "label": "균열타", "damage_type": "마법", "multiplier": 1.0},
 			{"kind": "guard", "label": "보호막", "shield": 10},
 			{"kind": "charge", "label": "문 개방", "bonus": 45},

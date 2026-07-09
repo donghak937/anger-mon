@@ -59,6 +59,23 @@ func _run() -> void:
 		push_error("StudentDatabase did not apply fixed near death damage")
 		quit(1)
 		return
+	var relation_actor := {"attack": 10, "magic": 10}
+	var physical_skill := {"damage_type": "물리", "power": 1.0}
+	var weak_target := {"hp": 10, "max_hp": 10, "weakness": "물리", "resistance": "-"}
+	var resistant_target := {"hp": 10, "max_hp": 10, "weakness": "-", "resistance": "물리"}
+	var neutral_target := {"hp": 10, "max_hp": 10, "weakness": "마법", "resistance": "-"}
+	if StudentDatabase.calculate_skill_damage(relation_actor, physical_skill, weak_target) != 15:
+		push_error("StudentDatabase weakness damage multiplier changed")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(relation_actor, physical_skill, resistant_target) != 8:
+		push_error("StudentDatabase resistance damage multiplier is too punishing")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(relation_actor, physical_skill, neutral_target) != 10:
+		push_error("StudentDatabase neutral damage should stay at base damage")
+		quit(1)
+		return
 	var near_death_text := StudentDatabase.skill_effect_text(near_death_skill)
 	if not near_death_text.contains("빈사") or near_death_text.contains("%"):
 		push_error("StudentDatabase near death skill text is not player-readable")
