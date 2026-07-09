@@ -1233,7 +1233,7 @@ func _draw_action_menu(font: Font) -> void:
 	var actor: Dictionary = party[action_menu_actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var count: int = min(skills.size(), 4)
-	var card_size := Vector2(clampf(size.x * 0.105, 96.0, 136.0), clampf(size.y * 0.19, 118.0, 158.0))
+	var card_size := Vector2(clampf(size.x * 0.112, 108.0, 148.0), clampf(size.y * 0.23, 142.0, 178.0))
 	var gap := clampf(size.x * 0.018, 12.0, 26.0)
 	var wait_width := 74.0
 	var total_width := float(count) * card_size.x + float(max(count - 1, 0)) * gap + wait_width + gap
@@ -1317,6 +1317,26 @@ func _skill_type_icon(skill: Dictionary) -> Texture2D:
 	return SKILL_ICON_FIXED
 
 
+func _skill_card_value_text(actor: Dictionary, skill: Dictionary) -> String:
+	var damage_type := String(skill.get("damage_type", "보조"))
+	if damage_type != "보조":
+		var damage := StudentDatabase.calculate_skill_damage(actor, skill)
+		return "피해 " + str(damage)
+
+	match String(skill.get("effect_type", "")):
+		"shield":
+			return "방어 " + str(int(skill.get("shield", 0)))
+		"damage_reduction":
+			return "감소 " + str(int(skill.get("damage_reduction_percent", 0))) + "%"
+		"damage_bonus":
+			return "증폭 " + str(int(skill.get("damage_bonus_percent", 0))) + "%"
+		"mp_restore":
+			return "쿨 -" + str(int(skill.get("restore_mp", 0)))
+		"heal":
+			return "회복 " + str(int(skill.get("heal", 0)))
+	return "보조"
+
+
 func _draw_skill_icon(texture: Texture2D, rect: Rect2, modulate: Color = Color.WHITE) -> void:
 	if texture == null or rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
@@ -1342,8 +1362,7 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	var custom_icon := _skill_custom_icon(skill)
 	if custom_icon != null:
 		draw_style_box(_style(Color("#071526", 0.30), Color("#071526", 0.0), 0, 8), card.grow(5.0))
-		var art_size: float = minf(card.size.x - 4.0, card.size.y - 30.0)
-		var art_rect := Rect2(card.position + Vector2((card.size.x - art_size) * 0.5, 3.0), Vector2(art_size, art_size))
+		var art_rect := Rect2(card.position + Vector2(3.0, 3.0), Vector2(card.size.x - 6.0, card.size.y - 6.0))
 		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
 
 		var custom_type_icon := _skill_type_icon(skill)
@@ -1359,16 +1378,24 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 			draw_string(font, custom_cooldown_pos + Vector2(1.0, 1.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, Color("#fff8ea", 0.92))
 			draw_string(font, custom_cooldown_pos, custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, custom_cooldown_color)
 
-		var name_rect := Rect2(card.position + Vector2(1.0, art_rect.end.y + 1.0), Vector2(card.size.x - 2.0, card.end.y - art_rect.end.y - 2.0))
+		var info_rect := Rect2(card.position + Vector2(5.0, card.size.y - 47.0), Vector2(card.size.x - 10.0, 41.0))
+		draw_style_box(_style(Color("#fffdf6", 0.92 if ready else 0.66), Color("#172033", 0.25), 1, 5), info_rect)
+
+		var name_rect := Rect2(info_rect.position + Vector2(3.0, 1.0), Vector2(info_rect.size.x - 6.0, 20.0))
 		var custom_name_color := Color("#17253a") if ready else Color("#747b86")
 		var custom_name := String(skill.get("name", "스킬"))
-		var custom_name_pos := name_rect.position + Vector2(0.0, minf(name_rect.size.y - 2.0, 22.0))
-		draw_string(font, custom_name_pos + Vector2(2.0, 2.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#071526", 0.42))
-		draw_string(font, custom_name_pos + Vector2(-1.0, 0.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
-		draw_string(font, custom_name_pos + Vector2(1.0, 0.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
-		draw_string(font, custom_name_pos + Vector2(0.0, -1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
-		draw_string(font, custom_name_pos + Vector2(0.0, 1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
-		draw_string(font, custom_name_pos, custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, custom_name_color)
+		var custom_name_pos := name_rect.position + Vector2(0.0, 17.0)
+		draw_string(font, custom_name_pos + Vector2(1.0, 1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 16, Color("#071526", 0.28))
+		draw_string(font, custom_name_pos, custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 16, custom_name_color)
+
+		var type_label := damage_type
+		var value_label := _skill_card_value_text(actor, skill)
+		var type_rect := Rect2(info_rect.position + Vector2(7.0, 23.0), Vector2(info_rect.size.x * 0.48, 15.0))
+		var value_rect := Rect2(info_rect.position + Vector2(info_rect.size.x * 0.46, 23.0), Vector2(info_rect.size.x * 0.49, 15.0))
+		if custom_type_icon != null:
+			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(0.0, 1.0), Vector2(12.0, 12.0)), Color(1, 1, 1, icon_alpha))
+		draw_string(font, type_rect.position + Vector2(15.0, 12.0), type_label, HORIZONTAL_ALIGNMENT_LEFT, type_rect.size.x - 15.0, 11, Color("#52616f") if ready else Color("#747b86"))
+		draw_string(font, value_rect.position + Vector2(0.0, 12.0), value_label, HORIZONTAL_ALIGNMENT_RIGHT, value_rect.size.x, 11, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
 		if selected:
 			draw_style_box(_style(Color(1, 1, 1, 0), Color("#64bfff"), 4, 8), card.grow(2.0))
 		if not ready:
