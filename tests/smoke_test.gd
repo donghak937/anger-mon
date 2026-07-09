@@ -75,6 +75,40 @@ func _run() -> void:
 			quit(1)
 			return
 
+	if route_map.has_method("force_treasure_reward_for_tests"):
+		route_map.call("force_treasure_reward_for_tests")
+		await process_frame
+		if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "treasure_reward":
+			push_error("ProgressionMap did not open treasure reward view")
+			quit(1)
+			return
+		var treasure_option_count := int(route_map.call("reward_option_count_for_tests")) if route_map.has_method("reward_option_count_for_tests") else 0
+		if treasure_option_count <= 0:
+			push_error("ProgressionMap treasure reward has no options")
+			quit(1)
+			return
+		var saw_gold := false
+		if route_map.has_method("reward_option_action_for_tests"):
+			for option_index: int in range(treasure_option_count):
+				var action := String(route_map.call("reward_option_action_for_tests", option_index))
+				if action == "skill" or action == "open_skill":
+					push_error("ProgressionMap treasure reward included a skill option")
+					quit(1)
+					return
+				if action == "gold":
+					saw_gold = true
+		if not saw_gold:
+			push_error("ProgressionMap treasure reward did not include gold")
+			quit(1)
+			return
+		if route_map.has_method("apply_reward_option_for_tests") and treasure_option_count > 1:
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
+			if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "treasure_reward":
+				push_error("ProgressionMap treasure reward closed before all rewards were claimed")
+				quit(1)
+				return
+
 	if route_map.has_method("force_skill_reward_for_tests"):
 		var old_first_skill := ""
 		if route_map.has_method("equipped_skill_id_for_tests"):
@@ -383,6 +417,28 @@ func _run() -> void:
 			var snapshot: Dictionary = snapshots.get("go_ayoung", {})
 			if int(snapshot.get("hp", 0)) != 17 or int(snapshot.get("level", 0)) != 6:
 				push_error("BattleView did not load persisted HP/level state")
+				quit(1)
+				return
+
+		if battle_view.has_method("set_shields_for_tests") and battle_view.has_method("expire_shields_for_tests"):
+			battle_view.call("set_shields_for_tests", 5, 7)
+			await process_frame
+			if battle_view.has_method("party_shield_for_tests") and int(battle_view.call("party_shield_for_tests")) != 5:
+				push_error("BattleView did not set party shield")
+				quit(1)
+				return
+			if battle_view.has_method("enemy_shield_for_tests") and int(battle_view.call("enemy_shield_for_tests")) != 7:
+				push_error("BattleView did not set enemy shield")
+				quit(1)
+				return
+			battle_view.call("expire_shields_for_tests")
+			await process_frame
+			if battle_view.has_method("party_shield_for_tests") and int(battle_view.call("party_shield_for_tests")) != 0:
+				push_error("BattleView did not expire party shield")
+				quit(1)
+				return
+			if battle_view.has_method("enemy_shield_for_tests") and int(battle_view.call("enemy_shield_for_tests")) != 0:
+				push_error("BattleView did not expire enemy shield")
 				quit(1)
 				return
 

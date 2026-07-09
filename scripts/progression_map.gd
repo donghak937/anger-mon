@@ -188,6 +188,14 @@ func force_mystery_event_for_tests(outcome: String = "event") -> void:
 	queue_redraw()
 
 
+func force_treasure_reward_for_tests() -> void:
+	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
+	reward_mode = "treasure_reward"
+	pending_skill_reward.clear()
+	reward_options = _treasure_reward_options(1)
+	queue_redraw()
+
+
 func apply_reward_option_for_tests(index: int) -> void:
 	_apply_reward_option(index)
 
@@ -198,6 +206,12 @@ func reward_mode_for_tests() -> String:
 
 func reward_option_count_for_tests() -> int:
 	return reward_options.size()
+
+
+func reward_option_action_for_tests(index: int) -> String:
+	if index < 0 or index >= reward_options.size():
+		return ""
+	return String(reward_options[index].get("action", ""))
 
 
 func gold_for_tests() -> int:
@@ -907,21 +921,23 @@ func _draw_shop_page(font: Font) -> void:
 
 
 func _draw_treasure_reward_popup(font: Font) -> void:
-	var popup_size := Vector2(min(size.x - 72.0, 980.0), min(size.y - 68.0, 560.0))
-	var popup := Rect2((size - popup_size) * 0.5, popup_size)
-	draw_style_box(_rounded_style(Color("#07121b"), Color("#07121b"), 0, 20), popup.grow(8))
-	draw_style_box(_rounded_style(Color("#1e3037"), Color("#77949d"), 3, 16), popup)
-	draw_style_box(_rounded_style(Color("#15232b"), Color("#2f4d58"), 1, 12), popup.grow(-12))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#07121b"))
+	var page := Rect2(Vector2(36, 32), size - Vector2(72, 64))
+	draw_style_box(_rounded_style(Color("#1e3037"), Color("#77949d"), 3, 18), page)
+	draw_style_box(_rounded_style(Color("#15232b"), Color("#2f4d58"), 1, 13), page.grow(-16))
 
-	var stage := Rect2(popup.position + Vector2(36, 90), Vector2(310, popup.size.y - 150))
+	var stage_width: float = min(360.0, page.size.x * 0.34)
+	var stage := Rect2(page.position + Vector2(44, 86), Vector2(stage_width, page.size.y - 142))
 	_draw_treasure_chest_scene(stage, font)
 
-	var banner := Rect2(popup.position + Vector2(370, 36), Vector2(popup.size.x - 430, 58))
+	var content_x := stage.end.x + 44.0
+	var content_width := page.end.x - content_x - 48.0
+	var banner := Rect2(Vector2(content_x, page.position.y + 42), Vector2(content_width, 58))
 	draw_style_box(_rounded_style(Color("#eadfbe"), Color("#8b7653"), 2, 12), banner)
 	draw_string(font, banner.position + Vector2(0, 39), "보물 상자", HORIZONTAL_ALIGNMENT_CENTER, banner.size.x, 28, Color("#5d4a2e"))
-	draw_string(font, popup.position + Vector2(386, 124), "가져갈 전리품을 고르세요.", HORIZONTAL_ALIGNMENT_LEFT, popup.size.x - 430, 18, Color("#fff2d8"))
+	draw_string(font, Vector2(content_x + 16, page.position.y + 126), "가져갈 전리품을 챙기세요.", HORIZONTAL_ALIGNMENT_LEFT, content_width - 32, 18, Color("#fff2d8"))
 
-	var option_area := Rect2(popup.position + Vector2(386, 168), Vector2(popup.size.x - 430, popup.size.y - 250))
+	var option_area := Rect2(Vector2(content_x, page.position.y + 178), Vector2(content_width, page.size.y - 282))
 	var card_height := 74.0
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
@@ -931,7 +947,7 @@ func _draw_treasure_reward_popup(font: Font) -> void:
 		option_rects.append(rect)
 		_draw_treasure_option_card(option, rect, font)
 
-	reward_skip_rect = Rect2(popup.end - Vector2(218, 76), Vector2(176, 44))
+	reward_skip_rect = Rect2(page.end - Vector2(224, 72), Vector2(184, 46))
 	_draw_treasure_skip_button(reward_skip_rect, font)
 
 
@@ -1021,25 +1037,28 @@ func _draw_treasure_skip_button(rect: Rect2, font: Font) -> void:
 
 
 func _draw_mystery_event_popup(font: Font) -> void:
-	var popup_size := Vector2(min(size.x - 72.0, 1080.0), min(size.y - 72.0, 620.0))
-	var popup := Rect2((size - popup_size) * 0.5, popup_size)
-	draw_style_box(_rounded_style(Color("#061019"), Color("#061019"), 0, 18), popup.grow(10))
-	draw_style_box(_rounded_style(Color("#101b25"), Color("#28404e"), 2, 15), popup)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#061019"))
+	var page := Rect2(Vector2(36, 32), size - Vector2(72, 64))
+	draw_style_box(_rounded_style(Color("#10222b"), Color("#7896a0"), 3, 18), page)
+	draw_style_box(_rounded_style(Color("#0c1a22"), Color("#2d4d59"), 1, 13), page.grow(-16))
 
-	var scene_rect := Rect2(popup.position + Vector2(34, 56), Vector2(350, popup.size.y - 104))
+	var scene_width: float = min(390.0, page.size.x * 0.36)
+	var scene_rect := Rect2(page.position + Vector2(42, 70), Vector2(scene_width, page.size.y - 116))
 	_draw_mystery_scene(scene_rect, pending_mystery_scene, font)
 
-	var text_origin := popup.position + Vector2(424, 78)
-	draw_string(font, text_origin, pending_mystery_title if pending_mystery_title != "" else "미지", HORIZONTAL_ALIGNMENT_CENTER, popup.size.x - 470, 32, Color("#f2d46b"))
-	var body_rect := Rect2(text_origin + Vector2(24, 70), Vector2(popup.size.x - 520, 128))
+	var content_x := scene_rect.end.x + 48.0
+	var content_width := page.end.x - content_x - 46.0
+	var title_rect := Rect2(Vector2(content_x, page.position.y + 54), Vector2(content_width, 42))
+	draw_string(font, title_rect.position, pending_mystery_title if pending_mystery_title != "" else "미지", HORIZONTAL_ALIGNMENT_CENTER, title_rect.size.x, 32, Color("#f2d46b"))
+	var body_rect := Rect2(Vector2(content_x + 18, page.position.y + 126), Vector2(content_width - 36, 134))
 	_draw_wrapped_text(font, pending_mystery_body, body_rect, 18, 28.0, Color("#f7efe1"))
 
-	var option_top := popup.position.y + 330.0
-	var option_width := popup.size.x - 480.0
+	var option_top := page.position.y + 318.0
+	var option_width := content_width
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
-		var rect := Rect2(Vector2(popup.position.x + 424.0, option_top + index * 78.0), Vector2(option_width, 62.0))
-		if rect.end.y > popup.end.y - 28.0:
+		var rect := Rect2(Vector2(content_x, option_top + index * 82.0), Vector2(option_width, 64.0))
+		if rect.end.y > page.end.y - 28.0:
 			continue
 		option_rects.append(rect)
 		_draw_mystery_option_card(option, rect, font)
@@ -1765,7 +1784,10 @@ func _apply_reward_option(index: int) -> void:
 	if reward_mode == "rest_event":
 		_apply_rest_event_option(option)
 		return
-	if reward_mode == "battle_reward" or reward_mode == "elite_reward" or reward_mode == "treasure_reward":
+	if reward_mode == "treasure_reward":
+		_apply_treasure_reward_option(index)
+		return
+	if reward_mode == "battle_reward" or reward_mode == "elite_reward":
 		_apply_general_reward_option(option)
 		return
 	if reward_mode == "shop":
@@ -1917,21 +1939,14 @@ func _continue_after_level_up() -> void:
 
 
 func _open_chest_reward(floor: int) -> void:
-	var skill_options := _skill_reward_options(floor)
 	var treasure_options := _treasure_reward_options(floor)
-	if treasure_options.is_empty() and skill_options.is_empty():
+	if treasure_options.is_empty():
 		_complete_node(pending_node_id, "빈 상자")
 		_cancel_reward()
 		return
 	reward_mode = "treasure_reward"
 	pending_skill_reward.clear()
 	reward_options = treasure_options
-	if reward_options.is_empty():
-		reward_options = [{
-			"name": "스킬 카드",
-			"detail": "장착할 새 스킬 카드를 고릅니다.",
-			"action": "open_skill"
-		}]
 	field_message = "상자 발견"
 	queue_redraw()
 
@@ -1996,6 +2011,28 @@ func _apply_general_reward_option(option: Dictionary) -> void:
 		_:
 			_complete_node(pending_node_id, "보상 통과")
 			_cancel_reward()
+
+
+func _apply_treasure_reward_option(index: int) -> void:
+	if index < 0 or index >= reward_options.size():
+		return
+	var option: Dictionary = reward_options[index]
+	match String(option.get("action", "")):
+		"passive":
+			_add_passive_reward(option)
+			field_message = "유물 획득 · " + String(option.get("name", ""))
+		"gold":
+			var amount := int(option.get("amount", 0))
+			_add_gold(amount)
+			field_message = "골드 획득 · +" + str(amount)
+		_:
+			field_message = "전리품 획득"
+	reward_options.remove_at(index)
+	if reward_options.is_empty():
+		_complete_node(pending_node_id, "상자 획득")
+		_cancel_reward()
+	else:
+		queue_redraw()
 
 
 func _apply_shop_option(option: Dictionary) -> void:
@@ -2082,13 +2119,7 @@ func _treasure_reward_options(floor: int) -> Array[Dictionary]:
 		"action": "gold",
 		"amount": 35 + floor * 3
 	})
-	if not _skill_reward_options(floor).is_empty():
-		options.append({
-			"name": "스킬 카드",
-			"detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
-			"action": "open_skill"
-		})
-	return _limit_reward_options(options, 3)
+	return options
 
 
 func _shop_options(floor: int) -> Array[Dictionary]:

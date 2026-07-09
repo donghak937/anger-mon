@@ -413,6 +413,34 @@ func use_first_skill_for_tests() -> void:
 	_use_skill(0)
 
 
+func set_shields_for_tests(party_shield: int, enemy_shield: int) -> void:
+	if not party.is_empty():
+		var actor: Dictionary = party[0]
+		actor["shield"] = max(0, party_shield)
+		party[0] = actor
+	if not enemies.is_empty():
+		var enemy: Dictionary = enemies[0]
+		enemy["shield"] = max(0, enemy_shield)
+		enemies[0] = enemy
+
+
+func party_shield_for_tests(index: int = 0) -> int:
+	if index < 0 or index >= party.size():
+		return 0
+	return int(party[index].get("shield", 0))
+
+
+func enemy_shield_for_tests(index: int = 0) -> int:
+	if index < 0 or index >= enemies.size():
+		return 0
+	return int(enemies[index].get("shield", 0))
+
+
+func expire_shields_for_tests() -> void:
+	_clear_enemy_shields()
+	_clear_party_shields()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not active:
 		return
@@ -2789,6 +2817,7 @@ func _commit_planned_turn() -> void:
 		_finish_battle(true)
 		action_locked = false
 		return
+	_clear_enemy_shields()
 	await _enemy_turn_sequence()
 	if battle_over:
 		action_locked = false
@@ -3056,6 +3085,7 @@ func _apply_next_damage_bonus(user_index: int, actor: Dictionary, damage: int) -
 
 
 func _advance_turn_after_player() -> void:
+	_clear_enemy_shields()
 	await _enemy_turn_sequence()
 	if battle_over:
 		action_locked = false
@@ -3132,6 +3162,7 @@ func _enemy_turn_sequence() -> void:
 			_finish_battle(false)
 			return
 	_clear_turn_damage_reductions()
+	_clear_party_shields()
 	_refresh_enemy_intents()
 
 
@@ -3141,6 +3172,22 @@ func _clear_turn_damage_reductions() -> void:
 		if int(actor.get("damage_reduction_percent", 0)) > 0:
 			actor["damage_reduction_percent"] = 0
 			party[index] = actor
+
+
+func _clear_party_shields() -> void:
+	for index: int in range(party.size()):
+		var actor: Dictionary = party[index]
+		if int(actor.get("shield", 0)) > 0:
+			actor["shield"] = 0
+			party[index] = actor
+
+
+func _clear_enemy_shields() -> void:
+	for index: int in range(enemies.size()):
+		var enemy: Dictionary = enemies[index]
+		if int(enemy.get("shield", 0)) > 0:
+			enemy["shield"] = 0
+			enemies[index] = enemy
 
 
 func _finish_battle(result: bool) -> void:
