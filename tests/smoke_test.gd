@@ -58,13 +58,6 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if route_map.has_method("node_preview_detail_for_tests"):
-		var treasure_preview := String(route_map.call("node_preview_detail_for_tests", "treasure"))
-		if treasure_preview.find("획득") < 0:
-			push_error("ProgressionMap node preview did not describe treasure rewards")
-			quit(1)
-			return
-
 	if route_map.has_method("force_skill_reward_for_tests"):
 		var old_first_skill := ""
 		if route_map.has_method("equipped_skill_id_for_tests"):

@@ -100,10 +100,6 @@ func reset_run_from_clear_for_tests() -> void:
 	_reset_run_to_start("새 경로를 시작합니다.")
 
 
-func node_preview_detail_for_tests(kind: String) -> String:
-	return _node_preview_detail(kind)
-
-
 func force_skill_reward_for_tests() -> void:
 	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
 	reward_mode = "skill"
@@ -453,7 +449,6 @@ func _draw() -> void:
 	_draw_route_lines()
 	_draw_route_nodes(font)
 	_draw_overlay(font)
-	_draw_node_preview(font)
 	if reward_mode != "":
 		_draw_reward_popup(font)
 	elif run_completed:
@@ -587,25 +582,6 @@ func _draw_overlay(font: Font) -> void:
 	var hint := Rect2(size.x - LEGEND_WIDTH - 18, size.y - 62, LEGEND_WIDTH, 38)
 	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.72), Color("#3d4050"), 1, 8), hint)
 	draw_string(font, hint.position + Vector2(0, 25), "드래그 / 휠", HORIZONTAL_ALIGNMENT_CENTER, hint.size.x, 13, Color("#cfc7b8"))
-
-
-func _draw_node_preview(font: Font) -> void:
-	if hovered_node_id == "" or drag_active or reward_mode != "" or run_completed:
-		return
-	var node := _node_by_id(hovered_node_id)
-	if node.is_empty():
-		return
-	var kind := String(node["kind"])
-	var center := _node_screen_position(node, _map_content_rect())
-	var preview_size := Vector2(238.0, 88.0)
-	var position := center + Vector2(30.0, -preview_size.y - 16.0)
-	position.x = clampf(position.x, 18.0, size.x - preview_size.x - 18.0)
-	position.y = clampf(position.y, 86.0, size.y - preview_size.y - 18.0)
-	var rect := Rect2(position, preview_size)
-	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.86), Color("#d6c49d"), 2, 10), rect)
-	draw_style_box(_rounded_style(Color("#fffaf0", 0.96), Color("#7b746a"), 1, 8), rect.grow(-6))
-	draw_string(font, rect.position + Vector2(18, 34), _kind_label(kind), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0, 22, Color("#17253a"))
-	draw_string(font, rect.position + Vector2(18, 62), _node_preview_detail(kind), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36.0, 14, Color("#52616f"))
 
 
 func _draw_run_complete_popup(font: Font) -> void:
@@ -1521,26 +1497,6 @@ func _kind_label(kind: String) -> String:
 			return "보스"
 		_:
 			return "?"
-
-
-func _node_preview_detail(kind: String) -> String:
-	match kind:
-		"enemy":
-			return "전투 · 승리 시 스킬 보상"
-		"elite":
-			return "강한 전투 · 좋은 보상"
-		"mystery":
-			return "동료, 상자, 통과 중 선택"
-		"shop":
-			return "상점 방문"
-		"treasure":
-			return "코스튬 또는 스킬 획득"
-		"rest":
-			return "휴식 또는 강화"
-		"boss":
-			return "최종 전투"
-		_:
-			return ""
 
 
 func _map_content_rect() -> Rect2:
