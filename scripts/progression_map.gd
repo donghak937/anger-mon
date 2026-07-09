@@ -148,6 +148,14 @@ func map_node_count_for_tests() -> int:
 	return map_nodes.size()
 
 
+func map_kind_count_for_tests(kind: String) -> int:
+	var count := 0
+	for node: Dictionary in map_nodes:
+		if String(node.get("kind", "")) == kind:
+			count += 1
+	return count
+
+
 func run_completed_for_tests() -> bool:
 	return run_completed
 
@@ -323,6 +331,25 @@ func gold_for_hud() -> int:
 	return gold
 
 
+func owned_passives_for_hud() -> Array[Dictionary]:
+	var passives: Array[Dictionary] = []
+	for passive_id: String in owned_passive_ids:
+		var passive := _passive_by_id(passive_id)
+		if not passive.is_empty():
+			passives.append(passive.duplicate(true))
+	return passives
+
+
+func owned_passive_count_for_tests() -> int:
+	return owned_passive_ids.size()
+
+
+func grant_passive_for_tests(passive_id: String) -> void:
+	var passive := _passive_by_id(passive_id)
+	if not passive.is_empty():
+		_add_passive_reward(passive)
+
+
 func _generate_map() -> void:
 	rng.randomize()
 	map_nodes.clear()
@@ -355,6 +382,22 @@ func _generate_map() -> void:
 	for node: Dictionary in map_nodes:
 		if int(node["floor"]) == 0 and not available_node_ids.has(String(node["id"])):
 			available_node_ids.append(String(node["id"]))
+	_ensure_map_has_kind("mystery", 1, BOSS_FLOOR - 2)
+
+
+func _ensure_map_has_kind(kind: String, min_floor: int, max_floor: int) -> void:
+	for node: Dictionary in map_nodes:
+		if String(node.get("kind", "")) == kind:
+			return
+	for node: Dictionary in map_nodes:
+		var floor := int(node.get("floor", -1))
+		if floor < min_floor or floor > max_floor:
+			continue
+		if String(node.get("kind", "")) == "boss":
+			continue
+		node["kind"] = kind
+		node["title"] = _kind_label(kind)
+		return
 
 
 func _ensure_node(floor: int, column: int) -> void:
@@ -716,6 +759,10 @@ func _draw_reward_popup(font: Font) -> void:
 		_draw_shop_page(font)
 		return
 
+	if reward_mode == "treasure_reward":
+		_draw_treasure_reward_popup(font)
+		return
+
 	var popup_height: float = max(300.0, 146.0 + reward_options.size() * 58.0)
 	var popup := Rect2((size - Vector2(610, popup_height)) * 0.5, Vector2(610, popup_height))
 	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 12), popup)
@@ -777,7 +824,7 @@ func _reward_popup_subtitle() -> String:
 		"elite_reward":
 			return pending_reward_summary + "  강한 전리품을 하나 고르세요."
 		"treasure_reward":
-			return "상자 안에서 가져갈 보상을 하나 고르세요."
+			return "가져갈 전리품을 하나 고르세요."
 		"shop":
 			return "보유 골드 " + str(gold) + "  필요한 물건을 하나 고르세요."
 		_:
@@ -841,6 +888,120 @@ func _draw_shop_page(font: Font) -> void:
 	draw_colored_polygon(back_points, Color("#b94436"))
 	draw_polyline(back_points + PackedVector2Array([back_points[0]]), Color("#6d251f"), 2.0, true)
 	draw_string(font, reward_skip_rect.position + Vector2(10, 29), "← 나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x - 18, 18, Color("#fff7e7"))
+
+
+func _draw_treasure_reward_popup(font: Font) -> void:
+	var popup_size := Vector2(min(size.x - 72.0, 980.0), min(size.y - 68.0, 560.0))
+	var popup := Rect2((size - popup_size) * 0.5, popup_size)
+	draw_style_box(_rounded_style(Color("#07121b"), Color("#07121b"), 0, 20), popup.grow(8))
+	draw_style_box(_rounded_style(Color("#1e3037"), Color("#77949d"), 3, 16), popup)
+	draw_style_box(_rounded_style(Color("#15232b"), Color("#2f4d58"), 1, 12), popup.grow(-12))
+
+	var stage := Rect2(popup.position + Vector2(36, 90), Vector2(310, popup.size.y - 150))
+	_draw_treasure_chest_scene(stage, font)
+
+	var banner := Rect2(popup.position + Vector2(370, 36), Vector2(popup.size.x - 430, 58))
+	draw_style_box(_rounded_style(Color("#eadfbe"), Color("#8b7653"), 2, 12), banner)
+	draw_string(font, banner.position + Vector2(0, 39), "보물 상자", HORIZONTAL_ALIGNMENT_CENTER, banner.size.x, 28, Color("#5d4a2e"))
+	draw_string(font, popup.position + Vector2(386, 124), "가져갈 전리품을 고르세요.", HORIZONTAL_ALIGNMENT_LEFT, popup.size.x - 430, 18, Color("#fff2d8"))
+
+	var option_area := Rect2(popup.position + Vector2(386, 168), Vector2(popup.size.x - 430, popup.size.y - 250))
+	var card_height := 74.0
+	for index: int in range(reward_options.size()):
+		var option: Dictionary = reward_options[index]
+		var rect := Rect2(option_area.position + Vector2(0, index * (card_height + 14.0)), Vector2(option_area.size.x, card_height))
+		if rect.end.y > option_area.end.y:
+			continue
+		option_rects.append(rect)
+		_draw_treasure_option_card(option, rect, font)
+
+	reward_skip_rect = Rect2(popup.end - Vector2(218, 76), Vector2(176, 44))
+	_draw_treasure_skip_button(reward_skip_rect, font)
+
+
+func _draw_treasure_chest_scene(rect: Rect2, font: Font) -> void:
+	draw_style_box(_rounded_style(Color(0.02, 0.03, 0.04, 0.34), Color(0, 0, 0, 0), 0, 18), rect)
+	var floor_points := PackedVector2Array([
+		rect.position + Vector2(46, rect.size.y - 82),
+		rect.position + Vector2(rect.size.x - 20, rect.size.y - 116),
+		rect.position + Vector2(rect.size.x - 56, rect.size.y - 28),
+		rect.position + Vector2(18, rect.size.y - 18)
+	])
+	draw_colored_polygon(floor_points, Color("#233c3f"))
+	draw_polyline(floor_points + PackedVector2Array([floor_points[0]]), Color("#9e3d2f"), 3.0, true)
+	var chest := Rect2(rect.position + Vector2(70, rect.size.y - 238), Vector2(174, 122))
+	var lid := PackedVector2Array([
+		chest.position + Vector2(12, 16),
+		chest.position + Vector2(48, -20),
+		chest.position + Vector2(chest.size.x - 30, -12),
+		chest.position + Vector2(chest.size.x + 8, 24),
+		chest.position + Vector2(chest.size.x - 12, 54),
+		chest.position + Vector2(18, 48)
+	])
+	draw_colored_polygon(lid, Color("#6e4a2e"))
+	draw_polyline(lid + PackedVector2Array([lid[0]]), Color("#e0c766"), 6.0, true)
+	draw_style_box(_rounded_style(Color("#5b3826"), Color("#e0c766"), 5, 9), chest)
+	draw_line(chest.position + Vector2(28, 8), chest.end - Vector2(28, chest.size.y - 8), Color("#e0c766"), 5.0, true)
+	draw_line(chest.position + Vector2(16, 54), chest.end - Vector2(16, chest.size.y - 54), Color("#e0c766"), 5.0, true)
+	draw_circle(chest.position + Vector2(chest.size.x * 0.5, 60), 20, Color("#efe3b3"))
+	draw_circle(chest.position + Vector2(chest.size.x * 0.5, 60), 8, Color("#1f2026"))
+	draw_string(font, rect.position + Vector2(24, 40), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("#d6c37f"))
+	draw_string(font, rect.position + Vector2(rect.size.x - 52, 96), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#d6c37f"))
+
+
+func _draw_treasure_option_card(option: Dictionary, rect: Rect2, font: Font) -> void:
+	var action := String(option.get("action", ""))
+	var fill := Color("#234b53")
+	var border := Color("#6fa4ad")
+	var title_color := Color("#ffe07a")
+	var detail_color := Color("#fff2d8")
+	var points := PackedVector2Array([
+		rect.position + Vector2(18, 0),
+		rect.end - Vector2(18, rect.size.y),
+		rect.end - Vector2(0, rect.size.y * 0.5),
+		rect.end - Vector2(18, 0),
+		rect.position + Vector2(18, rect.size.y),
+		rect.position + Vector2(0, rect.size.y * 0.5)
+	])
+	draw_colored_polygon(points, fill)
+	draw_polyline(points + PackedVector2Array([points[0]]), border, 2.5, true)
+	var icon_rect := Rect2(rect.position + Vector2(24, 13), Vector2(48, 48))
+	match action:
+		"gold":
+			_draw_treasure_gold_icon(icon_rect)
+			draw_string(font, rect.position + Vector2(88, 30), String(option.get("name", "골드")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, title_color)
+			draw_string(font, rect.position + Vector2(88, 53), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 15, detail_color)
+		"passive":
+			_draw_passive_icon(option, icon_rect, true)
+			draw_string(font, rect.position + Vector2(88, 30), String(option.get("name", "유물")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, title_color)
+			draw_string(font, rect.position + Vector2(88, 53), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 15, detail_color)
+		_:
+			draw_style_box(_rounded_style(Color("#fffaf0"), Color("#7fa4be"), 2, 8), icon_rect)
+			draw_string(font, icon_rect.position + Vector2(0, 34), "◆", HORIZONTAL_ALIGNMENT_CENTER, icon_rect.size.x, 26, Color("#4d7da6"))
+			draw_string(font, rect.position + Vector2(88, 30), String(option.get("name", "전리품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, title_color)
+			draw_string(font, rect.position + Vector2(88, 53), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 15, detail_color)
+
+
+func _draw_treasure_gold_icon(rect: Rect2) -> void:
+	for index: int in range(4):
+		var center := rect.position + Vector2(13 + index * 8, 31 - (index % 2) * 7)
+		draw_circle(center, 10, Color("#d9a734"))
+		draw_arc(center, 7, 0.0, TAU, 24, Color("#fff0b5"), 1.5, true)
+	draw_circle(rect.position + Vector2(28, 19), 12, Color("#d9a734"))
+	draw_arc(rect.position + Vector2(28, 19), 9, 0.0, TAU, 24, Color("#fff0b5"), 1.5, true)
+
+
+func _draw_treasure_skip_button(rect: Rect2, font: Font) -> void:
+	var points := PackedVector2Array([
+		rect.position + Vector2(0, 0),
+		rect.position + Vector2(rect.size.x - 22, 0),
+		rect.position + Vector2(rect.size.x, rect.size.y * 0.5),
+		rect.position + Vector2(rect.size.x - 22, rect.size.y),
+		rect.position + Vector2(0, rect.size.y)
+	])
+	draw_colored_polygon(points, Color("#a94034"))
+	draw_polyline(points + PackedVector2Array([points[0]]), Color("#e4be6e"), 2.0, true)
+	draw_string(font, rect.position + Vector2(0, 30), "그냥 지나가기", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 12, 16, Color("#fff4df"))
 
 
 func _draw_shop_section_heading(rect: Rect2, label: String, font: Font) -> void:
@@ -1285,9 +1446,7 @@ func _activate_node(node_id: String) -> void:
 		"enemy", "elite":
 			_start_battle_node(node_id)
 		"mystery":
-			pending_node_id = node_id
-			reward_mode = "mystery_event"
-			reward_options = _mystery_event_options(int(node["floor"]))
+			_open_mystery_node(node_id)
 		"shop":
 			pending_node_id = node_id
 			_open_shop(int(node["floor"]))
@@ -1302,7 +1461,42 @@ func _activate_node(node_id: String) -> void:
 			_start_battle_node(node_id)
 
 
-func _start_battle_node(node_id: String) -> void:
+func _open_mystery_node(node_id: String) -> void:
+	var node := _node_by_id(node_id)
+	if node.is_empty():
+		return
+	pending_node_id = node_id
+	var outcome := _roll_mystery_outcome()
+	match outcome:
+		"enemy":
+			field_message = "미지 조우"
+			pending_node_id = ""
+			_start_battle_node(node_id, "enemy")
+		"treasure":
+			field_message = "미지의 상자"
+			_open_chest_reward(int(node["floor"]))
+		"shop":
+			field_message = "미지의 상점"
+			_open_shop(int(node["floor"]))
+		_:
+			reward_mode = "mystery_event"
+			reward_options = _mystery_event_options(int(node["floor"]))
+			field_message = "미지 이벤트"
+			queue_redraw()
+
+
+func _roll_mystery_outcome() -> String:
+	var roll := rng.randf()
+	if roll < 0.34:
+		return "event"
+	if roll < 0.58:
+		return "enemy"
+	if roll < 0.80:
+		return "treasure"
+	return "shop"
+
+
+func _start_battle_node(node_id: String, battle_kind: String = "") -> void:
 	_resolve_battle_node()
 	var node := _node_by_id(node_id)
 	if node.is_empty():
@@ -1316,8 +1510,9 @@ func _start_battle_node(node_id: String) -> void:
 	map_open = false
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var encounter_kind := battle_kind if battle_kind != "" else String(node["kind"])
 	battle_node.call("start_battle", {
-		"kind": String(node["kind"]),
+		"kind": encounter_kind,
 		"floor": int(node["floor"]),
 		"battle_index": battle_win_count,
 		"encounter_seed": int(rng.randi())
@@ -1526,7 +1721,14 @@ func _cancel_reward() -> void:
 func _skip_reward() -> void:
 	var node_id := pending_node_id
 	if node_id != "":
-		var message := "상점 통과" if reward_mode == "shop" else "스킬 유지"
+		var message := "보상 통과"
+		match reward_mode:
+			"shop":
+				message = "상점 통과"
+			"treasure_reward":
+				message = "상자 통과"
+			"skill", "skill_replace":
+				message = "스킬 유지"
 		_complete_node(node_id, message)
 	_cancel_reward()
 
@@ -1701,22 +1903,22 @@ func _battle_reward_options(floor: int) -> Array[Dictionary]:
 
 func _treasure_reward_options(floor: int) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
-	if not _passive_reward_options(floor).is_empty():
-		var passive_options := _passive_reward_options(floor)
+	var passive_options := _passive_reward_options(floor)
+	if not passive_options.is_empty():
 		var passive := passive_options[0].duplicate(true)
 		options.append(passive)
-	if not _skill_reward_options(floor).is_empty():
-		options.append({
-			"name": "스킬 카드",
-			"detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
-			"action": "open_skill"
-		})
 	options.append({
 		"name": "골드 주머니",
 		"detail": "골드 +" + str(35 + floor * 3),
 		"action": "gold",
 		"amount": 35 + floor * 3
 	})
+	if not _skill_reward_options(floor).is_empty():
+		options.append({
+			"name": "스킬 카드",
+			"detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
+			"action": "open_skill"
+		})
 	return _limit_reward_options(options, 3)
 
 
@@ -1848,7 +2050,7 @@ func _mystery_event_options(floor: int) -> Array[Dictionary]:
 		})
 	options.append({
 		"name": "상자 열기",
-		"detail": "낡은 상자를 열어 스킬 카드를 확인합니다.",
+		"detail": "낡은 상자에서 쓸 만한 전리품을 챙깁니다.",
 		"action": "skill"
 	})
 	options.append({

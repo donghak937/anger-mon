@@ -58,6 +58,11 @@ func _run() -> void:
 		quit(1)
 		return
 
+	if route_map.has_method("map_kind_count_for_tests") and int(route_map.call("map_kind_count_for_tests", "mystery")) <= 0:
+		push_error("ProgressionMap did not generate mystery nodes")
+		quit(1)
+		return
+
 	if route_map.has_method("force_skill_reward_for_tests"):
 		var old_first_skill := ""
 		if route_map.has_method("equipped_skill_id_for_tests"):
@@ -158,11 +163,19 @@ func _run() -> void:
 					quit(1)
 					return
 
+	if route_map.has_method("grant_passive_for_tests"):
+		route_map.call("grant_passive_for_tests", "sturdy_charm")
+		await process_frame
+
 	if character_view.has_method("open_menu_for_tests"):
 		character_view.call("open_menu_for_tests")
 		await process_frame
 		if character_view.has_method("menu_open_for_tests") and not bool(character_view.call("menu_open_for_tests")):
 			push_error("CharacterView did not open")
+			quit(1)
+			return
+		if character_view.has_method("passive_list_count_for_tests") and int(character_view.call("passive_list_count_for_tests")) <= 0:
+			push_error("CharacterView did not expose owned passive list")
 			quit(1)
 			return
 		if character_view.has_method("open_costume_list_for_tests"):

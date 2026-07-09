@@ -163,9 +163,8 @@ func _draw_student_menu(font: Font) -> void:
 
 func _draw_header(panel: Rect2, font: Font) -> void:
 	_draw_badge(panel.position + Vector2(32, 28))
-	draw_string(font, panel.position + Vector2(106, 66), "동료 목록", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("#17253a"))
-	draw_string(font, panel.position + Vector2(108, 96), "나들목고 친구들은 이세계에서 각자 클래스로 전직했습니다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#52616f"))
-	draw_string(font, panel.position + Vector2(panel.size.x - 232, 72), "C/M/Tab/Esc 닫기", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
+	draw_string(font, panel.position + Vector2(106, 66), "내 정보", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("#17253a"))
+	draw_string(font, panel.position + Vector2(108, 96), "보유 동료와 유물을 확인합니다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#52616f"))
 	draw_string(font, panel.position + Vector2(382, 56), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#d0bd91"))
 	draw_string(font, panel.position + Vector2(405, 48), "✧", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d0bd91"))
 
@@ -204,7 +203,7 @@ func _draw_list_panel(rect: Rect2, students: Array[Dictionary], font: Font) -> v
 	draw_style_box(_rounded_style(Color("#fffdf6"), Color("#9aa7b5"), 2, 10), rect)
 	var ribbon := Rect2(rect.position + Vector2(72, 16), Vector2(rect.size.x - 144, 34))
 	draw_style_box(_rounded_style(Color("#4d7da6"), Color("#d6c49d"), 1, 6), ribbon)
-	draw_string(font, ribbon.position + Vector2(0, 25), "✦  동료 목록  ✦", HORIZONTAL_ALIGNMENT_CENTER, ribbon.size.x, 17, Color("#fff9ea"))
+	draw_string(font, ribbon.position + Vector2(0, 25), "✦  내 정보  ✦", HORIZONTAL_ALIGNMENT_CENTER, ribbon.size.x, 17, Color("#fff9ea"))
 
 	for index in students.size():
 		var row := Rect2(rect.position + Vector2(14, 72 + index * 82), Vector2(rect.size.x - 28, 68))
@@ -286,7 +285,9 @@ func _draw_detail_card(student: Dictionary, rect: Rect2, font: Font) -> void:
 	_draw_separator(rect.position + Vector2(34, 334), rect.size.x - 68)
 	draw_string(font, rect.position + Vector2(36, 360), "▣ 스킬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
 	_draw_skill_buttons(student, Rect2(rect.position + Vector2(36, 382), Vector2(rect.size.x - 72, 72)), font)
-
+	_draw_separator(rect.position + Vector2(34, 472), rect.size.x - 68)
+	draw_string(font, rect.position + Vector2(36, 498), "✦ 유물", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
+	_draw_passive_list(Rect2(rect.position + Vector2(36, 520), Vector2(rect.size.x - 72, max(80.0, rect.size.y - 546.0))), font)
 
 
 func _draw_vitals(student: Dictionary, origin: Vector2, width: float, font: Font) -> void:
@@ -332,6 +333,84 @@ func _draw_skill_buttons(student: Dictionary, rect: Rect2, font: Font) -> Array[
 		draw_string(font, button.position + Vector2(0, 23), label, HORIZONTAL_ALIGNMENT_CENTER, button.size.x, 14, text_color)
 		skill_button_rects.append(button)
 	return skills
+
+
+func _draw_passive_list(rect: Rect2, font: Font) -> void:
+	var passives := _owned_passives()
+	if passives.is_empty():
+		draw_style_box(_rounded_style(Color("#f6f1e6"), Color("#e1d5bd"), 1, 8), Rect2(rect.position, Vector2(rect.size.x, 44)))
+		draw_string(font, rect.position + Vector2(16, 28), "보유 유물 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 15, Color("#8a806f"))
+		return
+
+	var columns := 2
+	var gap := 10.0
+	var card_width := (rect.size.x - gap) / float(columns)
+	var card_height := 58.0
+	for index: int in range(passives.size()):
+		var column := index % columns
+		var row := index / columns
+		var card := Rect2(rect.position + Vector2(column * (card_width + gap), row * (card_height + gap)), Vector2(card_width, card_height))
+		if card.end.y > rect.end.y:
+			continue
+		var passive: Dictionary = passives[index]
+		draw_style_box(_rounded_style(Color("#fffaf0"), Color("#d6c49d"), 1, 8), card)
+		_draw_passive_icon(passive, Rect2(card.position + Vector2(8, 8), Vector2(42, 42)), true)
+		draw_string(font, card.position + Vector2(60, 25), String(passive.get("name", "유물")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 68, 15, Color("#17253a"))
+		draw_string(font, card.position + Vector2(60, 45), String(passive.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 68, 11, Color("#52616f"))
+
+
+func _draw_passive_icon(passive: Dictionary, rect: Rect2, enabled: bool) -> void:
+	var accent := _passive_icon_color(passive, enabled)
+	var bg := Color(0.98, 0.93, 0.78, 0.92) if enabled else Color("#cfc7b8")
+	var border := Color(accent, 0.95) if enabled else Color("#8d8476")
+	var center := rect.position + rect.size * 0.5
+	var radius: float = min(rect.size.x, rect.size.y) * 0.36
+	draw_style_box(_rounded_style(bg, border, 2, 8), rect)
+	match String(passive.get("icon", "")):
+		"charm":
+			var shield := PackedVector2Array([
+				center + Vector2(0, -radius),
+				center + Vector2(radius * 0.84, -radius * 0.45),
+				center + Vector2(radius * 0.58, radius * 0.52),
+				center + Vector2(0, radius),
+				center + Vector2(-radius * 0.58, radius * 0.52),
+				center + Vector2(-radius * 0.84, -radius * 0.45)
+			])
+			draw_colored_polygon(shield, accent)
+			draw_polyline(shield + PackedVector2Array([shield[0]]), Color.WHITE, 2.0, true)
+		"blade":
+			draw_line(center + Vector2(-radius * 0.55, radius * 0.62), center + Vector2(radius * 0.55, -radius * 0.62), accent, 6.0, true)
+			draw_line(center + Vector2(-radius * 0.82, radius * 0.28), center + Vector2(-radius * 0.22, radius * 0.88), Color("#5a352d"), 4.0, true)
+			draw_circle(center + Vector2(radius * 0.55, -radius * 0.62), 4.0, Color.WHITE)
+		"chalk":
+			draw_line(center + Vector2(-radius * 0.70, radius * 0.35), center + Vector2(radius * 0.52, -radius * 0.48), Color.WHITE, 8.0, true)
+			draw_line(center + Vector2(-radius * 0.70, radius * 0.35), center + Vector2(radius * 0.52, -radius * 0.48), accent, 2.0, true)
+			draw_line(center + Vector2(radius * 0.12, radius * 0.58), center + Vector2(radius * 0.34, radius * 0.12), accent, 2.0, true)
+			draw_line(center + Vector2(radius * 0.48, radius * 0.28), center + Vector2(radius * 0.15, radius * 0.05), accent, 2.0, true)
+		"wallet":
+			var wallet := Rect2(center - Vector2(radius * 0.88, radius * 0.46), Vector2(radius * 1.76, radius * 1.02))
+			draw_style_box(_rounded_style(accent, Color("#6b4d22"), 2, 5), wallet)
+			draw_circle(wallet.position + Vector2(wallet.size.x * 0.74, wallet.size.y * 0.46), radius * 0.22, Color("#ffe6a2"))
+			draw_line(wallet.position + Vector2(5, 7), wallet.position + Vector2(wallet.size.x - 5, 7), Color("#ffe6a2"), 2.0, true)
+		"note":
+			var paper := Rect2(center - Vector2(radius * 0.72, radius * 0.88), Vector2(radius * 1.44, radius * 1.76))
+			draw_style_box(_rounded_style(Color("#fffaf0"), accent, 2, 4), paper)
+			for row: int in range(3):
+				draw_line(paper.position + Vector2(6, 9 + row * 7), paper.end - Vector2(6, paper.size.y - 9 - row * 7), accent, 1.5, true)
+		"bandage":
+			var bandage := Rect2(center - Vector2(radius * 0.95, radius * 0.36), Vector2(radius * 1.90, radius * 0.72))
+			draw_style_box(_rounded_style(Color("#fff4d8"), accent, 2, 8), bandage)
+			draw_line(center + Vector2(-radius * 0.22, 0), center + Vector2(radius * 0.22, 0), accent, 3.0, true)
+			draw_line(center + Vector2(0, -radius * 0.22), center + Vector2(0, radius * 0.22), accent, 3.0, true)
+		_:
+			draw_circle(center, radius, accent)
+			draw_circle(center, radius * 0.46, Color.WHITE)
+
+
+func _passive_icon_color(passive: Dictionary, enabled: bool) -> Color:
+	if not enabled:
+		return Color("#8f8778")
+	return Color(String(passive.get("accent", "#b88a2d")))
 
 
 func _draw_costume_thumb(costume: Dictionary, rect: Rect2) -> void:
@@ -557,6 +636,31 @@ func _owned_costumes_for_student(student: Dictionary) -> Array[Dictionary]:
 	return costumes
 
 
+func _owned_passives() -> Array[Dictionary]:
+	_resolve_state_source()
+	var passives: Array[Dictionary] = []
+	if state_source_node == null:
+		return passives
+
+	if state_source_node.has_method("owned_passives_for_hud"):
+		var value: Variant = state_source_node.call("owned_passives_for_hud")
+		if typeof(value) == TYPE_ARRAY:
+			for item: Variant in value:
+				if typeof(item) == TYPE_DICTIONARY:
+					var passive_dict: Dictionary = item
+					passives.append(passive_dict)
+			return passives
+
+	if state_source_node.has_meta("owned_passives"):
+		var meta_value: Variant = state_source_node.get_meta("owned_passives")
+		if typeof(meta_value) == TYPE_ARRAY:
+			for item: Variant in meta_value:
+				if typeof(item) == TYPE_DICTIONARY:
+					var meta_passive: Dictionary = item
+					passives.append(meta_passive)
+	return passives
+
+
 func _equipped_costume_id_for_student(student: Dictionary) -> String:
 	_resolve_state_source()
 	var student_id := String(student.get("id", ""))
@@ -664,6 +768,10 @@ func costume_list_count_for_tests() -> int:
 		return 0
 	selected_owned_index = clampi(selected_owned_index, 0, students.size() - 1)
 	return _owned_costumes_for_student(students[selected_owned_index]).size()
+
+
+func passive_list_count_for_tests() -> int:
+	return _owned_passives().size()
 
 
 func _move_menu_selection(direction: int) -> void:
