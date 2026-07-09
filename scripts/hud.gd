@@ -276,18 +276,20 @@ func _draw_detail_card(student: Dictionary, rect: Rect2, font: Font) -> void:
 	_draw_separator(rect.position + Vector2(34, 78), rect.size.x - 68)
 	draw_string(font, rect.position + Vector2(36, 103), "🎓  Lv. " + str(int(student["level"])) + "  " + String(student["school_role"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
 
-	draw_string(font, rect.position + Vector2(36, 146), "◇ 전직 클래스", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#52616f"))
-	draw_string(font, rect.position + Vector2(56, 182), String(student["fantasy_class"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#17253a"))
+	draw_string(font, rect.position + Vector2(36, 132), "◇ 전직 클래스", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#52616f"))
+	draw_string(font, rect.position + Vector2(56, 166), String(student["fantasy_class"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#17253a"))
 
-	_draw_vitals(student, rect.position + Vector2(36, 232), rect.size.x - 72, font)
+	_draw_vitals(student, rect.position + Vector2(36, 208), rect.size.x - 72, font)
 
-	draw_string(font, rect.position + Vector2(36, 314), "공격 " + str(int(student.get("attack", 1))) + "   마력 " + str(int(student.get("magic", 1))), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#52616f"))
-	_draw_separator(rect.position + Vector2(34, 334), rect.size.x - 68)
-	draw_string(font, rect.position + Vector2(36, 360), "▣ 스킬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
-	_draw_skill_buttons(student, Rect2(rect.position + Vector2(36, 382), Vector2(rect.size.x - 72, 72)), font)
-	_draw_separator(rect.position + Vector2(34, 472), rect.size.x - 68)
-	draw_string(font, rect.position + Vector2(36, 498), "✦ 유물", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
-	_draw_passive_list(Rect2(rect.position + Vector2(36, 520), Vector2(rect.size.x - 72, max(80.0, rect.size.y - 546.0))), font)
+	draw_string(font, rect.position + Vector2(36, 292), "공격 " + str(int(student.get("attack", 1))) + "   마력 " + str(int(student.get("magic", 1))), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#52616f"))
+	_draw_separator(rect.position + Vector2(34, 314), rect.size.x - 68)
+	draw_string(font, rect.position + Vector2(36, 340), "▣ 스킬", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
+	_draw_skill_buttons(student, Rect2(rect.position + Vector2(36, 362), Vector2(rect.size.x - 72, 72)), font)
+	_draw_separator(rect.position + Vector2(34, 446), rect.size.x - 68)
+	draw_string(font, rect.position + Vector2(36, 472), "✦ 유물", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#52616f"))
+	var passive_list_y := 494.0
+	var passive_list_height: float = max(0.0, rect.size.y - passive_list_y - 24.0)
+	_draw_passive_list(Rect2(rect.position + Vector2(36, passive_list_y), Vector2(rect.size.x - 72, passive_list_height)), font)
 
 
 func _draw_vitals(student: Dictionary, origin: Vector2, width: float, font: Font) -> void:
@@ -336,16 +338,22 @@ func _draw_skill_buttons(student: Dictionary, rect: Rect2, font: Font) -> Array[
 
 
 func _draw_passive_list(rect: Rect2, font: Font) -> void:
+	if rect.size.y <= 0.0:
+		return
 	var passives := _owned_passives()
 	if passives.is_empty():
-		draw_style_box(_rounded_style(Color("#f6f1e6"), Color("#e1d5bd"), 1, 8), Rect2(rect.position, Vector2(rect.size.x, 44)))
-		draw_string(font, rect.position + Vector2(16, 28), "보유 유물 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 15, Color("#8a806f"))
+		var empty_height: float = min(44.0, rect.size.y)
+		draw_style_box(_rounded_style(Color("#f6f1e6"), Color("#e1d5bd"), 1, 8), Rect2(rect.position, Vector2(rect.size.x, empty_height)))
+		if empty_height >= 28.0:
+			draw_string(font, rect.position + Vector2(16, 28), "보유 유물 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 15, Color("#8a806f"))
 		return
 
 	var columns := 2
 	var gap := 10.0
 	var card_width := (rect.size.x - gap) / float(columns)
-	var card_height := 58.0
+	var card_height: float = min(58.0, rect.size.y)
+	if card_height < 38.0:
+		return
 	for index: int in range(passives.size()):
 		var column := index % columns
 		var row := index / columns
@@ -354,9 +362,11 @@ func _draw_passive_list(rect: Rect2, font: Font) -> void:
 			continue
 		var passive: Dictionary = passives[index]
 		draw_style_box(_rounded_style(Color("#fffaf0"), Color("#d6c49d"), 1, 8), card)
-		_draw_passive_icon(passive, Rect2(card.position + Vector2(8, 8), Vector2(42, 42)), true)
-		draw_string(font, card.position + Vector2(60, 25), String(passive.get("name", "유물")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 68, 15, Color("#17253a"))
-		draw_string(font, card.position + Vector2(60, 45), String(passive.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 68, 11, Color("#52616f"))
+		var icon_size: float = clampf(card.size.y - 16.0, 24.0, 42.0)
+		_draw_passive_icon(passive, Rect2(card.position + Vector2(8, (card.size.y - icon_size) * 0.5), Vector2(icon_size, icon_size)), true)
+		draw_string(font, card.position + Vector2(60, min(25.0, card.size.y - 16.0)), String(passive.get("name", "유물")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 68, 15, Color("#17253a"))
+		if card.size.y >= 50.0:
+			draw_string(font, card.position + Vector2(60, 45), String(passive.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 68, 11, Color("#52616f"))
 
 
 func _draw_passive_icon(passive: Dictionary, rect: Rect2, enabled: bool) -> void:
