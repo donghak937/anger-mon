@@ -448,11 +448,11 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		accept_event()
 		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-		_set_scroll(scroll_y + 120.0)
+		_set_scroll(scroll_y - 120.0)
 		accept_event()
 		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-		_set_scroll(scroll_y - 120.0)
+		_set_scroll(scroll_y + 120.0)
 		accept_event()
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:

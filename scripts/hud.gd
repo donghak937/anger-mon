@@ -125,16 +125,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var font := ThemeDB.fallback_font
-	_draw_world_hud(font)
 	if menu_open:
-		_draw_student_menu(font)
-
-
-func _draw_world_hud(font: Font) -> void:
-	var help_box := Rect2(size.x - 360, size.y - 43, 346, 29)
-	draw_style_box(_rounded_style(Color("#24394cb8"), Color("#f5e3ad"), 2, 8), help_box)
-	draw_string(font, help_box.position + Vector2(13, 20), "C 캐릭터 보기   M/Tab 목록", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+		_draw_student_menu(ThemeDB.fallback_font)
 
 
 func _draw_student_menu(font: Font) -> void:
