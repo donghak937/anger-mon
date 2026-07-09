@@ -1336,6 +1336,36 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	var damage_type := String(skill.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
 	var type_text_color := StudentDatabase.get_damage_type_text_color(damage_type)
+	var icon_alpha := 0.96 if ready else 0.42
+	var cooldown := StudentDatabase.skill_cooldown(skill)
+	var remaining := _skill_cooldown_remaining(actor, skill)
+	var custom_icon := _skill_custom_icon(skill)
+	if custom_icon != null:
+		draw_style_box(_style(Color("#071526", 0.30), Color("#071526", 0.0), 0, 8), card.grow(5.0))
+		var art_size: float = minf(card.size.x - 14.0, card.size.y - 35.0)
+		var art_rect := Rect2(card.position + Vector2((card.size.x - art_size) * 0.5, 5.0), Vector2(art_size, art_size))
+		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
+
+		var custom_type_icon := _skill_type_icon(skill)
+		var custom_marker_rect := Rect2(art_rect.position + Vector2(5.0, 5.0), Vector2(18.0, 18.0))
+		if custom_type_icon != null:
+			_draw_skill_icon(custom_type_icon, custom_marker_rect, Color(1, 1, 1, icon_alpha))
+		elif cooldown > 0 or remaining > 0:
+			_draw_skill_icon(SKILL_ICON_COOLDOWN, custom_marker_rect, Color(1, 1, 1, icon_alpha))
+		if cooldown > 0 or remaining > 0:
+			var custom_cooldown_text := str(remaining if remaining > 0 else cooldown)
+			var custom_cooldown_color := Color("#7b5627") if ready else Color("#747b86")
+			draw_string(font, custom_marker_rect.position + Vector2(20.0, 15.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 28.0, 14, custom_cooldown_color)
+
+		var name_rect := Rect2(card.position + Vector2(3.0, art_rect.end.y + 1.0), Vector2(card.size.x - 6.0, card.end.y - art_rect.end.y - 3.0))
+		var custom_name_color := Color("#17253a") if ready else Color("#747b86")
+		draw_string(font, name_rect.position + Vector2(0.0, 18.0), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 15, custom_name_color)
+		if selected:
+			draw_style_box(_style(Color(1, 1, 1, 0), Color("#64bfff"), 4, 8), card.grow(2.0))
+		if not ready:
+			draw_style_box(_style(Color("#071526", 0.35), Color(1, 1, 1, 0), 0, 7), card.grow(-2.0))
+		return
+
 	var fill := Color("#fffdf6") if ready else Color("#d8d2c7")
 	var border := Color("#172033") if ready else Color("#8d8990")
 	if selected:
@@ -1343,40 +1373,6 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	draw_style_box(_style(Color("#071526", 0.36), Color("#071526", 0.0), 0, 10), card.grow(5))
 	draw_style_box(_style(fill, border, 4 if selected else 3, 7), card)
 	draw_style_box(_style(Color(type_color, 0.13 if ready else 0.05), Color(1, 1, 1, 0), 0, 6), card.grow(-7))
-
-	var icon_alpha := 0.96 if ready else 0.42
-	var cooldown := StudentDatabase.skill_cooldown(skill)
-	var remaining := _skill_cooldown_remaining(actor, skill)
-
-	var custom_icon := _skill_custom_icon(skill)
-	if custom_icon != null:
-		var art_rect := Rect2(card.position + Vector2(8.0, 10.0), Vector2(card.size.x - 16.0, card.size.y - 47.0))
-		draw_style_box(_style(Color("#ffffff", 0.66 if ready else 0.28), Color(1, 1, 1, 0), 0, 5), art_rect)
-		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
-
-		if cooldown > 0 or remaining > 0:
-			var custom_cooldown_rect := Rect2(card.position + Vector2(8.0, 8.0), Vector2(22.0, 22.0))
-			draw_style_box(_style(Color("#fffaf0", 0.78 if ready else 0.38), Color("#172033", 0.24), 1, 6), custom_cooldown_rect.grow(2.0))
-			_draw_skill_icon(SKILL_ICON_COOLDOWN, custom_cooldown_rect, Color(1, 1, 1, icon_alpha))
-			var custom_cooldown_text := str(remaining if remaining > 0 else cooldown)
-			var custom_cooldown_color := Color("#7b5627") if ready else Color("#747b86")
-			draw_string(font, custom_cooldown_rect.position + Vector2(21.0, 17.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, custom_cooldown_color)
-
-		var custom_type_icon := _skill_type_icon(skill)
-		if custom_type_icon != null:
-			var custom_type_rect := Rect2(card.position + Vector2(card.size.x - 34.0, 8.0), Vector2(26.0, 26.0))
-			draw_style_box(_style(Color("#fffaf0", 0.78 if ready else 0.38), Color("#172033", 0.24), 1, 7), custom_type_rect.grow(2.0))
-			_draw_skill_icon(custom_type_icon, custom_type_rect, Color(1, 1, 1, icon_alpha))
-
-		var label_rect := Rect2(card.position + Vector2(7.0, card.size.y - 31.0), Vector2(card.size.x - 14.0, 24.0))
-		draw_style_box(_style(Color("#fffdf6", 0.88 if ready else 0.58), Color(1, 1, 1, 0), 0, 5), label_rect)
-		var custom_name_color := Color("#17253a") if ready else Color("#747b86")
-		draw_string(font, label_rect.position + Vector2(0, 17.0), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, label_rect.size.x, 13, custom_name_color)
-		if selected:
-			draw_line(card.position + Vector2(10, card.size.y - 27.0), card.position + Vector2(card.size.x - 10.0, card.size.y - 27.0), Color("#64bfff"), 3.0, true)
-		if not ready:
-			draw_style_box(_style(Color("#071526", 0.30), Color(1, 1, 1, 0), 0, 7), card.grow(-4))
-		return
 
 	if cooldown > 0 or remaining > 0:
 		var cooldown_rect := Rect2(card.position + Vector2(8.0, 8.0), Vector2(22.0, 22.0))
