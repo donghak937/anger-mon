@@ -503,7 +503,7 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	var delta_y := event.position.y - drag_last_y
 	drag_last_y = event.position.y
 	drag_distance += abs(delta_y)
-	_set_scroll(scroll_y + delta_y)
+	_set_scroll(scroll_y - delta_y)
 	accept_event()
 
 
