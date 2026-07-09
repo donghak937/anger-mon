@@ -1354,9 +1354,23 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		var cooldown_color := Color("#b06f26") if ready else Color("#747b86")
 		draw_string(font, cooldown_rect.position + Vector2(21.0, 17.0), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, cooldown_color)
 
-	var type_icon := _skill_custom_icon(skill)
-	if type_icon == null:
-		type_icon = _skill_type_icon(skill)
+	var custom_icon := _skill_custom_icon(skill)
+	if custom_icon != null:
+		var art_rect := Rect2(card.position + Vector2(6.0, 4.0), Vector2(card.size.x - 12.0, card.size.y - 38.0))
+		draw_style_box(_style(Color("#ffffff", 0.66 if ready else 0.28), Color(1, 1, 1, 0), 0, 5), art_rect)
+		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
+
+		var label_rect := Rect2(card.position + Vector2(7.0, card.size.y - 31.0), Vector2(card.size.x - 14.0, 24.0))
+		draw_style_box(_style(Color("#fffdf6", 0.88 if ready else 0.58), Color(1, 1, 1, 0), 0, 5), label_rect)
+		var custom_name_color := Color("#17253a") if ready else Color("#747b86")
+		draw_string(font, label_rect.position + Vector2(0, 17.0), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, label_rect.size.x, 13, custom_name_color)
+		if selected:
+			draw_line(card.position + Vector2(10, card.size.y - 27.0), card.position + Vector2(card.size.x - 10.0, card.size.y - 27.0), Color("#64bfff"), 3.0, true)
+		if not ready:
+			draw_style_box(_style(Color("#071526", 0.30), Color(1, 1, 1, 0), 0, 7), card.grow(-4))
+		return
+
+	var type_icon := _skill_type_icon(skill)
 	if type_icon != null:
 		var type_rect := Rect2(card.position + Vector2(card.size.x - 34.0, 8.0), Vector2(26.0, 26.0))
 		draw_style_box(_style(Color("#fffaf0", 0.76 if ready else 0.38), Color("#172033", 0.30), 1, 7), type_rect.grow(2.0))
