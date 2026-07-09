@@ -1233,7 +1233,8 @@ func _draw_action_menu(font: Font) -> void:
 	var actor: Dictionary = party[action_menu_actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var count: int = min(skills.size(), 4)
-	var card_size := Vector2(clampf(size.x * 0.112, 108.0, 148.0), clampf(size.y * 0.23, 142.0, 178.0))
+	var card_width := clampf(size.x * 0.112, 108.0, 148.0)
+	var card_size := Vector2(card_width, card_width + clampf(size.y * 0.07, 58.0, 72.0))
 	var gap := clampf(size.x * 0.018, 12.0, 26.0)
 	var wait_width := 74.0
 	var total_width := float(count) * card_size.x + float(max(count - 1, 0)) * gap + wait_width + gap
@@ -1361,38 +1362,55 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	var remaining := _skill_cooldown_remaining(actor, skill)
 	var custom_icon := _skill_custom_icon(skill)
 	if custom_icon != null:
-		draw_style_box(_style(Color("#071526", 0.30), Color("#071526", 0.0), 0, 8), card.grow(5.0))
-		var art_rect := Rect2(card.position + Vector2(3.0, 3.0), Vector2(card.size.x - 6.0, card.size.y - 6.0))
+		var card_border := Color("#64bfff") if selected else Color("#172033")
+		if not ready:
+			card_border = Color("#8d8990")
+		draw_style_box(_style(Color("#071526", 0.30), Color("#071526", 0.0), 0, 12), card.grow(6.0))
+		draw_style_box(_style(Color("#fffdf6", 0.96 if ready else 0.72), card_border, 4 if selected else 3, 9), card)
+
+		var inner := card.grow(-7.0)
+		var footer_height := clampf(card.size.y * 0.34, 58.0, 66.0)
+		var art_rect := Rect2(inner.position, Vector2(inner.size.x, maxf(56.0, inner.size.y - footer_height - 7.0)))
 		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
 
 		var custom_type_icon := _skill_type_icon(skill)
-		var info_rect := Rect2(card.position + Vector2(5.0, card.size.y - 54.0), Vector2(card.size.x - 10.0, 48.0))
-		draw_style_box(_style(Color("#fffdf6", 0.92 if ready else 0.66), Color("#172033", 0.25), 1, 5), info_rect)
+		var info_rect := Rect2(inner.position + Vector2(0.0, inner.size.y - footer_height), Vector2(inner.size.x, footer_height))
+		draw_style_box(_style(Color("#fffaf0", 0.98 if ready else 0.76), Color("#172033", 0.24), 1, 7), info_rect)
 
-		var name_rect := Rect2(info_rect.position + Vector2(3.0, 1.0), Vector2(info_rect.size.x - 6.0, 20.0))
+		var name_rect := Rect2(info_rect.position + Vector2(7.0, 4.0), Vector2(info_rect.size.x - 14.0, 22.0))
 		var custom_name_color := Color("#17253a") if ready else Color("#747b86")
 		var custom_name := String(skill.get("name", "스킬"))
-		var custom_name_pos := name_rect.position + Vector2(0.0, 17.0)
-		draw_string(font, custom_name_pos + Vector2(1.0, 1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 16, Color("#071526", 0.28))
-		draw_string(font, custom_name_pos, custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 16, custom_name_color)
+		var custom_name_pos := name_rect.position + Vector2(0.0, 19.0)
+		draw_string(font, custom_name_pos + Vector2(1.0, 1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 18, Color("#071526", 0.28))
+		draw_string(font, custom_name_pos, custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 18, custom_name_color)
 
 		var type_label := damage_type
 		var value_label := _skill_card_value_text(actor, skill)
 		var cooldown_text := str(remaining if remaining > 0 else cooldown)
 		var has_cooldown := cooldown > 0 or remaining > 0
-		var type_rect := Rect2(info_rect.position + Vector2(7.0, 25.0), Vector2(info_rect.size.x * 0.34, 17.0))
-		var value_rect := Rect2(info_rect.position + Vector2(info_rect.size.x * 0.35, 25.0), Vector2(info_rect.size.x * (0.36 if has_cooldown else 0.58), 17.0))
-		var cooldown_rect := Rect2(info_rect.position + Vector2(info_rect.size.x - 40.0, 23.0), Vector2(34.0, 20.0))
+		var stat_y := info_rect.position.y + info_rect.size.y - 24.0
+		var stat_x := info_rect.position.x + 7.0
+		var stat_width := info_rect.size.x - 14.0
+		var cooldown_width := 35.0 if has_cooldown else 0.0
+		var gap := 4.0
+		var type_width := clampf(stat_width * 0.34, 38.0, 48.0)
+		var value_width := maxf(36.0, stat_width - type_width - cooldown_width - (gap * (2.0 if has_cooldown else 1.0)))
+		var type_rect := Rect2(Vector2(stat_x, stat_y), Vector2(type_width, 19.0))
+		var value_rect := Rect2(Vector2(type_rect.end.x + gap, stat_y), Vector2(value_width, 19.0))
+		var cooldown_rect := Rect2(Vector2(info_rect.end.x - 7.0 - cooldown_width, stat_y), Vector2(cooldown_width, 19.0))
+		draw_style_box(_style(Color(type_color, 0.14 if ready else 0.08), Color(type_color, 0.32 if ready else 0.14), 1, 5), type_rect)
 		if custom_type_icon != null:
-			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(0.0, 1.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
-		draw_string(font, type_rect.position + Vector2(16.0, 13.0), type_label, HORIZONTAL_ALIGNMENT_LEFT, type_rect.size.x - 16.0, 12, Color("#52616f") if ready else Color("#747b86"))
-		draw_string(font, value_rect.position + Vector2(0.0, 13.0), value_label, HORIZONTAL_ALIGNMENT_RIGHT, value_rect.size.x, 12, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
+			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(3.0, 3.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
+		draw_string(font, type_rect.position + Vector2(18.0, 14.0), type_label, HORIZONTAL_ALIGNMENT_LEFT, type_rect.size.x - 19.0, 12, Color("#52616f") if ready else Color("#747b86"))
+
+		draw_style_box(_style(Color("#ffffff", 0.72 if ready else 0.36), Color("#172033", 0.12), 1, 5), value_rect)
+		draw_string(font, value_rect.position + Vector2(0.0, 14.0), value_label, HORIZONTAL_ALIGNMENT_CENTER, value_rect.size.x, 12, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
 		if has_cooldown:
 			draw_style_box(_style(Color("#fff4d8", 0.96 if ready else 0.70), Color("#7b5627", 0.50), 1, 5), cooldown_rect)
-			_draw_skill_icon(SKILL_ICON_COOLDOWN, Rect2(cooldown_rect.position + Vector2(3.0, 3.0), Vector2(14.0, 14.0)), Color(1, 1, 1, icon_alpha))
-			draw_string(font, cooldown_rect.position + Vector2(17.0, 15.0), cooldown_text, HORIZONTAL_ALIGNMENT_CENTER, 15.0, 14, Color("#7b5627") if ready else Color("#747b86"))
+			_draw_skill_icon(SKILL_ICON_COOLDOWN, Rect2(cooldown_rect.position + Vector2(3.0, 3.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
+			draw_string(font, cooldown_rect.position + Vector2(17.0, 14.0), cooldown_text, HORIZONTAL_ALIGNMENT_CENTER, 15.0, 13, Color("#7b5627") if ready else Color("#747b86"))
 		if selected:
-			draw_style_box(_style(Color(1, 1, 1, 0), Color("#64bfff"), 4, 8), card.grow(2.0))
+			draw_style_box(_style(Color(1, 1, 1, 0), Color("#64bfff"), 4, 9), card.grow(2.0))
 		if not ready:
 			draw_style_box(_style(Color("#071526", 0.35), Color(1, 1, 1, 0), 0, 7), card.grow(-2.0))
 		return
