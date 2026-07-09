@@ -1530,7 +1530,7 @@ static func get_damage_type_color(damage_type: String) -> Color:
 		"마법":
 			return Color("#647ee8")
 		"고정":
-			return Color("#6d5ca8")
+			return Color("#d94ecf")
 		"보조":
 			return Color("#8b9aaa")
 		_:
@@ -1544,7 +1544,7 @@ static func get_damage_type_text_color(damage_type: String) -> Color:
 		"마법":
 			return Color("#4262d6")
 		"고정":
-			return Color("#6d4fa6")
+			return Color("#b823ad")
 		"보조":
 			return Color("#536273")
 		_:

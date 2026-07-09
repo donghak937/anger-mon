@@ -622,6 +622,7 @@ func _draw() -> void:
 	_draw_party_area(font)
 	_draw_targeting_links()
 	_draw_target_select_targeting()
+	_draw_target_damage_previews(font)
 	_draw_effects(font)
 	_draw_party_order_strip(font)
 	_draw_turn_end_button(font)
@@ -758,6 +759,74 @@ func _draw_target_select_targeting() -> void:
 		_draw_targeting_reticle(end, color, true)
 	else:
 		draw_circle(target_select_position, 7.0, Color(color, 0.78))
+
+
+func _draw_target_damage_previews(font: Font) -> void:
+	if not _target_select_active():
+		return
+	if target_select_actor_index >= party.size() or int(party[target_select_actor_index].get("hp", 0)) <= 0:
+		return
+	var skill := _skill_for_actor(target_select_actor_index, target_select_skill_index)
+	if skill.is_empty() or _is_support_skill(skill):
+		return
+
+	var actor: Dictionary = party[target_select_actor_index]
+	var alive_enemies := _alive_enemy_indices()
+	for slot: int in range(alive_enemies.size()):
+		var enemy_index: int = alive_enemies[slot]
+		var enemy: Dictionary = enemies[enemy_index]
+		var foot := _enemy_position(slot, alive_enemies.size())
+		var preview := _target_damage_preview(actor, skill, enemy)
+		var rect := Rect2(foot + Vector2(-72.0, 4.0), Vector2(144.0, 26.0))
+		_draw_target_damage_badge(font, rect, preview)
+
+
+func _target_damage_preview(actor: Dictionary, skill: Dictionary, enemy: Dictionary) -> Dictionary:
+	var damage := StudentDatabase.calculate_skill_damage(actor, skill, enemy)
+	var bonus := int(actor.get("damage_bonus_percent", 0))
+	if bonus > 0:
+		damage = max(1, int(ceil(float(damage) * (100.0 + float(bonus)) / 100.0)))
+
+	var shield: int = maxi(0, int(enemy.get("shield", 0)))
+	var shield_break := int(StudentDatabase.skill_utility(skill, "break_shield", 0))
+	var remaining_shield: int = maxi(0, shield - mini(shield, shield_break))
+	var shield_blocked := false
+	if remaining_shield > 0 and not bool(StudentDatabase.skill_utility(skill, "pierce_shield", false)):
+		var blocked: int = min(remaining_shield, damage)
+		damage -= blocked
+		shield_blocked = blocked > 0
+
+	return {
+		"damage": max(0, damage),
+		"damage_type": String(skill.get("damage_type", "고정")),
+		"relation": StudentDatabase.damage_relation(skill, enemy),
+		"near_death_bonus": int(StudentDatabase.skill_utility(skill, "near_death_bonus_damage", 0)) > 0 and StudentDatabase.is_near_death(enemy),
+		"shield_blocked": shield_blocked
+	}
+
+
+func _draw_target_damage_badge(font: Font, rect: Rect2, preview: Dictionary) -> void:
+	var damage_type := String(preview.get("damage_type", "고정"))
+	var relation := String(preview.get("relation", "normal"))
+	var accent := _damage_preview_color(damage_type, relation)
+	draw_style_box(_style(Color("#071526", 0.88), Color(accent, 0.92), 2, 9), rect)
+
+	var tags := PackedStringArray()
+	if relation == "strong":
+		tags.append("약점")
+	elif relation == "weak":
+		tags.append("내성")
+	if bool(preview.get("near_death_bonus", false)):
+		tags.append("추가")
+	if bool(preview.get("shield_blocked", false)):
+		tags.append("방어")
+
+	var text := str(int(preview.get("damage", 0)))
+	if not tags.is_empty():
+		text += " " + "·".join(tags)
+	var text_pos := rect.position + Vector2(0.0, 19.0)
+	draw_string(font, text_pos + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 16, Color("#02050a", 0.78))
+	draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 16, Color("#fffdf6"))
 
 
 func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool) -> void:
@@ -1254,9 +1323,8 @@ func _skill_preview_text(actor: Dictionary, skill: Dictionary) -> String:
 	var cooldown_text := _skill_cooldown_label(actor, skill)
 	if damage_type == "보조":
 		return "보조 / " + cooldown_text
-	var damage := StudentDatabase.calculate_skill_damage(actor, skill)
 	var target_prefix := "전체 " if StudentDatabase.is_area_skill(skill) else ""
-	return target_prefix + damage_type + " 피해 " + str(damage) + " / " + cooldown_text
+	return target_prefix + damage_type + " 공격 / " + cooldown_text
 
 
 func _skill_for_actor(actor_slot: int, skill_index: int) -> Dictionary:
@@ -1447,19 +1515,12 @@ func _draw_skill_info_popup(font: Font) -> void:
 	draw_style_box(_style(Color(1, 0.96, 0.84, 0.32), Color("#eadcc2"), 1, 10), panel.grow(-26))
 
 	var skill := skill_info_skill
-	var actor := skill_info_actor
 	var damage_type := String(skill.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
 	var type_text_color := StudentDatabase.get_damage_type_text_color(damage_type)
 	var cooldown := StudentDatabase.skill_cooldown(skill)
 	var cooldown_label := "쿨타임: " + str(cooldown) + "턴" if cooldown > 0 else "쿨타임 없음"
 	var is_area := StudentDatabase.is_area_skill(skill)
-	var target := {}
-	var target_index := _planned_target_for_actor(actor_index)
-	if target_index >= 0 and not is_area:
-		target = enemies[target_index]
-	var damage := StudentDatabase.calculate_skill_damage(actor, skill, target)
-	var damage_relation := StudentDatabase.damage_relation(skill, target)
 
 	skill_info_close_rect = Rect2(panel.end - Vector2(82, panel.size.y - 30), Vector2(52, 52))
 	draw_style_box(_style(Color("#fffaf0"), Color("#9a8a70"), 3, 11), skill_info_close_rect)
@@ -1492,7 +1553,7 @@ func _draw_skill_info_popup(font: Font) -> void:
 	if damage_type == "보조":
 		draw_string(font, Vector2(content_x, content_y), StudentDatabase.skill_effect_text(skill), HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 28, Color("#52616f"))
 	else:
-		_draw_popup_damage_sentence(font, Vector2(content_x, content_y), damage, damage_type, damage_relation, is_area)
+		_draw_popup_damage_sentence(font, Vector2(content_x, content_y), damage_type, is_area)
 
 	var description := String(skill.get("description", ""))
 	draw_string(font, Vector2(content_x, content_y + 48), description, HORIZONTAL_ALIGNMENT_LEFT, panel.size.x - 180, 20, Color("#52616f"))
@@ -1611,8 +1672,6 @@ func _draw_party_summary_popup(font: Font, actor: Dictionary) -> void:
 
 func _draw_enemy_info_rows(font: Font, enemy: Dictionary, origin: Vector2, width: float) -> void:
 	var hp_text := str(int(enemy.get("hp", 0))) + "/" + str(int(enemy.get("max_hp", 1)))
-	if StudentDatabase.is_near_death(enemy):
-		hp_text = "빈사 " + hp_text
 	var shield := int(enemy.get("shield", 0))
 	_draw_info_row(font, origin + Vector2(0, 0), "HP", hp_text, width)
 	_draw_info_row(font, origin + Vector2(0, 34), "방어", str(shield) if shield > 0 else "없음", width)
@@ -1636,21 +1695,14 @@ func _draw_info_row(font: Font, position: Vector2, label: String, value: String,
 	draw_string(font, position + Vector2(116, 0), value, HORIZONTAL_ALIGNMENT_LEFT, width - 116, 20, Color("#17253a"))
 
 
-func _draw_popup_damage_sentence(font: Font, origin: Vector2, damage: int, damage_type: String, relation: String = "normal", is_area: bool = false) -> void:
+func _draw_popup_damage_sentence(font: Font, origin: Vector2, damage_type: String, is_area: bool = false) -> void:
 	var prefix := "모든 적에게 " if is_area else "대상에게 "
-	var damage_text := str(damage)
-	var connector := "의 "
-	var suffix := " 피해를 입힙니다."
+	var suffix := " 공격을 합니다."
 	draw_string(font, origin, prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
 	var prefix_width := font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	draw_string(font, origin + Vector2(prefix_width, 0), damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, _damage_relation_text_color(relation))
-	var damage_width := font.get_string_size(damage_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	var connector_width := font.get_string_size(connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	var type_width := font.get_string_size(damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	var suffix_x := prefix_width + damage_width
-	draw_string(font, origin + Vector2(suffix_x, 0), connector, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
-	draw_string(font, origin + Vector2(suffix_x + connector_width, 0), damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, StudentDatabase.get_damage_type_text_color(damage_type))
-	draw_string(font, origin + Vector2(suffix_x + connector_width + type_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
+	draw_string(font, origin + Vector2(prefix_width, 0), damage_type, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, StudentDatabase.get_damage_type_text_color(damage_type))
+	draw_string(font, origin + Vector2(prefix_width + type_width, 0), suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#52616f"))
 
 
 func _draw_log(font: Font) -> void:
@@ -2159,8 +2211,9 @@ func _draw_attack_effect(effect: Dictionary, font: Font) -> void:
 
 	if show_damage_text:
 		var text_position := hit_point + Vector2(-42, -22 - text_progress * 30.0)
-		var text_color := _damage_relation_text_color(relation)
+		var text_color := _damage_type_color(damage_type) if damage_type == "고정" else _damage_relation_text_color(relation)
 		text_color.a = 1.0 - text_progress * 0.35
+		draw_string(font, text_position + Vector2(2, 2), str(damage), HORIZONTAL_ALIGNMENT_CENTER, 84, 27, Color("#02050a", 0.78))
 		draw_string(font, text_position, str(damage), HORIZONTAL_ALIGNMENT_CENTER, 84, 27, text_color)
 
 
@@ -3837,15 +3890,17 @@ func _draw_enemy_vitals_bar(rect: Rect2, enemy: Dictionary, font: Font) -> void:
 	var hp_width: float = rect.size.x * clampf(float(hp) / float(scale_max), 0.0, 1.0)
 	var shield_width: float = rect.size.x * clampf(float(shield) / float(scale_max), 0.0, 1.0)
 	var near_death := StudentDatabase.is_near_death(enemy)
-	var hp_color := Color("#ff6b5c") if near_death else Color("#d85b5b")
+	var hp_color := Color("#ff315a") if near_death else Color("#d85b5b")
 
 	draw_rect(rect, Color("#202733"))
 	draw_rect(Rect2(rect.position, Vector2(hp_width, rect.size.y)), hp_color)
 	if shield > 0:
 		draw_rect(Rect2(rect.position + Vector2(hp_width, 0), Vector2(minf(shield_width, rect.size.x - hp_width), rect.size.y)), Color("#4f9ee8"))
+	if near_death:
+		draw_rect(rect.grow(2.0), Color("#ffd166", 0.88), false, 2.0)
 	draw_rect(rect, Color("#fff8ea", 0.24), false, 1.0)
 
-	var hp_text := ("빈사 " if near_death else "") + str(hp) + "/" + str(max_hp)
+	var hp_text := str(hp) + "/" + str(max_hp)
 	var text_pos := rect.position + Vector2(0, 12)
 	draw_string(font, text_pos + Vector2(1, 1), hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color(0, 0, 0, 0.72))
 	draw_string(font, text_pos, hp_text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, Color("#fff8ea"))
@@ -3870,9 +3925,17 @@ func _damage_type_color(damage_type: String) -> Color:
 		"마법":
 			return Color("#66b7ff")
 		"고정":
-			return Color("#b891ff")
+			return Color("#ff4fd8")
 		_:
 			return Color("#ffffff")
+
+
+func _damage_preview_color(damage_type: String, relation: String) -> Color:
+	if relation == "strong":
+		return Color("#ff4b42")
+	if relation == "weak":
+		return Color("#4ba7ff")
+	return _damage_type_color(damage_type)
 
 
 func _damage_relation_text_color(relation: String) -> Color:
