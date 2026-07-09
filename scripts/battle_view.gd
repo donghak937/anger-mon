@@ -3186,7 +3186,6 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 	var max_mp := int(state.get("max_mp", actor_student["max_mp"]))
 	var hp := clampi(int(state.get("hp", actor_student["hp"])), 0, max_hp)
 	var mp := clampi(int(state.get("mp", actor_student["mp"])), 0, max_mp)
-	var skill_upgrades: Dictionary = state.get("skill_upgrades", {})
 	return {
 		"id": student_id,
 		"name": String(actor_student["name"]),
@@ -3214,7 +3213,7 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"hit_pose_texture": actor_student.get("hit_pose_texture", null),
 		"death_sheet": actor_student.get("death_sheet", null),
 		"death_frame_count": int(actor_student.get("death_frame_count", 0)),
-		"skills": _equipped_skills(student, ayoung_skill_ids, skill_upgrades)
+		"skills": _equipped_skills(student, ayoung_skill_ids)
 	}
 
 
@@ -3240,46 +3239,17 @@ func _texture_bottom_padding_ratio(texture_value: Variant, region_value: Variant
 	return clampf((source.end.y - used_in_source.end.y) / max(source.size.y, 1.0), 0.0, 0.35)
 
 
-func _equipped_skills(student: Dictionary, ayoung_skill_ids: PackedStringArray, skill_upgrades: Dictionary = {}) -> Array[Dictionary]:
+func _equipped_skills(student: Dictionary, ayoung_skill_ids: PackedStringArray) -> Array[Dictionary]:
 	var student_id := String(student.get("id", ""))
 	if student_id != ROOT_STUDENT_ID or ayoung_skill_ids.is_empty():
-		return _upgraded_skill_list(StudentDatabase.get_equipped_skills(student), skill_upgrades)
+		return StudentDatabase.get_equipped_skills(student)
 
 	var skills: Array[Dictionary] = []
 	for skill_id: String in ayoung_skill_ids:
 		var skill := StudentDatabase.get_skill_by_id(student, skill_id)
 		if not skill.is_empty():
-			skills.append(_apply_skill_upgrade(skill, int(skill_upgrades.get(skill_id, 0))))
-	return skills if not skills.is_empty() else _upgraded_skill_list(StudentDatabase.get_equipped_skills(student), skill_upgrades)
-
-
-func _upgraded_skill_list(skills: Array[Dictionary], skill_upgrades: Dictionary) -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for skill: Dictionary in skills:
-		var skill_id := String(skill.get("id", ""))
-		result.append(_apply_skill_upgrade(skill, int(skill_upgrades.get(skill_id, 0))))
-	return result
-
-
-func _apply_skill_upgrade(skill: Dictionary, upgrade_level: int) -> Dictionary:
-	if upgrade_level <= 0:
-		return skill
-	var upgraded := skill.duplicate(true)
-	upgraded["upgrade_level"] = upgrade_level
-	upgraded["name"] = String(skill.get("name", "스킬")) + " +" + str(upgrade_level)
-	var damage_type := String(skill.get("damage_type", "보조"))
-	if damage_type != "보조":
-		upgraded["power"] = StudentDatabase.skill_power(skill) * (1.0 + 0.12 * float(upgrade_level))
-	if upgraded.has("shield"):
-		upgraded["shield"] = int(upgraded.get("shield", 0)) + upgrade_level * 2
-	if upgraded.has("damage_reduction_percent"):
-		upgraded["damage_reduction_percent"] = int(upgraded.get("damage_reduction_percent", 0)) + upgrade_level * 5
-	if upgraded.has("damage_bonus_percent"):
-		upgraded["damage_bonus_percent"] = int(upgraded.get("damage_bonus_percent", 0)) + upgrade_level * 8
-	if upgraded.has("restore_mp"):
-		upgraded["restore_mp"] = int(upgraded.get("restore_mp", 0)) + upgrade_level
-	upgraded["description"] = String(upgraded.get("description", "")) + " 강화 +" + str(upgrade_level)
-	return upgraded
+			skills.append(skill)
+	return skills if not skills.is_empty() else StudentDatabase.get_equipped_skills(student)
 
 
 func _build_enemies(kind: String, floor: int) -> Array[Dictionary]:

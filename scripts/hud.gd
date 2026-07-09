@@ -598,7 +598,7 @@ func _equipped_skills_for_student(student: Dictionary) -> Array[Dictionary]:
 			for skill_id: String in method_skill_ids:
 				var method_skill := StudentDatabase.get_skill_by_id(student, skill_id)
 				if not method_skill.is_empty():
-					method_skills.append(_apply_skill_upgrade_for_hud(method_skill))
+					method_skills.append(method_skill)
 			return method_skills if not method_skills.is_empty() else StudentDatabase.get_equipped_skills(student)
 
 	var override_key := "equipped_skill_ids_" + student_id
@@ -617,30 +617,8 @@ func _equipped_skills_for_student(student: Dictionary) -> Array[Dictionary]:
 	for skill_id: String in skill_ids:
 		var skill := StudentDatabase.get_skill_by_id(student, skill_id)
 		if not skill.is_empty():
-			skills.append(_apply_skill_upgrade_for_hud(skill))
+			skills.append(skill)
 	return skills if not skills.is_empty() else StudentDatabase.get_equipped_skills(student)
-
-
-func _apply_skill_upgrade_for_hud(skill: Dictionary) -> Dictionary:
-	var skill_id := String(skill.get("id", ""))
-	var upgrade_level := 0
-	if state_source_node != null and state_source_node.has_method("skill_upgrade_level_for_hud"):
-		upgrade_level = int(state_source_node.call("skill_upgrade_level_for_hud", skill_id))
-	if upgrade_level <= 0:
-		return skill
-	var upgraded := skill.duplicate(true)
-	upgraded["name"] = String(skill.get("name", "스킬")) + " +" + str(upgrade_level)
-	if String(skill.get("damage_type", "보조")) != "보조":
-		upgraded["power"] = StudentDatabase.skill_power(skill) * (1.0 + 0.12 * float(upgrade_level))
-	if upgraded.has("shield"):
-		upgraded["shield"] = int(upgraded.get("shield", 0)) + upgrade_level * 2
-	if upgraded.has("damage_reduction_percent"):
-		upgraded["damage_reduction_percent"] = int(upgraded.get("damage_reduction_percent", 0)) + upgrade_level * 5
-	if upgraded.has("damage_bonus_percent"):
-		upgraded["damage_bonus_percent"] = int(upgraded.get("damage_bonus_percent", 0)) + upgrade_level * 8
-	if upgraded.has("restore_mp"):
-		upgraded["restore_mp"] = int(upgraded.get("restore_mp", 0)) + upgrade_level
-	return upgraded
 
 
 func _set_menu_open(open: bool) -> void:
