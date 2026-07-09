@@ -250,10 +250,6 @@ func equipped_skill_id_for_tests(slot: int) -> String:
 	return equipped_skill_ids_go_ayoung[slot]
 
 
-func force_costume_reward_for_tests() -> void:
-	force_costume_gacha_for_tests()
-
-
 func force_costume_gacha_for_tests() -> void:
 	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
 	reward_mode = "shop"
@@ -353,10 +349,6 @@ func student_runtime_state_for_hud(student_id: String) -> Dictionary:
 	return _ensure_student_state(student_id).duplicate(true)
 
 
-func gold_for_hud() -> int:
-	return gold
-
-
 func owned_passives_for_hud() -> Array[Dictionary]:
 	var passives: Array[Dictionary] = []
 	for passive_id: String in owned_passive_ids:
@@ -364,10 +356,6 @@ func owned_passives_for_hud() -> Array[Dictionary]:
 		if not passive.is_empty():
 			passives.append(passive.duplicate(true))
 	return passives
-
-
-func owned_passive_count_for_tests() -> int:
-	return owned_passive_ids.size()
 
 
 func grant_passive_for_tests(passive_id: String) -> void:
@@ -1457,53 +1445,6 @@ func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String
 	_draw_wrapped_text(font, description, description_rect.grow(-10), 13, 20.0, Color("#42505d"))
 
 
-func _draw_costume_card_popup(font: Font) -> void:
-	var popup_size := Vector2(min(size.x - 72.0, 820.0), 420.0)
-	var popup := Rect2((size - popup_size) * 0.5, popup_size)
-	draw_style_box(_rounded_style(Color("#e6decc"), Color("#1f2230"), 4, 14), popup)
-	draw_style_box(_rounded_style(Color("#f8f1df"), Color("#c8b88f"), 1, 10), popup.grow(-10))
-
-	draw_string(font, popup.position + Vector2(32, 54), "코스튬 획득", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#1f2230"))
-	draw_string(font, popup.position + Vector2(32, 82), "새 코스튬은 C 메뉴에서 장착할 수 있습니다.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#596070"))
-
-	var card_width: float = (popup.size.x - 96.0) / max(float(reward_options.size()), 1.0)
-	card_width = min(card_width, 230.0)
-	var total_width: float = float(reward_options.size()) * card_width + max(float(reward_options.size() - 1), 0.0) * 18.0
-	var start_x: float = popup.position.x + (popup.size.x - total_width) * 0.5
-	for index: int in range(reward_options.size()):
-		var option: Dictionary = reward_options[index]
-		var rect := Rect2(Vector2(start_x + index * (card_width + 18.0), popup.position.y + 120.0), Vector2(card_width, 244.0))
-		option_rects.append(rect)
-		_draw_costume_card(option, rect, font)
-
-
-func _draw_costume_card(option: Dictionary, rect: Rect2, font: Font) -> void:
-	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
-	draw_style_box(_rounded_style(Color("#e9f3ff"), Color("#75a6d8"), 1, 9), rect.grow(-8))
-	var art_rect := Rect2(rect.position + Vector2(18, 18), Vector2(rect.size.x - 36, 122))
-	_draw_costume_art(option, art_rect)
-	draw_string(font, rect.position + Vector2(16, 168), String(option.get("name", "코스튬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 23, Color("#17253a"))
-	draw_string(font, rect.position + Vector2(16, 194), String(option.get("rarity", "")) + " · " + String(option.get("battle_role", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 32, 14, Color("#596070"))
-	draw_string(font, rect.position + Vector2(16, 224), "획득", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 32, 15, Color("#2b5c8f"))
-
-
-func _draw_costume_art(costume: Dictionary, target_rect: Rect2) -> void:
-	var texture_value: Variant = costume.get("texture", null)
-	if not (texture_value is Texture2D):
-		return
-	var texture := texture_value as Texture2D
-	var source: Rect2 = costume.get("region", Rect2(0, 0, texture.get_width(), texture.get_height()))
-	var scale_x: float = target_rect.size.x / source.size.x
-	var scale_y: float = target_rect.size.y / source.size.y
-	var scale: float = min(scale_x, scale_y)
-	var draw_size: Vector2 = source.size * scale
-	var draw_position := Vector2(
-		target_rect.position.x + (target_rect.size.x - draw_size.x) * 0.5,
-		target_rect.position.y + target_rect.size.y - draw_size.y
-	)
-	draw_texture_rect_region(texture, Rect2(draw_position, draw_size), source)
-
-
 func _draw_wrapped_text(font: Font, text: String, rect: Rect2, font_size: int, line_height: float, color: Color) -> void:
 	var lines := _wrap_text(font, text, rect.size.x, font_size)
 	var max_lines: int = max(1, int(floor(rect.size.y / line_height)))
@@ -2532,10 +2473,6 @@ func _companion_reward_options() -> Array[Dictionary]:
 			"detail": String(student["fantasy_class"]) + " · " + String(student["battle_role"])
 		})
 	return options
-
-
-func _equip_ayoung_skill(skill_id: String) -> void:
-	_equip_ayoung_skill_at(skill_id, 3)
 
 
 func _equip_ayoung_skill_at(skill_id: String, slot: int) -> void:

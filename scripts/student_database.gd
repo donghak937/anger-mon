@@ -1211,14 +1211,6 @@ static func get_student_by_id(student_id: String) -> Dictionary:
 	return {}
 
 
-static func get_student_by_index(index: int) -> Dictionary:
-	var students := get_all_students()
-	if students.is_empty():
-		return {}
-	var safe_index := clampi(index, 0, students.size() - 1)
-	return students[safe_index]
-
-
 static func get_costumes_for_student(student_id: String) -> Array[Dictionary]:
 	if student_id != "go_ayoung":
 		return []
@@ -1362,20 +1354,6 @@ static func get_equipped_skills(student: Dictionary) -> Array[Dictionary]:
 	return equipped
 
 
-static func get_learned_skills(student: Dictionary) -> Array[Dictionary]:
-	var learned: Array[Dictionary] = []
-	for skill: Dictionary in _skill_pool(student):
-		learned.append(skill)
-	learned.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_rank := skill_rarity_rank(skill_rarity(a))
-		var b_rank := skill_rarity_rank(skill_rarity(b))
-		if a_rank == b_rank:
-			return String(a.get("id", "")) < String(b.get("id", ""))
-		return a_rank < b_rank
-	)
-	return learned
-
-
 static func get_costume_skills(student: Dictionary, costume_ids: PackedStringArray) -> Array[Dictionary]:
 	var skills: Array[Dictionary] = []
 	for skill: Dictionary in _skill_pool(student):
@@ -1425,18 +1403,6 @@ static func skill_rarity_rank(rarity: String) -> int:
 	if index < 0:
 		return 0
 	return index
-
-
-static func max_skill_rarity_for_floor(floor: int) -> String:
-	if floor >= 21:
-		return "전설"
-	if floor >= 14:
-		return "신화"
-	if floor >= 8:
-		return "에픽"
-	if floor >= 4:
-		return "레어"
-	return "일반"
 
 
 static func skill_rarity_weights_for_floor(floor: int) -> Dictionary:

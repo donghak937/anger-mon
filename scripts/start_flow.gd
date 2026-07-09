@@ -19,12 +19,9 @@ var story_pages := [
 	["눈을 뜨자 손에는 낡은 경로 지도가 펼쳐져 있었다.", "아영이는 갈림길을 골라 이세계를 돌파하기로 했다."]
 ]
 
-var character_options: Array[Dictionary] = StudentDatabase.get_all_students()
-
 var story_index := 0
 var visible_chars := 0
 var type_progress := 0.0
-const STARTING_STUDENT_INDEX := 0
 var blink_time := 0.0
 var title_time := 0.0
 var fade_alpha := 0.0
@@ -93,7 +90,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func force_complete_for_tests() -> void:
-	_apply_student_choice()
 	_finish_flow()
 
 
@@ -115,13 +111,8 @@ func _advance_story() -> void:
 		visible_chars = 0
 		type_progress = 0.0
 	else:
-		_apply_student_choice()
 		state = FlowState.STARTING
 		fade_alpha = 0.0
-
-
-func _apply_student_choice() -> void:
-	_resolve_nodes()
 
 
 func _finish_flow() -> void:
@@ -158,11 +149,6 @@ func _event_keycode(key_event: InputEventKey) -> int:
 	if key_event.keycode != KEY_NONE:
 		return key_event.keycode
 	return key_event.physical_keycode
-
-
-func _selected_student_name() -> String:
-	var option: Dictionary = character_options[STARTING_STUDENT_INDEX]
-	return String(option["name"])
 
 
 func _current_story_page_length() -> int:
@@ -246,82 +232,3 @@ func _draw_message_box(rect: Rect2) -> void:
 	style.border_width_bottom = 4
 	style.border_color = Color("#273047")
 	draw_style_box(style, rect)
-
-
-func _draw_small_panel(rect: Rect2, color: Color) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.border_color = Color("#fff2ae")
-	draw_style_box(style, rect)
-
-
-func _draw_pixel_stars() -> void:
-	for index in 28:
-		var x := fposmod(float(index * 71 + 19), max(FLOW_SIZE.x, 1.0))
-		var y := fposmod(float(index * 43 + 31), max(FLOW_SIZE.y, 1.0))
-		var twinkle := 0.45 + 0.35 * sin(title_time * 2.0 + float(index))
-		draw_rect(Rect2(Vector2(x, y), Vector2(2, 2)), Color(1, 1, 1, twinkle))
-
-
-func _draw_school_silhouette(center: Vector2) -> void:
-	draw_rect(Rect2(center + Vector2(-132, -42), Vector2(264, 84)), Color("#42556b"))
-	draw_rect(Rect2(center + Vector2(-42, -72), Vector2(84, 30)), Color("#52657b"))
-	draw_rect(Rect2(center + Vector2(-24, 4), Vector2(48, 38)), Color("#273047"))
-	draw_string(ThemeDB.fallback_font, center + Vector2(-48, -49), "나들목고", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#fff7c2"))
-	for x in [-104, -64, 64, 104]:
-		draw_rect(Rect2(center + Vector2(x - 12, -22), Vector2(24, 18)), Color("#b8d8e8"))
-		draw_rect(Rect2(center + Vector2(x - 12, 12), Vector2(24, 18)), Color("#b8d8e8"))
-
-
-func _draw_school_background() -> void:
-	draw_rect(Rect2(0, 0, FLOW_SIZE.x, FLOW_SIZE.y), Color("#6d8aa4"))
-	draw_rect(Rect2(0, FLOW_SIZE.y - 78, FLOW_SIZE.x, 78), Color("#829b6d"))
-	draw_rect(Rect2(36, 34, 266, 88), Color("#34495e"))
-	draw_rect(Rect2(48, 46, 242, 64), Color("#263f36"))
-	draw_string(ThemeDB.fallback_font, Vector2(66, 83), "나들목고  2학년 3반", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#d9f2cf"))
-	draw_rect(Rect2(FLOW_SIZE.x - 170, 40, 104, 74), Color("#9bb7c7"))
-	draw_rect(Rect2(FLOW_SIZE.x - 158, 52, 80, 50), Color("#d9eef5"))
-	for x in [100, 190, 440, 520]:
-		draw_rect(Rect2(x, 210, 54, 30), Color("#8f6a48"))
-		draw_rect(Rect2(x + 5, 240, 6, 26), Color("#5a3d2d"))
-		draw_rect(Rect2(x + 43, 240, 6, 26), Color("#5a3d2d"))
-
-
-func _draw_portal(center: Vector2, scale: float) -> void:
-	var pulse := 1.0 + sin(title_time * 4.0) * 0.08
-	var outer := Vector2(90, 54) * scale * pulse
-	var mid := Vector2(68, 38) * scale
-	var inner := Vector2(42, 22) * scale
-	draw_rect(Rect2(center - outer * 0.5, outer), Color(0.25, 0.57, 1.0, 0.25))
-	draw_rect(Rect2(center - mid * 0.5, mid), Color(0.57, 0.85, 1.0, 0.45))
-	draw_rect(Rect2(center - inner * 0.5, inner), Color(1.0, 1.0, 1.0, 0.75))
-	draw_rect(Rect2(center + Vector2(-6, -outer.y * 0.5), Vector2(12, outer.y)), Color(0.95, 1.0, 1.0, 0.35))
-
-
-func _draw_uniform_student(center: Vector2, shirt: Color, shirt_shadow: Color, pants: Color, hair: Color, scale: float) -> void:
-	var s := scale
-	var skin := Color("#ffd1a3")
-	var shoe := Color("#26354f")
-	draw_rect(Rect2(center + Vector2(-8, 20) * s, Vector2(6, 13) * s), pants)
-	draw_rect(Rect2(center + Vector2(2, 20) * s, Vector2(6, 13) * s), pants)
-	draw_rect(Rect2(center + Vector2(-9, 31) * s, Vector2(7, 4) * s), shoe)
-	draw_rect(Rect2(center + Vector2(2, 31) * s, Vector2(7, 4) * s), shoe)
-	draw_rect(Rect2(center + Vector2(-11, 3) * s, Vector2(22, 19) * s), shirt)
-	draw_rect(Rect2(center + Vector2(-13, 5) * s, Vector2(4, 14) * s), skin)
-	draw_rect(Rect2(center + Vector2(9, 5) * s, Vector2(4, 14) * s), skin)
-	draw_rect(Rect2(center + Vector2(-8, 17) * s, Vector2(16, 4) * s), shirt_shadow)
-	draw_rect(Rect2(center + Vector2(-10, -16) * s, Vector2(20, 19) * s), skin)
-	draw_rect(Rect2(center + Vector2(-10, -18) * s, Vector2(20, 7) * s), hair)
-	draw_rect(Rect2(center + Vector2(-12, -13) * s, Vector2(4, 12) * s), hair)
-	draw_rect(Rect2(center + Vector2(8, -13) * s, Vector2(4, 12) * s), hair)
-	draw_rect(Rect2(center + Vector2(-6, -7) * s, Vector2(3, 3) * s), Color("#273047"))
-	draw_rect(Rect2(center + Vector2(3, -7) * s, Vector2(3, 3) * s), Color("#273047"))
-	draw_rect(Rect2(center + Vector2(-3, -1) * s, Vector2(6, 2) * s), Color("#9e514e"))

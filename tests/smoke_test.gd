@@ -498,6 +498,22 @@ func _run() -> void:
 				push_error("BattleView did not set enemy shield")
 				quit(1)
 				return
+			if battle_view.has_method("_apply_damage_to_enemy"):
+				var damage_outcome_value: Variant = battle_view.call(
+					"_apply_damage_to_enemy",
+					0,
+					{"id": "test_shield_break", "break_shield": 4},
+					10
+				)
+				if typeof(damage_outcome_value) != TYPE_DICTIONARY:
+					push_error("BattleView did not return shield damage outcome")
+					quit(1)
+					return
+				var damage_outcome: Dictionary = damage_outcome_value
+				if int(damage_outcome.get("shield_broken", -1)) != 4 or int(damage_outcome.get("shield_blocked", -1)) != 3 or int(damage_outcome.get("damage", -1)) != 7:
+					push_error("BattleView shield damage resolution changed")
+					quit(1)
+					return
 			battle_view.call("expire_shields_for_tests")
 			await process_frame
 			if battle_view.has_method("party_shield_for_tests") and int(battle_view.call("party_shield_for_tests")) != 0:

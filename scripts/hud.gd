@@ -398,61 +398,6 @@ func _draw_skill_buttons(student: Dictionary, rect: Rect2, font: Font) -> Array[
 	return skills
 
 
-func _draw_passive_list(rect: Rect2, font: Font) -> void:
-	if rect.size.y <= 0.0:
-		return
-	var passives: Array[Dictionary] = _owned_passives()
-	var gap: float = 8.0
-	var slot_min_width: float = 128.0
-	var slot_height: float = 46.0
-	var columns: int = maxi(1, int(floor((rect.size.x + gap) / (slot_min_width + gap))))
-	var rows: int = maxi(1, int(floor((rect.size.y + gap) / (slot_height + gap))))
-	var slot_capacity: int = columns * rows
-	var card_width: float = (rect.size.x - gap * float(columns - 1)) / float(columns)
-	if slot_capacity <= 0:
-		return
-	var overflow_count: int = maxi(0, passives.size() - slot_capacity)
-	var visible_passive_count: int = mini(passives.size(), slot_capacity)
-	if overflow_count > 0:
-		visible_passive_count = maxi(0, slot_capacity - 1)
-	var hidden_passive_count: int = maxi(0, passives.size() - visible_passive_count)
-
-	for slot_index: int in range(slot_capacity):
-		var column: int = slot_index % columns
-		var row: int = slot_index / columns
-		var slot := Rect2(rect.position + Vector2(column * (card_width + gap), row * (slot_height + gap)), Vector2(card_width, slot_height))
-		if slot.end.y > rect.end.y:
-			continue
-		if slot_index < visible_passive_count:
-			_draw_passive_slot(passives[slot_index], slot, font)
-		elif hidden_passive_count > 0 and slot_index == slot_capacity - 1:
-			_draw_passive_overflow_slot(hidden_passive_count, slot, font)
-		else:
-			_draw_empty_passive_slot(slot, font, passives.is_empty() and slot_index == 0)
-
-
-func _draw_passive_slot(passive: Dictionary, rect: Rect2, font: Font) -> void:
-	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#d6c49d"), 1, 8), rect)
-	var icon_size: float = clampf(rect.size.y - 14.0, 24.0, 34.0)
-	_draw_passive_icon(passive, Rect2(rect.position + Vector2(8, (rect.size.y - icon_size) * 0.5), Vector2(icon_size, icon_size)), true)
-	var text_x: float = icon_size + 18.0
-	draw_string(font, rect.position + Vector2(text_x, 28), String(passive.get("name", "유물")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - text_x - 8.0, 13, Color("#17253a"))
-
-
-func _draw_empty_passive_slot(rect: Rect2, font: Font, show_label: bool) -> void:
-	draw_style_box(_rounded_style(Color("#f6f1e6"), Color("#e1d5bd"), 1, 8), rect)
-	var icon_rect := Rect2(rect.position + Vector2(8, 8), Vector2(30, 30))
-	draw_style_box(_rounded_style(Color("#efe6d4"), Color("#d8ccb6"), 1, 7), icon_rect)
-	draw_string(font, icon_rect.position + Vector2(0, 23), "✦", HORIZONTAL_ALIGNMENT_CENTER, icon_rect.size.x, 13, Color("#b7a98e"))
-	if show_label:
-		draw_string(font, rect.position + Vector2(48, 28), "보유 유물 없음", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 56, 13, Color("#8a806f"))
-
-
-func _draw_passive_overflow_slot(hidden_count: int, rect: Rect2, font: Font) -> void:
-	draw_style_box(_rounded_style(Color("#eef6ff"), Color("#7aa4c4"), 1, 8), rect)
-	draw_string(font, rect.position + Vector2(0, 28), "+" + str(hidden_count), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, Color("#24466e"))
-
-
 func _draw_passive_icon(passive: Dictionary, rect: Rect2, enabled: bool) -> void:
 	var accent := _passive_icon_color(passive, enabled)
 	var bg := Color(0.98, 0.93, 0.78, 0.92) if enabled else Color("#cfc7b8")
