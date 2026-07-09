@@ -9,6 +9,52 @@ const CONTENT_TOP_PAD := 150.0
 const CONTENT_BOTTOM_PAD := 160.0
 const MAP_SIDE_MARGIN := 48.0
 const LEGEND_WIDTH := 172.0
+const BATTLE_CARD_REWARD_INTERVAL := 3
+const MAX_SKILL_UPGRADE_LEVEL := 3
+const PASSIVE_REWARD_POOL := [
+	{
+		"id": "sturdy_charm",
+		"name": "튼튼한 부적",
+		"detail": "보유 학생 전원의 최대 HP +5",
+		"effect": "max_hp",
+		"value": 5
+	},
+	{
+		"id": "sharp_resolve",
+		"name": "날 선 각오",
+		"detail": "보유 학생 전원의 공격 +1",
+		"effect": "attack",
+		"value": 1
+	},
+	{
+		"id": "chalk_resonance",
+		"name": "분필 잔향",
+		"detail": "보유 학생 전원의 마력 +1",
+		"effect": "magic",
+		"value": 1
+	},
+	{
+		"id": "lucky_wallet",
+		"name": "작은 지갑",
+		"detail": "전투 보상 골드 +4",
+		"effect": "gold_bonus",
+		"value": 4
+	},
+	{
+		"id": "review_note",
+		"name": "복습 노트",
+		"detail": "전투 보상 경험치 +3",
+		"effect": "xp_bonus",
+		"value": 3
+	},
+	{
+		"id": "bandage_roll",
+		"name": "비상 반창고",
+		"detail": "전투 승리 후 살아있는 학생 HP +4",
+		"effect": "after_battle_heal",
+		"value": 4
+	}
+]
 const MAP_ICON_TEXTURES := {
 	"enemy": preload("res://assets/map_icons/enemy.png"),
 	"elite": preload("res://assets/map_icons/elite.png"),
@@ -38,6 +84,9 @@ var owned_costume_ids_go_ayoung := PackedStringArray(["basic_uniform"])
 var equipped_costume_id_go_ayoung := "basic_uniform"
 var equipped_skill_ids_go_ayoung := PackedStringArray()
 var student_runtime_states: Dictionary = {}
+var gold := 0
+var owned_passive_ids := PackedStringArray()
+var skill_upgrade_levels: Dictionary = {}
 var battle_win_count := 0
 
 var node_rects: Dictionary = {}
@@ -48,6 +97,7 @@ var reward_mode := ""
 var reward_options: Array[Dictionary] = []
 var pending_skill_reward: Dictionary = {}
 var level_up_entries: Array[Dictionary] = []
+var pending_reward_summary := ""
 var field_message := "경로를 선택하세요."
 var battle_node: Node
 var active_battle_node_id := ""
@@ -118,6 +168,39 @@ func reward_mode_for_tests() -> String:
 
 func reward_option_count_for_tests() -> int:
 	return reward_options.size()
+
+
+func gold_for_tests() -> int:
+	return gold
+
+
+func student_xp_for_tests(student_id: String) -> int:
+	var state := _ensure_student_state(student_id)
+	return int(state.get("xp", 0))
+
+
+func student_level_for_tests(student_id: String) -> int:
+	var state := _ensure_student_state(student_id)
+	return int(state.get("level", 1))
+
+
+func grant_xp_for_tests(amount: int) -> void:
+	level_up_entries = _grant_xp_to_owned_students(amount)
+
+
+func add_gold_for_tests(amount: int) -> void:
+	_add_gold(amount)
+
+
+func force_shop_for_tests() -> void:
+	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
+	reward_mode = "shop"
+	reward_options = _shop_options(1)
+	queue_redraw()
+
+
+func skill_upgrade_level_for_tests(skill_id: String) -> int:
+	return int(skill_upgrade_levels.get(skill_id, 0))
 
 
 func equipped_skill_id_for_tests(slot: int) -> String:
@@ -220,6 +303,14 @@ func equipped_skill_ids_for_hud(student_id: String) -> PackedStringArray:
 
 func student_runtime_state_for_hud(student_id: String) -> Dictionary:
 	return _ensure_student_state(student_id).duplicate(true)
+
+
+func gold_for_hud() -> int:
+	return gold
+
+
+func skill_upgrade_level_for_hud(skill_id: String) -> int:
+	return int(skill_upgrade_levels.get(skill_id, 0))
 
 
 func _generate_map() -> void:
@@ -578,6 +669,8 @@ func _draw_overlay(font: Font) -> void:
 		var kind := String(entries[index][0])
 		_draw_symbol(kind, Vector2(legend.position.x + 30, y - 6), 13, Color("#201e22"), font)
 		draw_string(font, Vector2(legend.position.x + 56, y), String(entries[index][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#eee4d0"))
+	draw_line(legend.position + Vector2(16, 246), legend.position + Vector2(legend.size.x - 16, 246), Color(0.93, 0.89, 0.82, 0.34), 1.0, true)
+	draw_string(font, legend.position + Vector2(20, 270), "골드 " + str(gold), HORIZONTAL_ALIGNMENT_LEFT, legend.size.x - 40, 16, Color("#f5d06f"))
 
 	var hint := Rect2(size.x - LEGEND_WIDTH - 18, size.y - 62, LEGEND_WIDTH, 38)
 	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.72), Color("#3d4050"), 1, 8), hint)
@@ -625,9 +718,14 @@ func _draw_reward_popup(font: Font) -> void:
 		var option: Dictionary = reward_options[index]
 		var rect := Rect2(popup.position + Vector2(32, 106 + index * 58), Vector2(popup.size.x - 64, 46))
 		option_rects.append(rect)
-		draw_style_box(_rounded_style(Color("#f7f2e6"), Color("#34405c"), 2, 7), rect)
-		draw_string(font, rect.position + Vector2(18, 29), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, 210, 19, Color("#1f2230"))
-		draw_string(font, rect.position + Vector2(238, 29), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 252, 14, Color("#596070"))
+		var affordable := int(option.get("cost", 0)) <= gold
+		var fill := Color("#f7f2e6") if affordable else Color("#ece5d8")
+		var border := Color("#34405c") if affordable else Color("#9b9280")
+		var name_color := Color("#1f2230") if affordable else Color("#817769")
+		var detail_color := Color("#596070") if affordable else Color("#8e8474")
+		draw_style_box(_rounded_style(fill, border, 2, 7), rect)
+		draw_string(font, rect.position + Vector2(18, 29), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, 210, 19, name_color)
+		draw_string(font, rect.position + Vector2(238, 29), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 252, 14, detail_color)
 
 
 func _reward_popup_title() -> String:
@@ -638,6 +736,16 @@ func _reward_popup_title() -> String:
 			return "휴식 지점"
 		"companion":
 			return "동료 선택"
+		"battle_reward":
+			return "전투 보상"
+		"elite_reward":
+			return "엘리트 보상"
+		"treasure_reward":
+			return "보물 선택"
+		"shop":
+			return "상점"
+		"skill_upgrade":
+			return "스킬 강화"
 		_:
 			return "이벤트"
 
@@ -650,6 +758,16 @@ func _reward_popup_subtitle() -> String:
 			return "회복할지, 다음 전투를 위해 강화할지 고르세요."
 		"companion":
 			return "함께 움직일 학생을 고르세요."
+		"battle_reward":
+			return pending_reward_summary + "  추가 보상을 하나 고르세요."
+		"elite_reward":
+			return pending_reward_summary + "  강한 전리품을 하나 고르세요."
+		"treasure_reward":
+			return "상자 안에서 가져갈 보상을 하나 고르세요."
+		"shop":
+			return "보유 골드 " + str(gold) + "  필요한 물건을 하나 고르세요."
+		"skill_upgrade":
+			return "자주 쓰는 스킬을 강화하면 전투 수치에 바로 반영됩니다."
 		_:
 			return ""
 
@@ -866,7 +984,8 @@ func _activate_node(node_id: String) -> void:
 			reward_mode = "mystery_event"
 			reward_options = _mystery_event_options(int(node["floor"]))
 		"shop":
-			_complete_node(node_id, "상점 방문")
+			pending_node_id = node_id
+			_open_shop(int(node["floor"]))
 		"treasure":
 			pending_node_id = node_id
 			_open_chest_reward(int(node["floor"]))
@@ -885,8 +1004,7 @@ func _start_battle_node(node_id: String) -> void:
 		return
 	if battle_node == null or not battle_node.has_method("start_battle"):
 		pending_node_id = node_id
-		reward_mode = "skill"
-		reward_options = _skill_reward_options(int(node["floor"]))
+		_open_post_battle_reward(node)
 		return
 
 	active_battle_node_id = node_id
@@ -920,11 +1038,16 @@ func _on_battle_finished(won: bool) -> void:
 		return
 
 	_sync_party_state_from_battle()
-	var gained_levels := _level_up_owned_students()
 	battle_win_count += 1
+	var gold_reward := _battle_gold_reward(node)
+	var xp_reward := _battle_xp_reward(node)
+	_add_gold(gold_reward)
+	var gained_levels := _grant_xp_to_owned_students(xp_reward)
+	_apply_after_battle_passives()
+	pending_node_id = node_id
+	pending_reward_summary = "골드 +" + str(gold_reward) + " · EXP +" + str(xp_reward)
 
 	if not gained_levels.is_empty():
-		pending_node_id = node_id
 		level_up_entries = gained_levels
 		reward_mode = "level_up"
 		reward_options = [{"name": "확인"}]
@@ -932,14 +1055,7 @@ func _on_battle_finished(won: bool) -> void:
 		queue_redraw()
 		return
 
-	if String(node["kind"]) == "boss":
-		_complete_node(node_id, "보스전 승리")
-		return
-	pending_node_id = node_id
-	reward_mode = "skill"
-	reward_options = _skill_reward_options(int(node["floor"]))
-	field_message = "전투 승리"
-	queue_redraw()
+	_open_post_battle_reward(node)
 
 
 func _reset_run_after_defeat() -> void:
@@ -952,10 +1068,14 @@ func _reset_run_to_start(message: String) -> void:
 	reward_options.clear()
 	pending_skill_reward.clear()
 	level_up_entries.clear()
+	pending_reward_summary = ""
 	hovered_node_id = ""
 	run_completed = false
 	run_restart_rect = Rect2()
 	battle_win_count = 0
+	gold = 0
+	owned_passive_ids = PackedStringArray()
+	skill_upgrade_levels.clear()
 	owned_student_ids = PackedStringArray([ROOT_STUDENT_ID])
 	owned_costume_ids_go_ayoung = PackedStringArray(["basic_uniform"])
 	equipped_costume_id_go_ayoung = "basic_uniform"
@@ -984,6 +1104,15 @@ func _apply_reward_option(index: int) -> void:
 		return
 	if reward_mode == "rest_event":
 		_apply_rest_event_option(option)
+		return
+	if reward_mode == "battle_reward" or reward_mode == "elite_reward" or reward_mode == "treasure_reward":
+		_apply_general_reward_option(option)
+		return
+	if reward_mode == "shop":
+		_apply_shop_option(option)
+		return
+	if reward_mode == "skill_upgrade":
+		_apply_skill_upgrade_option(option)
 		return
 	if reward_mode == "costume":
 		_add_owned_ayoung_costume(String(option.get("id", "")))
@@ -1027,6 +1156,11 @@ func _apply_mystery_event_option(option: Dictionary) -> void:
 				queue_redraw()
 		"skill":
 			_open_chest_reward(floor)
+		"gold":
+			var amount := 18 + floor * 2
+			_add_gold(amount)
+			_complete_node(pending_node_id, "골드 발견 · +" + str(amount))
+			_cancel_reward()
 		_:
 			_complete_node(pending_node_id, "미지 통과")
 			_cancel_reward()
@@ -1034,12 +1168,17 @@ func _apply_mystery_event_option(option: Dictionary) -> void:
 
 func _apply_rest_event_option(option: Dictionary) -> void:
 	match String(option.get("action", "rest")):
-		"strengthen":
-			level_up_entries = _level_up_owned_students()
-			reward_mode = "level_up_rest"
-			reward_options = [{"name": "확인"}]
-			field_message = "강화"
-			queue_redraw()
+		"train":
+			var xp_amount := 18
+			level_up_entries = _grant_xp_to_owned_students(xp_amount)
+			if level_up_entries.is_empty():
+				_complete_node(pending_node_id, "훈련 완료 · EXP +" + str(xp_amount))
+				_cancel_reward()
+			else:
+				reward_mode = "level_up_rest"
+				reward_options = [{"name": "확인"}]
+				field_message = "훈련"
+				queue_redraw()
 		_:
 			_heal_owned_students()
 			_complete_node(pending_node_id, "휴식 완료")
@@ -1085,6 +1224,7 @@ func _cancel_reward() -> void:
 	reward_skip_rect = Rect2()
 	pending_skill_reward.clear()
 	level_up_entries.clear()
+	pending_reward_summary = ""
 
 
 func _skip_reward() -> void:
@@ -1105,14 +1245,7 @@ func _continue_after_level_up() -> void:
 		_cancel_reward()
 		return
 
-	reward_mode = "skill"
-	reward_options = _skill_reward_options(int(node["floor"]))
-	if reward_options.is_empty():
-		_complete_node(pending_node_id, "전투 승리")
-		_cancel_reward()
-		return
-	field_message = "전투 승리"
-	queue_redraw()
+	_open_post_battle_reward(node)
 
 
 func _open_chest_reward(floor: int) -> void:
@@ -1126,15 +1259,273 @@ func _open_chest_reward(floor: int) -> void:
 		return
 
 	var skill_options := _skill_reward_options(floor)
-	if skill_options.is_empty():
+	var treasure_options := _treasure_reward_options(floor)
+	if treasure_options.is_empty() and skill_options.is_empty():
 		_complete_node(pending_node_id, "빈 상자")
+		_cancel_reward()
+		return
+	reward_mode = "treasure_reward"
+	pending_skill_reward.clear()
+	reward_options = treasure_options
+	if reward_options.is_empty():
+		reward_options = [{
+			"name": "스킬 카드",
+			"detail": "장착할 새 스킬 카드를 고릅니다.",
+			"action": "open_skill"
+		}]
+	field_message = "상자 발견"
+	queue_redraw()
+
+
+func _open_post_battle_reward(node: Dictionary) -> void:
+	var node_kind := String(node.get("kind", "enemy"))
+	var floor := int(node.get("floor", 0))
+	if node_kind == "boss":
+		_complete_node(pending_node_id, "보스전 승리 · " + pending_reward_summary)
+		_cancel_reward()
+		return
+
+	if node_kind == "elite":
+		reward_options = _passive_reward_options(floor)
+		if not reward_options.is_empty():
+			reward_mode = "elite_reward"
+			field_message = "엘리트 보상"
+			queue_redraw()
+			return
+
+	if battle_win_count % BATTLE_CARD_REWARD_INTERVAL == 0:
+		reward_options = _battle_reward_options(floor)
+		if not reward_options.is_empty():
+			reward_mode = "battle_reward"
+			field_message = "전투 보상"
+			queue_redraw()
+			return
+
+	_complete_node(pending_node_id, "전투 승리 · " + pending_reward_summary)
+	_cancel_reward()
+
+
+func _open_shop(floor: int) -> void:
+	reward_mode = "shop"
+	pending_skill_reward.clear()
+	reward_options = _shop_options(floor)
+	field_message = "상점"
+	if reward_options.is_empty():
+		_complete_node(pending_node_id, "상점 통과")
+		_cancel_reward()
+		return
+	queue_redraw()
+
+
+func _apply_general_reward_option(option: Dictionary) -> void:
+	match String(option.get("action", "")):
+		"open_skill":
+			_open_skill_reward_from_choice(int(_node_by_id(pending_node_id).get("floor", 0)))
+		"open_upgrade":
+			_open_skill_upgrade_reward()
+		"skill_upgrade":
+			_apply_skill_upgrade_option(option)
+		"passive":
+			_add_passive_reward(option)
+			_complete_node(pending_node_id, "유물 획득 · " + String(option.get("name", "")))
+			_cancel_reward()
+		"heal":
+			_heal_owned_students_by_percent(int(option.get("percent", 30)))
+			_complete_node(pending_node_id, "응급 회복")
+			_cancel_reward()
+		"gold":
+			var amount := int(option.get("amount", 0))
+			_add_gold(amount)
+			_complete_node(pending_node_id, "골드 획득 · +" + str(amount))
+			_cancel_reward()
+		_:
+			_complete_node(pending_node_id, "보상 통과")
+			_cancel_reward()
+
+
+func _apply_shop_option(option: Dictionary) -> void:
+	var cost := int(option.get("cost", 0))
+	if gold < cost:
+		field_message = "골드가 부족합니다."
+		queue_redraw()
+		return
+	_spend_gold(cost)
+
+	match String(option.get("action", "")):
+		"shop_skill":
+			_open_skill_reward_from_choice(int(_node_by_id(pending_node_id).get("floor", 0)))
+		"shop_upgrade":
+			_apply_skill_upgrade_option(option)
+		"shop_heal":
+			_heal_owned_students()
+			_complete_node(pending_node_id, "상점 회복")
+			_cancel_reward()
+		"shop_passive":
+			_add_passive_reward(option)
+			_complete_node(pending_node_id, "유물 구매 · " + String(option.get("name", "")))
+			_cancel_reward()
+		"shop_costume":
+			_add_owned_ayoung_costume(String(option.get("costume_id", "")))
+			_complete_node(pending_node_id, "코스튬 구매 · " + String(option.get("name", "")))
+			_cancel_reward()
+		_:
+			_complete_node(pending_node_id, "상점 이용")
+			_cancel_reward()
+
+
+func _open_skill_reward_from_choice(floor: int) -> void:
+	var skill_options := _skill_reward_options(floor)
+	if skill_options.is_empty():
+		_complete_node(pending_node_id, "배울 스킬 없음")
 		_cancel_reward()
 		return
 	reward_mode = "skill"
 	pending_skill_reward.clear()
 	reward_options = skill_options
-	field_message = "상자 발견"
+	field_message = "스킬 카드"
 	queue_redraw()
+
+
+func _open_skill_upgrade_reward() -> void:
+	var upgrade_options := _skill_upgrade_options()
+	if upgrade_options.is_empty():
+		_complete_node(pending_node_id, "강화할 스킬 없음")
+		_cancel_reward()
+		return
+	reward_mode = "skill_upgrade"
+	reward_options = upgrade_options
+	field_message = "스킬 강화"
+	queue_redraw()
+
+
+func _apply_skill_upgrade_option(option: Dictionary) -> void:
+	var skill_id := String(option.get("skill_id", ""))
+	if skill_id == "":
+		_complete_node(pending_node_id, "강화 취소")
+		_cancel_reward()
+		return
+	var next_level := _upgrade_skill(skill_id)
+	_complete_node(pending_node_id, "스킬 강화 · " + String(option.get("base_name", option.get("name", "스킬"))) + " +" + str(next_level))
+	_cancel_reward()
+
+
+func _battle_reward_options(floor: int) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if not _skill_reward_options(floor).is_empty():
+		options.append({
+			"name": "스킬 카드",
+			"detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
+			"action": "open_skill"
+		})
+	if not _skill_upgrade_options().is_empty():
+		options.append({
+			"name": "스킬 강화",
+			"detail": "장착 중인 스킬 하나를 +1 강화합니다.",
+			"action": "open_upgrade"
+		})
+	options.append({
+		"name": "응급 회복",
+		"detail": "보유 학생 전원의 HP를 30% 회복합니다.",
+		"action": "heal",
+		"percent": 30
+	})
+	options.append({
+		"name": "골드 추가",
+		"detail": "추가 골드 +" + str(18 + floor * 2),
+		"action": "gold",
+		"amount": 18 + floor * 2
+	})
+	return _limit_reward_options(options, 3)
+
+
+func _treasure_reward_options(floor: int) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if not _passive_reward_options(floor).is_empty():
+		var passive_options := _passive_reward_options(floor)
+		var passive := passive_options[0].duplicate(true)
+		options.append(passive)
+	if not _skill_upgrade_options().is_empty():
+		options.append({
+			"name": "스킬 강화권",
+			"detail": "장착 중인 스킬 하나를 +1 강화합니다.",
+			"action": "open_upgrade"
+		})
+	if not _skill_reward_options(floor).is_empty():
+		options.append({
+			"name": "스킬 카드",
+			"detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
+			"action": "open_skill"
+		})
+	options.append({
+		"name": "골드 주머니",
+		"detail": "골드 +" + str(35 + floor * 3),
+		"action": "gold",
+		"amount": 35 + floor * 3
+	})
+	return _limit_reward_options(options, 3)
+
+
+func _shop_options(floor: int) -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	options.append({
+		"name": "완전 회복",
+		"detail": "골드 " + str(14 + floor) + " · 전원 HP/MP 회복",
+		"action": "shop_heal",
+		"cost": 14 + floor
+	})
+	if not _skill_reward_options(floor).is_empty():
+		options.append({
+			"name": "스킬 카드 구매",
+			"detail": "골드 " + str(28 + floor * 2) + " · 새 스킬 후보를 확인",
+			"action": "shop_skill",
+			"cost": 28 + floor * 2
+		})
+	for option: Dictionary in _limit_reward_options(_skill_upgrade_options(), 2):
+		var current_level := int(skill_upgrade_levels.get(String(option.get("skill_id", "")), 0))
+		option["action"] = "shop_upgrade"
+		option["cost"] = 22 + floor + current_level * 8
+		option["detail"] = "골드 " + str(int(option["cost"])) + " · " + String(option.get("detail", "스킬 강화"))
+		options.append(option)
+	var passive_options := _limit_reward_options(_passive_reward_options(floor + 1), 2)
+	for passive: Dictionary in passive_options:
+		passive["action"] = "shop_passive"
+		passive["cost"] = 42 + floor * 2
+		passive["detail"] = "골드 " + str(int(passive["cost"])) + " · " + String(passive.get("detail", "유물"))
+		options.append(passive)
+	var costume_options := _costume_reward_options()
+	if not costume_options.is_empty():
+		var costume := costume_options[0].duplicate(true)
+		costume["action"] = "shop_costume"
+		costume["costume_id"] = String(costume.get("id", ""))
+		costume["cost"] = 68 + floor * 3
+		costume["detail"] = "골드 " + str(int(costume["cost"])) + " · 코스튬 해금"
+		options.append(costume)
+	return _limit_reward_options(options, 6)
+
+
+func _passive_reward_options(floor: int) -> Array[Dictionary]:
+	var candidates: Array[Dictionary] = []
+	for passive: Dictionary in PASSIVE_REWARD_POOL:
+		var passive_id := String(passive.get("id", ""))
+		if passive_id == "" or owned_passive_ids.has(passive_id):
+			continue
+		var option := passive.duplicate(true)
+		option["action"] = "passive"
+		candidates.append(option)
+	var options: Array[Dictionary] = []
+	if candidates.is_empty():
+		return options
+	var start_index := (floor + battle_win_count) % candidates.size()
+	for offset: int in range(min(3, candidates.size())):
+		options.append(candidates[(start_index + offset) % candidates.size()].duplicate(true))
+	return options
+
+
+func _limit_reward_options(options: Array[Dictionary], count: int) -> Array[Dictionary]:
+	var limited: Array[Dictionary] = []
+	for index: int in range(min(count, options.size())):
+		limited.append(options[index])
+	return limited
 
 
 func _costume_reward_options() -> Array[Dictionary]:
@@ -1190,6 +1581,11 @@ func _mystery_event_options(floor: int) -> Array[Dictionary]:
 		"action": "skill"
 	})
 	options.append({
+		"name": "골드 줍기",
+		"detail": "위험한 쪽은 피하고 눈에 띄는 골드만 챙깁니다.",
+		"action": "gold"
+	})
+	options.append({
 		"name": "그냥 지나가기",
 		"detail": "위험해 보입니다. 아무 일 없이 지나갑니다.",
 		"action": "skip"
@@ -1205,9 +1601,9 @@ func _rest_event_options() -> Array[Dictionary]:
 			"action": "rest"
 		},
 		{
-			"name": "강화",
-			"detail": "보유 학생 전원이 레벨업합니다.",
-			"action": "strengthen"
+			"name": "훈련",
+			"detail": "보유 학생 전원이 경험치를 얻습니다.",
+			"action": "train"
 		}
 	]
 
@@ -1216,6 +1612,181 @@ func _skill_reward_option_from_skill(skill: Dictionary) -> Dictionary:
 	var option := skill.duplicate(true)
 	option["detail"] = _skill_card_stat_text(skill)
 	return option
+
+
+func _skill_upgrade_options() -> Array[Dictionary]:
+	_init_default_skills()
+	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
+	var options: Array[Dictionary] = []
+	for skill_id: String in equipped_skill_ids_go_ayoung:
+		if skill_id == "":
+			continue
+		var current_level := int(skill_upgrade_levels.get(skill_id, 0))
+		if current_level >= MAX_SKILL_UPGRADE_LEVEL:
+			continue
+		var skill := StudentDatabase.get_skill_by_id(student, skill_id)
+		if skill.is_empty():
+			continue
+		var next_level := current_level + 1
+		options.append({
+			"name": String(skill.get("name", "스킬")) + " +" + str(next_level),
+			"base_name": String(skill.get("name", "스킬")),
+			"detail": _skill_upgrade_detail(skill, current_level, next_level),
+			"action": "skill_upgrade",
+			"skill_id": skill_id
+		})
+	return options
+
+
+func _skill_upgrade_detail(skill: Dictionary, current_level: int, next_level: int) -> String:
+	var damage_type := String(skill.get("damage_type", "보조"))
+	if damage_type != "보조":
+		return "피해량 +" + str(next_level * 12) + "% · 현재 +" + str(current_level)
+	if skill.has("shield"):
+		return "보호막 +" + str(next_level * 2) + " · 현재 +" + str(current_level)
+	if skill.has("damage_reduction_percent"):
+		return "피해 감소 +" + str(next_level * 5) + "% · 현재 +" + str(current_level)
+	if skill.has("restore_mp"):
+		return "회복/보조량 +" + str(next_level) + " · 현재 +" + str(current_level)
+	return "보조 효과 강화 · 현재 +" + str(current_level)
+
+
+func _upgrade_skill(skill_id: String) -> int:
+	var current_level := int(skill_upgrade_levels.get(skill_id, 0))
+	var next_level := clampi(current_level + 1, 0, MAX_SKILL_UPGRADE_LEVEL)
+	skill_upgrade_levels[skill_id] = next_level
+	return next_level
+
+
+func _battle_gold_reward(node: Dictionary) -> int:
+	var floor := int(node.get("floor", 0))
+	match String(node.get("kind", "enemy")):
+		"boss":
+			return 70 + floor * 3 + _passive_effect_total("gold_bonus")
+		"elite":
+			return 26 + floor * 2 + _passive_effect_total("gold_bonus")
+		_:
+			return 10 + floor + _passive_effect_total("gold_bonus")
+
+
+func _battle_xp_reward(node: Dictionary) -> int:
+	var floor := int(node.get("floor", 0))
+	match String(node.get("kind", "enemy")):
+		"boss":
+			return 42 + floor * 2 + _passive_effect_total("xp_bonus")
+		"elite":
+			return 18 + floor + _passive_effect_total("xp_bonus")
+		_:
+			return 9 + floor / 2 + _passive_effect_total("xp_bonus")
+
+
+func _xp_to_next_level(level: int) -> int:
+	return 18 + max(level - 5, 0) * 8
+
+
+func _grant_xp_to_owned_students(amount: int) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	var safe_amount: int = max(amount, 0)
+	for student_id: String in owned_student_ids:
+		var state := _ensure_student_state(student_id)
+		if state.is_empty():
+			continue
+		var student := StudentDatabase.get_student_by_id(student_id)
+		state["xp"] = int(state.get("xp", 0)) + safe_amount
+		state["xp_to_next"] = int(state.get("xp_to_next", _xp_to_next_level(int(state.get("level", 1)))))
+		while int(state["xp"]) >= int(state["xp_to_next"]):
+			var old_level := int(state.get("level", 1))
+			var old_max_hp := int(state.get("max_hp", 1))
+			var old_max_mp := int(state.get("max_mp", 0))
+			var old_attack := int(state.get("attack", 1))
+			var old_magic := int(state.get("magic", 1))
+			state["xp"] = int(state["xp"]) - int(state["xp_to_next"])
+			state["level"] = old_level + 1
+			state["max_hp"] = old_max_hp + 3
+			state["max_mp"] = old_max_mp + 1
+			state["attack"] = old_attack + 1
+			state["magic"] = old_magic + 1
+			state["hp"] = clampi(int(state.get("hp", 0)) + 3, 0, int(state["max_hp"]))
+			state["mp"] = int(state["max_mp"])
+			state["xp_to_next"] = _xp_to_next_level(int(state["level"]))
+			entries.append({
+				"id": student_id,
+				"name": String(student.get("name", student_id)),
+				"from_level": old_level,
+				"to_level": int(state["level"]),
+				"max_hp_gain": int(state["max_hp"]) - old_max_hp,
+				"max_mp_gain": int(state["max_mp"]) - old_max_mp,
+				"attack_gain": int(state["attack"]) - old_attack,
+				"magic_gain": int(state["magic"]) - old_magic
+			})
+	return entries
+
+
+func _add_gold(amount: int) -> void:
+	gold = max(gold + amount, 0)
+
+
+func _spend_gold(amount: int) -> void:
+	gold = max(gold - amount, 0)
+
+
+func _add_passive_reward(option: Dictionary) -> void:
+	var passive_id := String(option.get("id", ""))
+	if passive_id == "" or owned_passive_ids.has(passive_id):
+		return
+	owned_passive_ids.append(passive_id)
+	_apply_passive_to_owned_states(option)
+
+
+func _apply_passive_to_owned_states(passive: Dictionary) -> void:
+	for student_id: String in owned_student_ids:
+		var state := _ensure_student_state(student_id)
+		_apply_passive_to_state(passive, state)
+
+
+func _apply_owned_passives_to_state(state: Dictionary) -> void:
+	for passive_id: String in owned_passive_ids:
+		var passive := _passive_by_id(passive_id)
+		if not passive.is_empty():
+			_apply_passive_to_state(passive, state)
+
+
+func _apply_passive_to_state(passive: Dictionary, state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var value := int(passive.get("value", 0))
+	match String(passive.get("effect", "")):
+		"max_hp":
+			state["max_hp"] = int(state.get("max_hp", 1)) + value
+			if int(state.get("hp", 0)) > 0:
+				state["hp"] = min(int(state.get("hp", 0)) + value, int(state["max_hp"]))
+		"attack":
+			state["attack"] = int(state.get("attack", 1)) + value
+		"magic":
+			state["magic"] = int(state.get("magic", 1)) + value
+
+
+func _passive_effect_total(effect: String) -> int:
+	var total := 0
+	for passive_id: String in owned_passive_ids:
+		var passive := _passive_by_id(passive_id)
+		if String(passive.get("effect", "")) == effect:
+			total += int(passive.get("value", 0))
+	return total
+
+
+func _passive_by_id(passive_id: String) -> Dictionary:
+	for passive: Dictionary in PASSIVE_REWARD_POOL:
+		if String(passive.get("id", "")) == passive_id:
+			return passive
+	return {}
+
+
+func _apply_after_battle_passives() -> void:
+	var heal_amount := _passive_effect_total("after_battle_heal")
+	if heal_amount <= 0:
+		return
+	_heal_owned_students_by_amount(heal_amount)
 
 
 func _skill_card_stat_text(skill: Dictionary) -> String:
@@ -1327,7 +1898,8 @@ func _equip_ayoung_costume(costume_id: String) -> void:
 func _add_owned_student(student_id: String) -> void:
 	if student_id != "" and not owned_student_ids.has(student_id):
 		owned_student_ids.append(student_id)
-		_ensure_student_state(student_id)
+		var state := _ensure_student_state(student_id)
+		_apply_owned_passives_to_state(state)
 
 
 func _init_default_skills() -> void:
@@ -1348,6 +1920,8 @@ func _ensure_student_state(student_id: String) -> Dictionary:
 		student = StudentDatabase.apply_costume_to_student(student, equipped_costume_id_go_ayoung)
 	student_runtime_states[student_id] = {
 		"level": int(student["level"]),
+		"xp": 0,
+		"xp_to_next": _xp_to_next_level(int(student["level"])),
 		"hp": int(student["hp"]),
 		"max_hp": int(student["max_hp"]),
 		"mp": int(student["mp"]),
@@ -1371,6 +1945,7 @@ func _apply_costume_stats_to_state(student_id: String, state: Dictionary, hp_rat
 	state["max_mp"] = int(costumed.get("max_mp", student.get("max_mp", 0))) + level_delta
 	state["attack"] = int(costumed.get("attack", student.get("attack", 1))) + level_delta
 	state["magic"] = int(costumed.get("magic", student.get("magic", 1))) + level_delta
+	_apply_owned_passives_to_state(state)
 	var old_hp := int(state.get("hp", state["max_hp"]))
 	state["hp"] = 0 if old_hp <= 0 else clampi(int(round(float(state["max_hp"]) * clampf(hp_ratio, 0.0, 1.0))), 1, int(state["max_hp"]))
 	state["mp"] = clampi(int(round(float(state["max_mp"]) * clampf(mp_ratio, 0.0, 1.0))), 0, int(state["max_mp"]))
@@ -1391,6 +1966,7 @@ func _party_state_payload() -> Dictionary:
 		var state := _ensure_student_state(student_id).duplicate(true)
 		if student_id == ROOT_STUDENT_ID:
 			state["costume_id"] = equipped_costume_id_go_ayoung
+			state["skill_upgrades"] = skill_upgrade_levels.duplicate(true)
 		payload[student_id] = state
 	return payload
 
@@ -1414,38 +1990,6 @@ func _sync_party_state_from_battle() -> void:
 		state["magic"] = int(snapshot.get("magic", state["magic"]))
 
 
-func _level_up_owned_students() -> Array[Dictionary]:
-	var entries: Array[Dictionary] = []
-	for student_id: String in owned_student_ids:
-		var state := _ensure_student_state(student_id)
-		if state.is_empty():
-			continue
-		var student := StudentDatabase.get_student_by_id(student_id)
-		var old_level := int(state.get("level", 1))
-		var old_max_hp := int(state.get("max_hp", 1))
-		var old_max_mp := int(state.get("max_mp", 0))
-		var old_attack := int(state.get("attack", 1))
-		var old_magic := int(state.get("magic", 1))
-		state["level"] = int(state.get("level", 1)) + 1
-		state["max_hp"] = int(state.get("max_hp", 1)) + 3
-		state["max_mp"] = int(state.get("max_mp", 0)) + 1
-		state["attack"] = int(state.get("attack", 1)) + 1
-		state["magic"] = int(state.get("magic", 1)) + 1
-		state["hp"] = clampi(int(state.get("hp", 0)), 0, int(state["max_hp"]))
-		state["mp"] = int(state["max_mp"])
-		entries.append({
-			"id": student_id,
-			"name": String(student.get("name", student_id)),
-			"from_level": old_level,
-			"to_level": int(state["level"]),
-			"max_hp_gain": int(state["max_hp"]) - old_max_hp,
-			"max_mp_gain": int(state["max_mp"]) - old_max_mp,
-			"attack_gain": int(state["attack"]) - old_attack,
-			"magic_gain": int(state["magic"]) - old_magic
-		})
-	return entries
-
-
 func _heal_owned_students() -> void:
 	for student_id: String in owned_student_ids:
 		var state := _ensure_student_state(student_id)
@@ -1453,6 +1997,24 @@ func _heal_owned_students() -> void:
 			continue
 		state["hp"] = int(state["max_hp"])
 		state["mp"] = int(state["max_mp"])
+
+
+func _heal_owned_students_by_amount(amount: int) -> void:
+	for student_id: String in owned_student_ids:
+		var state := _ensure_student_state(student_id)
+		if state.is_empty() or int(state.get("hp", 0)) <= 0:
+			continue
+		state["hp"] = clampi(int(state.get("hp", 0)) + amount, 1, int(state.get("max_hp", 1)))
+
+
+func _heal_owned_students_by_percent(percent: int) -> void:
+	for student_id: String in owned_student_ids:
+		var state := _ensure_student_state(student_id)
+		if state.is_empty() or int(state.get("hp", 0)) <= 0:
+			continue
+		var amount := int(ceil(float(state.get("max_hp", 1)) * float(percent) / 100.0))
+		state["hp"] = clampi(int(state.get("hp", 0)) + amount, 1, int(state.get("max_hp", 1)))
+		state["mp"] = clampi(int(state.get("mp", 0)) + 1, 0, int(state.get("max_mp", 0)))
 
 
 func _is_node_available(node_id: String) -> bool:

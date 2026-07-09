@@ -197,6 +197,36 @@ func _run() -> void:
 			character_view.call("close_menu_for_tests")
 			await process_frame
 
+	if route_map.has_method("student_level_for_tests") and route_map.has_method("grant_xp_for_tests"):
+		var old_level := int(route_map.call("student_level_for_tests", "go_ayoung"))
+		route_map.call("grant_xp_for_tests", 200)
+		await process_frame
+		if int(route_map.call("student_level_for_tests", "go_ayoung")) <= old_level:
+			push_error("ProgressionMap XP did not level up the student")
+			quit(1)
+			return
+		if route_map.has_method("student_xp_for_tests") and int(route_map.call("student_xp_for_tests", "go_ayoung")) < 0:
+			push_error("ProgressionMap stored invalid XP")
+			quit(1)
+			return
+
+	if route_map.has_method("gold_for_tests") and route_map.has_method("add_gold_for_tests") and route_map.has_method("force_shop_for_tests"):
+		route_map.call("add_gold_for_tests", 100)
+		var gold_before_shop := int(route_map.call("gold_for_tests"))
+		route_map.call("force_shop_for_tests")
+		await process_frame
+		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
+			push_error("ProgressionMap shop did not show purchasable options")
+			quit(1)
+			return
+		if route_map.has_method("apply_reward_option_for_tests"):
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
+			if int(route_map.call("gold_for_tests")) >= gold_before_shop:
+				push_error("ProgressionMap shop did not spend gold")
+				quit(1)
+				return
+
 	if route_map.has_method("force_defeat_reset_for_tests"):
 		route_map.call("force_defeat_reset_for_tests")
 		await process_frame
@@ -206,6 +236,10 @@ func _run() -> void:
 			return
 		if route_map.has_method("battle_win_count_for_tests") and int(route_map.call("battle_win_count_for_tests")) != 0:
 			push_error("ProgressionMap did not reset battle win count after defeat")
+			quit(1)
+			return
+		if route_map.has_method("gold_for_tests") and int(route_map.call("gold_for_tests")) != 0:
+			push_error("ProgressionMap did not reset gold after defeat")
 			quit(1)
 			return
 		if route_map.has_method("equipped_costume_id_for_tests") and String(route_map.call("equipped_costume_id_for_tests")) != "basic_uniform":
