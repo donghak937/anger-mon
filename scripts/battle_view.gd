@@ -104,6 +104,7 @@ var action_locked := false
 var encounter_kind := "enemy"
 var encounter_floor := 0
 var encounter_battle_index := 0
+var encounter_seed := 0
 var actor_index := 0
 
 var party: Array[Dictionary] = []
@@ -309,6 +310,7 @@ func start_battle(encounter: Dictionary, party_ids: PackedStringArray, ayoung_sk
 	encounter_kind = String(encounter.get("kind", "enemy"))
 	encounter_floor = int(encounter.get("floor", 0))
 	encounter_battle_index = int(encounter.get("battle_index", encounter_floor))
+	encounter_seed = int(encounter.get("encounter_seed", _default_encounter_seed(encounter_kind, encounter_floor, encounter_battle_index)))
 	party = _build_party(party_ids, ayoung_skill_ids, student_states)
 	enemies = _build_enemies(encounter_kind, encounter_floor)
 	actor_index = _next_alive_party_index(0)
@@ -348,6 +350,13 @@ func party_count_for_tests() -> int:
 
 func enemy_count_for_tests() -> int:
 	return enemies.size()
+
+
+func enemy_names_for_tests() -> PackedStringArray:
+	var names := PackedStringArray()
+	for enemy: Dictionary in enemies:
+		names.append(String(enemy.get("name", "")))
+	return names
 
 
 func skill_count_for_tests() -> int:
@@ -3289,15 +3298,52 @@ func _build_enemy_set(kind: String, floor: int, battle_index: int) -> Array[Dict
 	if kind == "boss":
 		return _boss_enemy_set(level_bonus)
 	if kind == "elite":
-		return _elite_enemy_set(level_bonus, battle_index)
+		return _elite_enemy_set(level_bonus, _encounter_variant_index(kind, floor, battle_index, 3, 20))
 	if battle_index < 3:
-		return _easy_enemy_set(battle_index, level_bonus)
-	return _normal_enemy_set(level_bonus, battle_index)
+		var early_variant_count := 2 if battle_index <= 0 else 3
+		return _easy_enemy_set(_encounter_variant_index(kind, floor, battle_index, early_variant_count, 10), level_bonus)
+	return _normal_enemy_set(level_bonus, _encounter_variant_index(kind, floor, battle_index, _normal_enemy_set_count(level_bonus), 30))
 
 
-func _easy_enemy_set(battle_index: int, level_bonus: int) -> Array[Dictionary]:
-	var set_index := battle_index % 3
-	match set_index:
+func _default_encounter_seed(kind: String, floor: int, battle_index: int) -> int:
+	return _positive_hash(kind + ":" + str(floor) + ":" + str(battle_index))
+
+
+func _encounter_variant_index(kind: String, floor: int, battle_index: int, variant_count: int, salt: int) -> int:
+	if variant_count <= 1:
+		return 0
+	var mixed_seed := int(encounter_seed)
+	mixed_seed += _positive_hash(kind) * 17
+	mixed_seed += max(floor, 0) * 73856093
+	mixed_seed += max(battle_index, 0) * 19349663
+	mixed_seed += salt * 83492791
+	if mixed_seed < 0:
+		mixed_seed = -mixed_seed
+	return mixed_seed % variant_count
+
+
+func _positive_hash(text: String) -> int:
+	var hashed := int(text.hash())
+	if hashed < 0:
+		hashed = -hashed
+	return 1 if hashed == 0 else hashed
+
+
+func _normal_enemy_tier(level_bonus: int) -> int:
+	if level_bonus >= 9:
+		return 2
+	if level_bonus >= 5:
+		return 1
+	return 0
+
+
+func _normal_enemy_set_count(level_bonus: int) -> int:
+	return 4 + _normal_enemy_tier(level_bonus)
+
+
+func _easy_enemy_set(set_index: int, level_bonus: int) -> Array[Dictionary]:
+	var variant_index := clampi(set_index, 0, 2)
+	match variant_index:
 		0:
 			return [
 				_enemy("흐릿한 그림자", 24 + level_bonus * 2, 4 + level_bonus / 6, "물리", "마법", [
@@ -3326,14 +3372,10 @@ func _easy_enemy_set(battle_index: int, level_bonus: int) -> Array[Dictionary]:
 			]
 
 
-func _normal_enemy_set(level_bonus: int, battle_index: int) -> Array[Dictionary]:
-	var tier := 0
-	if level_bonus >= 9:
-		tier = 2
-	elif level_bonus >= 5:
-		tier = 1
-	var set_index := (level_bonus + battle_index * 2) % (4 + tier)
-	match set_index:
+func _normal_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
+	var tier := _normal_enemy_tier(level_bonus)
+	var variant_index := clampi(set_index, 0, _normal_enemy_set_count(level_bonus) - 1)
+	match variant_index:
 		0:
 			return [
 				_enemy("복도 그림자", 34 + level_bonus * 4, 6 + level_bonus / 5, "물리", "마법", [
@@ -3394,9 +3436,9 @@ func _normal_enemy_set(level_bonus: int, battle_index: int) -> Array[Dictionary]
 			]
 
 
-func _elite_enemy_set(level_bonus: int, battle_index: int) -> Array[Dictionary]:
-	var set_index := (level_bonus + battle_index) % 3
-	match set_index:
+func _elite_enemy_set(level_bonus: int, set_index: int) -> Array[Dictionary]:
+	var variant_index := clampi(set_index, 0, 2)
+	match variant_index:
 		0:
 			return [
 				_enemy("검은 완장", 62 + level_bonus * 5, 9 + level_bonus / 4, "물리", "마법", [

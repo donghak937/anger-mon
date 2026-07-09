@@ -896,7 +896,8 @@ func _start_battle_node(node_id: String) -> void:
 	battle_node.call("start_battle", {
 		"kind": String(node["kind"]),
 		"floor": int(node["floor"]),
-		"battle_index": battle_win_count
+		"battle_index": battle_win_count,
+		"encounter_seed": int(rng.randi())
 	}, owned_student_ids, equipped_skill_ids_go_ayoung, _party_state_payload())
 
 

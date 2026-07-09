@@ -292,6 +292,30 @@ func _run() -> void:
 			quit(1)
 			return
 
+		if battle_view.has_method("enemy_names_for_tests"):
+			var enemy_set_keys := {}
+			for seed: int in [101, 202, 303, 404, 505, 606]:
+				battle_view.call(
+					"start_battle",
+					{"kind": "enemy", "floor": 6, "battle_index": 4, "encounter_seed": seed},
+					PackedStringArray(["go_ayoung"]),
+					PackedStringArray(["shadow_step", "aimed_shot", "wind_arrow", "hawk_eye"]),
+					battle_states
+				)
+				await process_frame
+				var enemy_names_value: Variant = battle_view.call("enemy_names_for_tests")
+				var enemy_names := PackedStringArray()
+				if typeof(enemy_names_value) == TYPE_PACKED_STRING_ARRAY:
+					enemy_names = enemy_names_value
+				elif typeof(enemy_names_value) == TYPE_ARRAY:
+					for item: Variant in enemy_names_value:
+						enemy_names.append(String(item))
+				enemy_set_keys["|".join(enemy_names)] = true
+			if enemy_set_keys.size() < 2:
+				push_error("BattleView enemy encounters did not vary by encounter seed")
+				quit(1)
+				return
+
 		if battle_view.has_method("skill_count_for_tests") and int(battle_view.call("skill_count_for_tests")) < 4:
 			push_error("BattleView did not load four skills")
 			quit(1)
