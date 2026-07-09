@@ -575,11 +575,6 @@ func _draw_symbol(kind: String, center: Vector2, radius: float, color: Color, fo
 
 
 func _draw_overlay(font: Font) -> void:
-	var header := Rect2(24, 20, 320, 54)
-	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.78), Color("#3d4050"), 1, 8), header)
-	draw_string(font, header.position + Vector2(16, 34), "이세계 경로", HORIZONTAL_ALIGNMENT_LEFT, 130, 22, Color("#eee4d0"))
-	draw_string(font, header.position + Vector2(142, 34), field_message, HORIZONTAL_ALIGNMENT_LEFT, 160, 13, Color("#aaa391"))
-
 	var legend := Rect2(size.x - LEGEND_WIDTH - 18, 72, LEGEND_WIDTH, 278)
 	draw_style_box(_rounded_style(Color(0.05, 0.06, 0.08, 0.72), Color("#3d4050"), 1, 10), legend)
 	var entries := [["enemy", "적"], ["elite", "엘리트"], ["mystery", "미지"], ["shop", "상점"], ["treasure", "보물"], ["rest", "휴식"]]

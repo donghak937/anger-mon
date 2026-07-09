@@ -132,24 +132,6 @@ func _draw() -> void:
 
 
 func _draw_world_hud(font: Font) -> void:
-	_resolve_state_source()
-	var area_name := "이세계 지도"
-	var field_message := ""
-	if state_source_node != null:
-		if state_source_node.has_meta("current_area_name"):
-			area_name = String(state_source_node.get_meta("current_area_name"))
-		if state_source_node.has_meta("field_message"):
-			field_message = String(state_source_node.get_meta("field_message"))
-
-	var title_box := Rect2(14, 14, 214, 38)
-	draw_style_box(_rounded_style(Color("#24394ccc"), Color("#f5e3ad"), 2, 8), title_box)
-	draw_string(font, Vector2(29, 40), area_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#fff4d0"))
-
-	if field_message != "":
-		var message_box := Rect2(14, 58, 420, 34)
-		draw_style_box(_rounded_style(Color("#24394ce6"), Color("#fff2ae"), 2, 8), message_box)
-		draw_string(font, message_box.position + Vector2(12, 23), field_message, HORIZONTAL_ALIGNMENT_LEFT, message_box.size.x - 24, 15, Color.WHITE)
-
 	var help_box := Rect2(size.x - 360, size.y - 43, 346, 29)
 	draw_style_box(_rounded_style(Color("#24394cb8"), Color("#f5e3ad"), 2, 8), help_box)
 	draw_string(font, help_box.position + Vector2(13, 20), "C 캐릭터 보기   M/Tab 목록", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
