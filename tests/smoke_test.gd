@@ -93,20 +93,21 @@ func _run() -> void:
 				quit(1)
 				return
 
-	if route_map.has_method("force_costume_reward_for_tests"):
-		route_map.call("force_costume_reward_for_tests")
-		await process_frame
-		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
-			push_error("ProgressionMap has no costume reward options")
-			quit(1)
-			return
-		if route_map.has_method("apply_reward_option_for_tests"):
-			route_map.call("apply_reward_option_for_tests", 0)
+	if route_map.has_method("force_costume_gacha_for_tests"):
+		for roll_index: int in range(2):
+			route_map.call("force_costume_gacha_for_tests")
 			await process_frame
-			if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "":
-				push_error("ProgressionMap did not close costume reward")
+			if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
+				push_error("ProgressionMap has no costume gacha options")
 				quit(1)
 				return
+			if route_map.has_method("apply_reward_option_for_tests"):
+				route_map.call("apply_reward_option_for_tests", 0)
+				await process_frame
+				if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "":
+					push_error("ProgressionMap did not close costume gacha")
+					quit(1)
+					return
 		if route_map.has_method("owned_costume_ids_for_tests"):
 			var costume_ids_value: Variant = route_map.call("owned_costume_ids_for_tests")
 			var costume_ids := PackedStringArray()
@@ -116,7 +117,11 @@ func _run() -> void:
 				for item: Variant in costume_ids_value:
 					costume_ids.append(String(item))
 			if not costume_ids.has("ayoung_kunoichi"):
-				push_error("ProgressionMap did not add Kunoichi costume")
+				push_error("ProgressionMap did not add Kunoichi costume from gacha")
+				quit(1)
+				return
+			if not costume_ids.has("ayoung_52dimension"):
+				push_error("ProgressionMap did not add 52 Dimension costume from gacha")
 				quit(1)
 				return
 		if route_map.has_method("equip_costume_for_tests"):
@@ -136,28 +141,6 @@ func _run() -> void:
 					push_error("Kunoichi costume stats did not override base stats")
 					quit(1)
 					return
-		route_map.call("force_costume_reward_for_tests")
-		await process_frame
-		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
-			push_error("ProgressionMap has no second costume reward options")
-			quit(1)
-			return
-		if route_map.has_method("apply_reward_option_for_tests"):
-			route_map.call("apply_reward_option_for_tests", 0)
-			await process_frame
-		if route_map.has_method("owned_costume_ids_for_tests"):
-			var second_costume_ids_value: Variant = route_map.call("owned_costume_ids_for_tests")
-			var second_costume_ids := PackedStringArray()
-			if typeof(second_costume_ids_value) == TYPE_PACKED_STRING_ARRAY:
-				second_costume_ids = second_costume_ids_value
-			elif typeof(second_costume_ids_value) == TYPE_ARRAY:
-				for item: Variant in second_costume_ids_value:
-					second_costume_ids.append(String(item))
-			if not second_costume_ids.has("ayoung_52dimension"):
-				push_error("ProgressionMap did not add 52 Dimension costume")
-				quit(1)
-				return
-		if route_map.has_method("equip_costume_for_tests"):
 			route_map.call("equip_costume_for_tests", "ayoung_52dimension")
 			await process_frame
 			if route_map.has_method("equipped_costume_id_for_tests") and String(route_map.call("equipped_costume_id_for_tests")) != "ayoung_52dimension":

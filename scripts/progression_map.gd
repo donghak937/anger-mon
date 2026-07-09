@@ -16,42 +16,54 @@ const PASSIVE_REWARD_POOL := [
 		"name": "튼튼한 부적",
 		"detail": "보유 학생 전원의 최대 HP +5",
 		"effect": "max_hp",
-		"value": 5
+		"value": 5,
+		"icon": "charm",
+		"accent": "#6aa7e8"
 	},
 	{
 		"id": "sharp_resolve",
 		"name": "날 선 각오",
 		"detail": "보유 학생 전원의 공격 +1",
 		"effect": "attack",
-		"value": 1
+		"value": 1,
+		"icon": "blade",
+		"accent": "#d96b55"
 	},
 	{
 		"id": "chalk_resonance",
 		"name": "분필 잔향",
 		"detail": "보유 학생 전원의 마력 +1",
 		"effect": "magic",
-		"value": 1
+		"value": 1,
+		"icon": "chalk",
+		"accent": "#7f71d9"
 	},
 	{
 		"id": "lucky_wallet",
 		"name": "작은 지갑",
 		"detail": "전투 보상 골드 +4",
 		"effect": "gold_bonus",
-		"value": 4
+		"value": 4,
+		"icon": "wallet",
+		"accent": "#d6a23a"
 	},
 	{
 		"id": "review_note",
 		"name": "복습 노트",
 		"detail": "전투 보상 경험치 +3",
 		"effect": "xp_bonus",
-		"value": 3
+		"value": 3,
+		"icon": "note",
+		"accent": "#58a782"
 	},
 	{
 		"id": "bandage_roll",
 		"name": "비상 반창고",
 		"detail": "전투 승리 후 살아있는 학생 HP +4",
 		"effect": "after_battle_heal",
-		"value": 4
+		"value": 4,
+		"icon": "bandage",
+		"accent": "#d7819c"
 	}
 ]
 const MAP_ICON_TEXTURES := {
@@ -205,10 +217,18 @@ func equipped_skill_id_for_tests(slot: int) -> String:
 
 
 func force_costume_reward_for_tests() -> void:
+	force_costume_gacha_for_tests()
+
+
+func force_costume_gacha_for_tests() -> void:
 	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
-	reward_mode = "costume"
+	reward_mode = "shop"
 	pending_skill_reward.clear()
-	reward_options = _costume_reward_options()
+	var option := _costume_gacha_shop_option(1)
+	reward_options.clear()
+	if not option.is_empty():
+		option["cost"] = 0
+		reward_options.append(option)
 	queue_redraw()
 
 
@@ -438,11 +458,11 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		accept_event()
 		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-		_set_scroll(scroll_y - 120.0)
+		_set_scroll(scroll_y + 120.0)
 		accept_event()
 		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-		_set_scroll(scroll_y + 120.0)
+		_set_scroll(scroll_y - 120.0)
 		accept_event()
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT:
@@ -692,10 +712,6 @@ func _draw_reward_popup(font: Font) -> void:
 		_draw_skill_card_popup(font)
 		return
 
-	if reward_mode == "costume":
-		_draw_costume_card_popup(font)
-		return
-
 	if reward_mode == "shop":
 		_draw_shop_page(font)
 		return
@@ -718,8 +734,14 @@ func _draw_reward_popup(font: Font) -> void:
 		var name_color := Color("#1f2230") if affordable else Color("#817769")
 		var detail_color := Color("#596070") if affordable else Color("#8e8474")
 		draw_style_box(_rounded_style(fill, border, 2, 7), rect)
-		draw_string(font, rect.position + Vector2(18, 29), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, 210, 19, name_color)
-		draw_string(font, rect.position + Vector2(238, 29), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 252, 14, detail_color)
+		var name_x := 18.0
+		var detail_x := 238.0
+		if String(option.get("action", "")) == "passive":
+			_draw_passive_icon(option, Rect2(rect.position + Vector2(10, 5), Vector2(36, 36)), affordable)
+			name_x = 58.0
+			detail_x = 250.0
+		draw_string(font, rect.position + Vector2(name_x, 29), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, detail_x - name_x - 18.0, 19, name_color)
+		draw_string(font, rect.position + Vector2(detail_x, 29), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - detail_x - 14.0, 14, detail_color)
 
 
 func _reward_popup_title() -> String:
@@ -778,20 +800,34 @@ func _draw_shop_page(font: Font) -> void:
 
 	var grid := Rect2(page.position + Vector2(244, 112), Vector2(page.size.x - 282, page.size.y - 190))
 	var columns := 3 if page.size.x >= 920.0 else 2
-	var gap := 16.0
+	var gap := 12.0
 	var card_width := (grid.size.x - gap) / float(columns)
 	if columns == 3:
 		card_width = (grid.size.x - gap * 2.0) / 3.0
-	var card_height := 158.0 if columns == 3 else 128.0
+	var card_height := 104.0 if columns == 3 else 96.0
+	var heading_height := 22.0
+	var current_section := ""
+	var column := 0
+	var y := grid.position.y
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
-		var column := index % columns
-		var row := index / columns
-		var rect := Rect2(grid.position + Vector2(column * (card_width + gap), row * (card_height + gap)), Vector2(card_width, card_height))
-		if rect.end.y > grid.end.y:
-			continue
+		var section := _shop_item_section_label(option)
+		if section != current_section:
+			if current_section != "":
+				if column != 0:
+					y += card_height + gap
+				y += 4.0
+			current_section = section
+			column = 0
+			_draw_shop_section_heading(Rect2(grid.position.x, y, grid.size.x, heading_height), section, font)
+			y += heading_height + 6.0
+		var rect := Rect2(grid.position + Vector2(column * (card_width + gap), y - grid.position.y), Vector2(card_width, card_height))
 		option_rects.append(rect)
 		_draw_shop_item(option, rect, font)
+		column += 1
+		if column >= columns:
+			column = 0
+			y += card_height + gap
 
 	reward_skip_rect = Rect2(page.position + Vector2(34.0, page.size.y - 66.0), Vector2(154, 42))
 	var back_points := PackedVector2Array([
@@ -805,6 +841,12 @@ func _draw_shop_page(font: Font) -> void:
 	draw_colored_polygon(back_points, Color("#b94436"))
 	draw_polyline(back_points + PackedVector2Array([back_points[0]]), Color("#6d251f"), 2.0, true)
 	draw_string(font, reward_skip_rect.position + Vector2(10, 29), "← 나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x - 18, 18, Color("#fff7e7"))
+
+
+func _draw_shop_section_heading(rect: Rect2, label: String, font: Font) -> void:
+	draw_style_box(_rounded_style(Color(0.12, 0.22, 0.26, 0.72), Color("#d6c37f"), 1, 8), rect)
+	draw_string(font, rect.position + Vector2(14, 16), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 28, 13, Color("#fff6dd"))
+	draw_line(rect.position + Vector2(128, rect.size.y * 0.5), rect.end - Vector2(12, rect.size.y * 0.5), Color(0.95, 0.87, 0.58, 0.36), 1.0, true)
 
 
 func _draw_shop_cloth(page: Rect2, font: Font) -> void:
@@ -866,38 +908,116 @@ func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font) -> void:
 	var border := accent if affordable else Color("#817769")
 	var title_color := Color("#17253a") if affordable else Color("#817769")
 	var detail_color := Color("#52616f") if affordable else Color("#8e8474")
+	var compact := rect.size.y < 140.0
 	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.16), Color(0, 0, 0, 0), 0, 10), Rect2(rect.position + Vector2(4, 5), rect.size))
 	draw_style_box(_rounded_style(fill, border, 2, 10), rect)
-	var art_rect := Rect2(rect.position + Vector2(14, 14), Vector2(rect.size.x - 28, 54))
+	var art_height := 38.0 if compact else 54.0
+	var art_rect := Rect2(rect.position + Vector2(14, 12), Vector2(rect.size.x - 28, art_height))
 	draw_style_box(_rounded_style(Color(accent, 0.16) if affordable else Color("#d0c9bc"), Color(accent, 0.45) if affordable else Color("#a69a88"), 1, 8), art_rect)
 	_draw_shop_item_art(option, art_rect, font, affordable, accent)
 
-	var chip := Rect2(rect.position + Vector2(14, 76), Vector2(76, 22))
+	var content_top := 54.0 if compact else 76.0
+	var chip := Rect2(rect.position + Vector2(14, content_top), Vector2(76, 22))
 	draw_style_box(_rounded_style(Color(accent, 0.90) if affordable else Color("#c7bfb1"), Color("#2b3650") if affordable else Color("#9b9280"), 1, 10), chip)
 	draw_string(font, chip.position + Vector2(0, 16), _shop_item_kind_label(action), HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 12, Color.WHITE if affordable else Color("#817769"))
-	draw_string(font, rect.position + Vector2(98, 94), String(option.get("name", "상품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, title_color)
-	var detail_rect := Rect2(rect.position + Vector2(16, 106), Vector2(rect.size.x - 32, max(20.0, rect.size.y - 144.0)))
+	draw_string(font, rect.position + Vector2(98, content_top + 18), String(option.get("name", "상품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 17, title_color)
+	var detail_rect := Rect2(rect.position + Vector2(16, content_top + 28), Vector2(rect.size.x - 76, max(18.0, rect.size.y - content_top - 56.0)))
 	_draw_wrapped_text(font, String(option.get("shop_detail", option.get("detail", ""))), detail_rect, 12, 16.0, detail_color)
 
-	var coin_center := rect.end - Vector2(42, 28)
-	draw_circle(coin_center, 21, Color("#d9a734") if affordable else Color("#b9ad94"))
-	draw_arc(coin_center, 17, 0.0, TAU, 32, Color("#fff0b5") if affordable else Color("#ded6c5"), 2.0, true)
-	draw_string(font, coin_center + Vector2(-26, 6), str(cost), HORIZONTAL_ALIGNMENT_CENTER, 52, 16, Color("#453314") if affordable else Color("#817769"))
+	var coin_radius := 18.0 if compact else 21.0
+	var coin_center := rect.end - Vector2(34, 24)
+	draw_circle(coin_center, coin_radius, Color("#d9a734") if affordable else Color("#b9ad94"))
+	draw_arc(coin_center, coin_radius - 4.0, 0.0, TAU, 32, Color("#fff0b5") if affordable else Color("#ded6c5"), 2.0, true)
+	draw_string(font, coin_center + Vector2(-24, 5), str(cost), HORIZONTAL_ALIGNMENT_CENTER, 48, 15, Color("#453314") if affordable else Color("#817769"))
 	if not affordable:
 		draw_style_box(_rounded_style(Color(0.17, 0.12, 0.10, 0.38), Color(0, 0, 0, 0), 0, 10), rect)
 		draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 8), "골드 부족", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, Color("#fff5e5"))
 
 
 func _draw_shop_item_art(option: Dictionary, rect: Rect2, font: Font, affordable: bool, accent: Color) -> void:
-	if String(option.get("action", "")) == "shop_costume":
-		_draw_costume_art(option, rect.grow(-4))
+	var action := String(option.get("action", ""))
+	if action == "shop_passive":
+		_draw_passive_icon(option, rect.grow(-5), affordable)
 		return
-	var icon := _shop_item_icon(String(option.get("action", "")))
+	if action == "shop_costume_gacha":
+		_draw_costume_gacha_art(rect, font, affordable, accent)
+		return
+	var icon := _shop_item_icon(action)
 	var icon_color := Color("#ffffff") if affordable else Color("#817769")
-	draw_circle(rect.position + Vector2(34, rect.size.y * 0.5), 21, Color(accent, 0.82) if affordable else Color("#b8ad98"))
-	draw_string(font, rect.position + Vector2(9, rect.size.y * 0.5 + 14), icon, HORIZONTAL_ALIGNMENT_CENTER, 50, 27, icon_color)
+	var icon_radius: float = min(21.0, rect.size.y * 0.38)
+	draw_circle(rect.position + Vector2(34, rect.size.y * 0.5), icon_radius, Color(accent, 0.82) if affordable else Color("#b8ad98"))
+	draw_string(font, rect.position + Vector2(9, rect.size.y * 0.5 + 10), icon, HORIZONTAL_ALIGNMENT_CENTER, 50, 23, icon_color)
 	draw_line(rect.position + Vector2(72, 18), rect.end - Vector2(18, rect.size.y - 18), Color(accent, 0.28) if affordable else Color("#b8ad98"), 4.0, true)
 	draw_line(rect.position + Vector2(72, 34), rect.end - Vector2(38, rect.size.y - 34), Color(accent, 0.20) if affordable else Color("#c8c0b3"), 3.0, true)
+
+
+func _draw_costume_gacha_art(rect: Rect2, font: Font, affordable: bool, accent: Color) -> void:
+	var card_color := Color("#fff4d8") if affordable else Color("#c9c1b3")
+	var back_color := Color(accent, 0.52) if affordable else Color("#9f9687")
+	var token_radius: float = min(18.0, rect.size.y * 0.38)
+	for index: int in range(3):
+		var offset := Vector2(52 + index * 32, 7 + abs(index - 1) * 5)
+		var card := Rect2(rect.position + offset, Vector2(28, rect.size.y - 14))
+		draw_style_box(_rounded_style(card_color, back_color, 1, 5), card)
+		draw_circle(card.position + Vector2(14, min(13.0, card.size.y * 0.42)), 6, Color(accent, 0.80) if affordable else Color("#8c8376"))
+		draw_line(card.position + Vector2(8, card.size.y - 12), card.position + Vector2(card.size.x - 8, card.size.y - 12), back_color, 2.0, true)
+	draw_circle(rect.position + Vector2(28, rect.size.y * 0.5), token_radius, Color(accent, 0.82) if affordable else Color("#b8ad98"))
+	draw_string(font, rect.position + Vector2(3, rect.size.y * 0.5 + 10), "?", HORIZONTAL_ALIGNMENT_CENTER, 50, 22, Color.WHITE if affordable else Color("#817769"))
+	draw_string(font, rect.end - Vector2(42, rect.size.y * 0.5 - 6), "1", HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color("#fff6dd") if affordable else Color("#817769"))
+
+
+func _draw_passive_icon(passive: Dictionary, rect: Rect2, enabled: bool) -> void:
+	var accent := _passive_icon_color(passive, enabled)
+	var bg := Color(0.98, 0.93, 0.78, 0.92) if enabled else Color("#cfc7b8")
+	var border := Color(accent, 0.95) if enabled else Color("#8d8476")
+	var center := rect.position + rect.size * 0.5
+	var radius: float = min(rect.size.x, rect.size.y) * 0.36
+	draw_style_box(_rounded_style(bg, border, 2, 8), rect)
+	match String(passive.get("icon", "")):
+		"charm":
+			var shield := PackedVector2Array([
+				center + Vector2(0, -radius),
+				center + Vector2(radius * 0.84, -radius * 0.45),
+				center + Vector2(radius * 0.58, radius * 0.52),
+				center + Vector2(0, radius),
+				center + Vector2(-radius * 0.58, radius * 0.52),
+				center + Vector2(-radius * 0.84, -radius * 0.45)
+			])
+			draw_colored_polygon(shield, accent)
+			draw_polyline(shield + PackedVector2Array([shield[0]]), Color.WHITE, 2.0, true)
+		"blade":
+			draw_line(center + Vector2(-radius * 0.55, radius * 0.62), center + Vector2(radius * 0.55, -radius * 0.62), accent, 6.0, true)
+			draw_line(center + Vector2(-radius * 0.82, radius * 0.28), center + Vector2(-radius * 0.22, radius * 0.88), Color("#5a352d"), 4.0, true)
+			draw_circle(center + Vector2(radius * 0.55, -radius * 0.62), 4.0, Color.WHITE)
+		"chalk":
+			draw_line(center + Vector2(-radius * 0.70, radius * 0.35), center + Vector2(radius * 0.52, -radius * 0.48), Color.WHITE, 8.0, true)
+			draw_line(center + Vector2(-radius * 0.70, radius * 0.35), center + Vector2(radius * 0.52, -radius * 0.48), accent, 2.0, true)
+			draw_line(center + Vector2(radius * 0.12, radius * 0.58), center + Vector2(radius * 0.34, radius * 0.12), accent, 2.0, true)
+			draw_line(center + Vector2(radius * 0.48, radius * 0.28), center + Vector2(radius * 0.15, radius * 0.05), accent, 2.0, true)
+		"wallet":
+			var wallet := Rect2(center - Vector2(radius * 0.88, radius * 0.46), Vector2(radius * 1.76, radius * 1.02))
+			draw_style_box(_rounded_style(accent, Color("#6b4d22"), 2, 5), wallet)
+			draw_circle(wallet.position + Vector2(wallet.size.x * 0.74, wallet.size.y * 0.46), radius * 0.22, Color("#ffe6a2"))
+			draw_line(wallet.position + Vector2(5, 7), wallet.position + Vector2(wallet.size.x - 5, 7), Color("#ffe6a2"), 2.0, true)
+		"note":
+			var paper := Rect2(center - Vector2(radius * 0.72, radius * 0.88), Vector2(radius * 1.44, radius * 1.76))
+			draw_style_box(_rounded_style(Color("#fffaf0"), accent, 2, 4), paper)
+			for row: int in range(3):
+				draw_line(paper.position + Vector2(6, 9 + row * 7), paper.end - Vector2(6, paper.size.y - 9 - row * 7), accent, 1.5, true)
+		"bandage":
+			var bandage := Rect2(center - Vector2(radius * 0.95, radius * 0.36), Vector2(radius * 1.90, radius * 0.72))
+			draw_style_box(_rounded_style(Color("#fff4d8"), accent, 2, 8), bandage)
+			draw_line(center + Vector2(-radius * 0.22, 0), center + Vector2(radius * 0.22, 0), accent, 3.0, true)
+			draw_line(center + Vector2(0, -radius * 0.22), center + Vector2(0, radius * 0.22), accent, 3.0, true)
+		_:
+			draw_circle(center, radius, accent)
+			draw_circle(center, radius * 0.46, Color.WHITE)
+
+
+func _passive_icon_color(passive: Dictionary, enabled: bool) -> Color:
+	if not enabled:
+		return Color("#8f8778")
+	return Color(String(passive.get("accent", "#b88a2d")))
 
 
 func _shop_item_icon(action: String) -> String:
@@ -908,7 +1028,7 @@ func _shop_item_icon(action: String) -> String:
 			return "◆"
 		"shop_passive":
 			return "✦"
-		"shop_costume":
+		"shop_costume_gacha":
 			return "▣"
 		_:
 			return "?"
@@ -922,7 +1042,7 @@ func _shop_item_palette(action: String) -> Dictionary:
 			return {"accent": Color("#4d7da6")}
 		"shop_passive":
 			return {"accent": Color("#b88a2d")}
-		"shop_costume":
+		"shop_costume_gacha":
 			return {"accent": Color("#8f5fb3")}
 		_:
 			return {"accent": Color("#596070")}
@@ -936,10 +1056,25 @@ func _shop_item_kind_label(action: String) -> String:
 			return "스킬"
 		"shop_passive":
 			return "유물"
-		"shop_costume":
+		"shop_costume_gacha":
 			return "코스튬"
 		_:
 			return "상품"
+
+
+func _shop_item_section_label(option: Dictionary) -> String:
+	var section := String(option.get("section", ""))
+	if section != "":
+		return section
+	match String(option.get("action", "")):
+		"shop_heal", "shop_skill":
+			return "기본 상품"
+		"shop_passive":
+			return "유물"
+		"shop_costume_gacha":
+			return "코스튬 뽑기"
+		_:
+			return "기타"
 
 
 func _draw_level_up_popup(font: Font) -> void:
@@ -1280,11 +1415,6 @@ func _apply_reward_option(index: int) -> void:
 	if reward_mode == "shop":
 		_apply_shop_option(option)
 		return
-	if reward_mode == "costume":
-		_add_owned_ayoung_costume(String(option.get("id", "")))
-		_complete_node(pending_node_id, "코스튬 획득 · " + String(option.get("name", "")))
-		_cancel_reward()
-		return
 	if reward_mode == "skill":
 		pending_skill_reward = option.duplicate(true)
 		reward_mode = "skill_replace"
@@ -1416,15 +1546,6 @@ func _continue_after_level_up() -> void:
 
 
 func _open_chest_reward(floor: int) -> void:
-	var costume_options := _costume_reward_options()
-	if not costume_options.is_empty():
-		reward_mode = "costume"
-		pending_skill_reward.clear()
-		reward_options = costume_options
-		field_message = "코스튬 상자"
-		queue_redraw()
-		return
-
 	var skill_options := _skill_reward_options(floor)
 	var treasure_options := _treasure_reward_options(floor)
 	if treasure_options.is_empty() and skill_options.is_empty():
@@ -1508,6 +1629,10 @@ func _apply_general_reward_option(option: Dictionary) -> void:
 
 func _apply_shop_option(option: Dictionary) -> void:
 	var cost := int(option.get("cost", 0))
+	if String(option.get("action", "")) == "shop_costume_gacha" and _costume_reward_options().is_empty():
+		field_message = "남은 코스튬이 없습니다."
+		queue_redraw()
+		return
 	if gold < cost:
 		field_message = "골드가 부족합니다."
 		queue_redraw()
@@ -1525,9 +1650,13 @@ func _apply_shop_option(option: Dictionary) -> void:
 			_add_passive_reward(option)
 			_complete_node(pending_node_id, "유물 구매 · " + String(option.get("name", "")))
 			_cancel_reward()
-		"shop_costume":
-			_add_owned_ayoung_costume(String(option.get("costume_id", "")))
-			_complete_node(pending_node_id, "코스튬 구매 · " + String(option.get("name", "")))
+		"shop_costume_gacha":
+			var costume := _roll_costume_gacha()
+			if costume.is_empty():
+				_complete_node(pending_node_id, "코스튬 품절")
+			else:
+				_add_owned_ayoung_costume(String(costume.get("id", "")))
+				_complete_node(pending_node_id, "코스튬 뽑기 · " + String(costume.get("name", "")))
 			_cancel_reward()
 		_:
 			_complete_node(pending_node_id, "상점 이용")
@@ -1598,7 +1727,8 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 		"detail": "전원 HP/MP 회복",
 		"shop_detail": "전투로 깎인 체력과 기력을 모두 회복합니다.",
 		"action": "shop_heal",
-		"cost": 14 + floor
+		"cost": 14 + floor,
+		"section": "기본 상품"
 	})
 	if not _skill_reward_options(floor).is_empty():
 		options.append({
@@ -1606,23 +1736,19 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 			"detail": "새 스킬 후보 확인",
 			"shop_detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
 			"action": "shop_skill",
-			"cost": 28 + floor * 2
+			"cost": 28 + floor * 2,
+			"section": "기본 상품"
 		})
 	var passive_options := _limit_reward_options(_passive_reward_options(floor + 1), 2)
 	for passive: Dictionary in passive_options:
 		passive["action"] = "shop_passive"
 		passive["cost"] = 42 + floor * 2
 		passive["shop_detail"] = String(passive.get("detail", "유물"))
+		passive["section"] = "유물"
 		options.append(passive)
-	var costume_options := _costume_reward_options()
-	if not costume_options.is_empty():
-		var costume := costume_options[0].duplicate(true)
-		costume["action"] = "shop_costume"
-		costume["costume_id"] = String(costume.get("id", ""))
-		costume["cost"] = 68 + floor * 3
-		costume["detail"] = "코스튬 해금"
-		costume["shop_detail"] = "새 코스튬을 획득해 캐릭터 메뉴에서 장착합니다."
-		options.append(costume)
+	var costume_option := _costume_gacha_shop_option(floor)
+	if not costume_option.is_empty():
+		options.append(costume_option)
 	return _limit_reward_options(options, 6)
 
 
@@ -1659,6 +1785,28 @@ func _costume_reward_options() -> Array[Dictionary]:
 			continue
 		options.append(costume.duplicate(true))
 	return options
+
+
+func _costume_gacha_shop_option(floor: int) -> Dictionary:
+	var costume_options := _costume_reward_options()
+	if costume_options.is_empty():
+		return {}
+	return {
+		"name": "코스튬 뽑기",
+		"detail": "미보유 코스튬 1개",
+		"shop_detail": "상점에서만 얻는 코스튬 중 하나를 뽑습니다.",
+		"action": "shop_costume_gacha",
+		"cost": 68 + floor * 3,
+		"section": "코스튬 뽑기",
+		"pool_count": costume_options.size()
+	}
+
+
+func _roll_costume_gacha() -> Dictionary:
+	var costume_options := _costume_reward_options()
+	if costume_options.is_empty():
+		return {}
+	return costume_options[rng.randi_range(0, costume_options.size() - 1)].duplicate(true)
 
 
 func _skill_reward_options(floor: int) -> Array[Dictionary]:
