@@ -1366,19 +1366,7 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
 
 		var custom_type_icon := _skill_type_icon(skill)
-		var custom_marker_rect := Rect2(art_rect.position + Vector2(7.0, 7.0), Vector2(20.0, 20.0))
-		if custom_type_icon != null:
-			_draw_skill_icon(custom_type_icon, custom_marker_rect, Color(1, 1, 1, icon_alpha))
-		elif cooldown > 0 or remaining > 0:
-			_draw_skill_icon(SKILL_ICON_COOLDOWN, custom_marker_rect, Color(1, 1, 1, icon_alpha))
-		if cooldown > 0 or remaining > 0:
-			var custom_cooldown_text := str(remaining if remaining > 0 else cooldown)
-			var custom_cooldown_color := Color("#7b5627") if ready else Color("#747b86")
-			var custom_cooldown_pos := custom_marker_rect.position + Vector2(21.0, 17.0)
-			draw_string(font, custom_cooldown_pos + Vector2(1.0, 1.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, Color("#fff8ea", 0.92))
-			draw_string(font, custom_cooldown_pos, custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, custom_cooldown_color)
-
-		var info_rect := Rect2(card.position + Vector2(5.0, card.size.y - 47.0), Vector2(card.size.x - 10.0, 41.0))
+		var info_rect := Rect2(card.position + Vector2(5.0, card.size.y - 54.0), Vector2(card.size.x - 10.0, 48.0))
 		draw_style_box(_style(Color("#fffdf6", 0.92 if ready else 0.66), Color("#172033", 0.25), 1, 5), info_rect)
 
 		var name_rect := Rect2(info_rect.position + Vector2(3.0, 1.0), Vector2(info_rect.size.x - 6.0, 20.0))
@@ -1390,12 +1378,19 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 
 		var type_label := damage_type
 		var value_label := _skill_card_value_text(actor, skill)
-		var type_rect := Rect2(info_rect.position + Vector2(7.0, 23.0), Vector2(info_rect.size.x * 0.48, 15.0))
-		var value_rect := Rect2(info_rect.position + Vector2(info_rect.size.x * 0.46, 23.0), Vector2(info_rect.size.x * 0.49, 15.0))
+		var cooldown_text := str(remaining if remaining > 0 else cooldown)
+		var has_cooldown := cooldown > 0 or remaining > 0
+		var type_rect := Rect2(info_rect.position + Vector2(7.0, 25.0), Vector2(info_rect.size.x * 0.34, 17.0))
+		var value_rect := Rect2(info_rect.position + Vector2(info_rect.size.x * 0.35, 25.0), Vector2(info_rect.size.x * (0.36 if has_cooldown else 0.58), 17.0))
+		var cooldown_rect := Rect2(info_rect.position + Vector2(info_rect.size.x - 40.0, 23.0), Vector2(34.0, 20.0))
 		if custom_type_icon != null:
-			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(0.0, 1.0), Vector2(12.0, 12.0)), Color(1, 1, 1, icon_alpha))
-		draw_string(font, type_rect.position + Vector2(15.0, 12.0), type_label, HORIZONTAL_ALIGNMENT_LEFT, type_rect.size.x - 15.0, 11, Color("#52616f") if ready else Color("#747b86"))
-		draw_string(font, value_rect.position + Vector2(0.0, 12.0), value_label, HORIZONTAL_ALIGNMENT_RIGHT, value_rect.size.x, 11, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
+			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(0.0, 1.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
+		draw_string(font, type_rect.position + Vector2(16.0, 13.0), type_label, HORIZONTAL_ALIGNMENT_LEFT, type_rect.size.x - 16.0, 12, Color("#52616f") if ready else Color("#747b86"))
+		draw_string(font, value_rect.position + Vector2(0.0, 13.0), value_label, HORIZONTAL_ALIGNMENT_RIGHT, value_rect.size.x, 12, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
+		if has_cooldown:
+			draw_style_box(_style(Color("#fff4d8", 0.96 if ready else 0.70), Color("#7b5627", 0.50), 1, 5), cooldown_rect)
+			_draw_skill_icon(SKILL_ICON_COOLDOWN, Rect2(cooldown_rect.position + Vector2(3.0, 3.0), Vector2(14.0, 14.0)), Color(1, 1, 1, icon_alpha))
+			draw_string(font, cooldown_rect.position + Vector2(17.0, 15.0), cooldown_text, HORIZONTAL_ALIGNMENT_CENTER, 15.0, 14, Color("#7b5627") if ready else Color("#747b86"))
 		if selected:
 			draw_style_box(_style(Color(1, 1, 1, 0), Color("#64bfff"), 4, 8), card.grow(2.0))
 		if not ready:
