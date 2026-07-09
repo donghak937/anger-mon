@@ -63,6 +63,18 @@ func _run() -> void:
 		quit(1)
 		return
 
+	if route_map.has_method("force_mystery_event_for_tests"):
+		route_map.call("force_mystery_event_for_tests", "treasure")
+		await process_frame
+		if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "mystery_event":
+			push_error("ProgressionMap did not open mystery event view")
+			quit(1)
+			return
+		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
+			push_error("ProgressionMap mystery event has no options")
+			quit(1)
+			return
+
 	if route_map.has_method("force_skill_reward_for_tests"):
 		var old_first_skill := ""
 		if route_map.has_method("equipped_skill_id_for_tests"):

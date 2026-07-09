@@ -108,6 +108,9 @@ var reward_options: Array[Dictionary] = []
 var pending_skill_reward: Dictionary = {}
 var level_up_entries: Array[Dictionary] = []
 var pending_reward_summary := ""
+var pending_mystery_title := ""
+var pending_mystery_body := ""
+var pending_mystery_scene := ""
 var field_message := "경로를 선택하세요."
 var battle_node: Node
 var active_battle_node_id := ""
@@ -173,6 +176,15 @@ func force_skill_reward_for_tests() -> void:
 	reward_mode = "skill"
 	pending_skill_reward.clear()
 	reward_options = _skill_reward_options(1)
+	queue_redraw()
+
+
+func force_mystery_event_for_tests(outcome: String = "event") -> void:
+	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
+	reward_mode = "mystery_event"
+	pending_skill_reward.clear()
+	reward_options = _mystery_outcome_options(outcome, 1)
+	_set_mystery_copy(outcome)
 	queue_redraw()
 
 
@@ -755,6 +767,10 @@ func _draw_reward_popup(font: Font) -> void:
 		_draw_skill_card_popup(font)
 		return
 
+	if reward_mode == "mystery_event":
+		_draw_mystery_event_popup(font)
+		return
+
 	if reward_mode == "shop":
 		_draw_shop_page(font)
 		return
@@ -814,7 +830,7 @@ func _reward_popup_title() -> String:
 func _reward_popup_subtitle() -> String:
 	match reward_mode:
 		"mystery_event":
-			return "무슨 일이 일어날지 모릅니다. 행동을 고르세요."
+			return "갈림길에서 행동을 고르세요."
 		"rest_event":
 			return "회복할지, 경험치를 얻는 훈련을 할지 고르세요."
 		"companion":
@@ -1002,6 +1018,97 @@ func _draw_treasure_skip_button(rect: Rect2, font: Font) -> void:
 	draw_colored_polygon(points, Color("#a94034"))
 	draw_polyline(points + PackedVector2Array([points[0]]), Color("#e4be6e"), 2.0, true)
 	draw_string(font, rect.position + Vector2(0, 30), "그냥 지나가기", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 12, 16, Color("#fff4df"))
+
+
+func _draw_mystery_event_popup(font: Font) -> void:
+	var popup_size := Vector2(min(size.x - 72.0, 1080.0), min(size.y - 72.0, 620.0))
+	var popup := Rect2((size - popup_size) * 0.5, popup_size)
+	draw_style_box(_rounded_style(Color("#061019"), Color("#061019"), 0, 18), popup.grow(10))
+	draw_style_box(_rounded_style(Color("#101b25"), Color("#28404e"), 2, 15), popup)
+
+	var scene_rect := Rect2(popup.position + Vector2(34, 56), Vector2(350, popup.size.y - 104))
+	_draw_mystery_scene(scene_rect, pending_mystery_scene, font)
+
+	var text_origin := popup.position + Vector2(424, 78)
+	draw_string(font, text_origin, pending_mystery_title if pending_mystery_title != "" else "미지", HORIZONTAL_ALIGNMENT_CENTER, popup.size.x - 470, 32, Color("#f2d46b"))
+	var body_rect := Rect2(text_origin + Vector2(24, 70), Vector2(popup.size.x - 520, 128))
+	_draw_wrapped_text(font, pending_mystery_body, body_rect, 18, 28.0, Color("#f7efe1"))
+
+	var option_top := popup.position.y + 330.0
+	var option_width := popup.size.x - 480.0
+	for index: int in range(reward_options.size()):
+		var option: Dictionary = reward_options[index]
+		var rect := Rect2(Vector2(popup.position.x + 424.0, option_top + index * 78.0), Vector2(option_width, 62.0))
+		if rect.end.y > popup.end.y - 28.0:
+			continue
+		option_rects.append(rect)
+		_draw_mystery_option_card(option, rect, font)
+
+
+func _draw_mystery_scene(rect: Rect2, scene: String, font: Font) -> void:
+	draw_style_box(_rounded_style(Color("#0b141a"), Color("#1e3440"), 2, 16), rect)
+	var floor := PackedVector2Array([
+		rect.position + Vector2(24, rect.size.y - 82),
+		rect.position + Vector2(rect.size.x - 18, rect.size.y - 120),
+		rect.position + Vector2(rect.size.x - 54, rect.size.y - 34),
+		rect.position + Vector2(42, rect.size.y - 22)
+	])
+	draw_colored_polygon(floor, Color("#1c3033"))
+	draw_polyline(floor + PackedVector2Array([floor[0]]), Color("#28555e"), 3.0, true)
+	for index: int in range(4):
+		var x := rect.position.x + 54 + index * 72
+		draw_line(Vector2(x, rect.position.y + 70), Vector2(x - 38, rect.end.y - 86), Color(0.03, 0.04, 0.05, 0.52), 18.0, true)
+
+	match scene:
+		"enemy":
+			var center := rect.position + Vector2(rect.size.x * 0.52, rect.size.y * 0.45)
+			draw_circle(center, 70, Color("#101014"))
+			draw_circle(center + Vector2(-26, -18), 8, Color("#f3e7c0"))
+			draw_circle(center + Vector2(26, -18), 8, Color("#f3e7c0"))
+			draw_line(center + Vector2(-42, 42), center + Vector2(42, 42), Color("#6e2c34"), 5.0, true)
+		"treasure":
+			_draw_mystery_chest(rect)
+		"shop":
+			var tent := PackedVector2Array([
+				rect.position + Vector2(76, rect.size.y - 106),
+				rect.position + Vector2(rect.size.x * 0.5, 92),
+				rect.position + Vector2(rect.size.x - 70, rect.size.y - 106)
+			])
+			draw_colored_polygon(tent, Color("#37545b"))
+			draw_polyline(tent + PackedVector2Array([tent[0]]), Color("#d7c274"), 5.0, true)
+			draw_circle(rect.position + Vector2(rect.size.x * 0.5, rect.size.y - 126), 28, Color("#f0c85b"))
+			draw_string(font, rect.position + Vector2(rect.size.x * 0.5 - 18, rect.size.y - 116), "?", HORIZONTAL_ALIGNMENT_CENTER, 36, 24, Color("#1a2630"))
+		_:
+			var gate := Rect2(rect.position + Vector2(112, 92), Vector2(126, rect.size.y - 190))
+			draw_style_box(_rounded_style(Color("#111a22"), Color("#30a8ba"), 5, 64), gate)
+			draw_circle(gate.get_center(), 38, Color("#061019"))
+			draw_arc(gate.get_center(), 48, 0.1, TAU - 0.4, 48, Color("#37c5d2"), 3.0, true)
+			draw_string(font, rect.position + Vector2(rect.size.x * 0.5 - 40, rect.size.y - 86), "?", HORIZONTAL_ALIGNMENT_CENTER, 80, 54, Color("#f2d46b"))
+	draw_string(font, rect.position + Vector2(24, 38), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#d6c37f"))
+	draw_string(font, rect.end - Vector2(54, 42), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#d6c37f"))
+
+
+func _draw_mystery_chest(rect: Rect2) -> void:
+	var chest := Rect2(rect.position + Vector2(98, rect.size.y - 210), Vector2(160, 104))
+	draw_style_box(_rounded_style(Color("#583824"), Color("#dfc65f"), 4, 8), chest)
+	draw_line(chest.position + Vector2(16, 44), chest.end - Vector2(16, chest.size.y - 44), Color("#dfc65f"), 4.0, true)
+	draw_circle(chest.position + Vector2(chest.size.x * 0.5, 52), 16, Color("#f4e1a3"))
+	draw_circle(chest.position + Vector2(chest.size.x * 0.5, 52), 6, Color("#10151b"))
+
+
+func _draw_mystery_option_card(option: Dictionary, rect: Rect2, font: Font) -> void:
+	var points := PackedVector2Array([
+		rect.position + Vector2(20, 0),
+		rect.end - Vector2(20, rect.size.y),
+		rect.end - Vector2(0, rect.size.y * 0.5),
+		rect.end - Vector2(20, 0),
+		rect.position + Vector2(20, rect.size.y),
+		rect.position + Vector2(0, rect.size.y * 0.5)
+	])
+	draw_colored_polygon(points, Color("#234b53"))
+	draw_polyline(points + PackedVector2Array([points[0]]), Color("#6fa4ad"), 2.5, true)
+	draw_string(font, rect.position + Vector2(34, 26), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 68, 18, Color("#ffe07a"))
+	draw_string(font, rect.position + Vector2(34, 49), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 68, 14, Color("#fff2d8"))
 
 
 func _draw_shop_section_heading(rect: Rect2, label: String, font: Font) -> void:
@@ -1467,22 +1574,11 @@ func _open_mystery_node(node_id: String) -> void:
 		return
 	pending_node_id = node_id
 	var outcome := _roll_mystery_outcome()
-	match outcome:
-		"enemy":
-			field_message = "미지 조우"
-			pending_node_id = ""
-			_start_battle_node(node_id, "enemy")
-		"treasure":
-			field_message = "미지의 상자"
-			_open_chest_reward(int(node["floor"]))
-		"shop":
-			field_message = "미지의 상점"
-			_open_shop(int(node["floor"]))
-		_:
-			reward_mode = "mystery_event"
-			reward_options = _mystery_event_options(int(node["floor"]))
-			field_message = "미지 이벤트"
-			queue_redraw()
+	reward_mode = "mystery_event"
+	reward_options = _mystery_outcome_options(outcome, int(node["floor"]))
+	_set_mystery_copy(outcome)
+	field_message = "미지"
+	queue_redraw()
 
 
 func _roll_mystery_outcome() -> String:
@@ -1494,6 +1590,68 @@ func _roll_mystery_outcome() -> String:
 	if roll < 0.80:
 		return "treasure"
 	return "shop"
+
+
+func _set_mystery_copy(outcome: String) -> void:
+	pending_mystery_scene = outcome
+	match outcome:
+		"enemy":
+			pending_mystery_title = "수상한 기척"
+			pending_mystery_body = "숲길 너머에서 낮은 숨소리가 들립니다. 모른 척 지나갈 수도 있지만, 길을 막은 그림자의 정체를 확인할 수도 있습니다."
+		"treasure":
+			pending_mystery_title = "버려진 보관함"
+			pending_mystery_body = "낡은 표식이 붙은 보관함이 수풀 사이에 놓여 있습니다. 잠금쇠는 녹슬었고, 안쪽에서는 작은 금속음이 새어 나옵니다."
+		"shop":
+			pending_mystery_title = "천막의 불빛"
+			pending_mystery_body = "길가에 작은 천막이 켜져 있습니다. 이상할 만큼 조용하지만, 안쪽 선반에는 쓸 만한 물건들이 가지런히 놓여 있습니다."
+		_:
+			pending_mystery_title = "갈림길의 소문"
+			pending_mystery_body = "희미한 흔적들이 서로 다른 방향으로 흩어집니다. 어느 쪽이든 그냥 지나치기엔 조금 아깝습니다."
+
+
+func _mystery_outcome_options(outcome: String, floor: int) -> Array[Dictionary]:
+	match outcome:
+		"enemy":
+			return [
+				{
+					"name": "기척을 쫓는다",
+					"detail": "정체를 확인하고 전투에 들어갑니다.",
+					"action": "mystery_enemy"
+				},
+				{
+					"name": "조용히 지나간다",
+					"detail": "위험을 피하고 다음 길로 이동합니다.",
+					"action": "skip"
+				}
+			]
+		"treasure":
+			return [
+				{
+					"name": "보관함을 연다",
+					"detail": "골드와 유물을 확인합니다.",
+					"action": "mystery_treasure"
+				},
+				{
+					"name": "건드리지 않는다",
+					"detail": "보상을 포기하고 지나갑니다.",
+					"action": "skip"
+				}
+			]
+		"shop":
+			return [
+				{
+					"name": "천막 안으로 들어간다",
+					"detail": "상점 물건을 살펴봅니다.",
+					"action": "mystery_shop"
+				},
+				{
+					"name": "불빛을 지나친다",
+					"detail": "상점을 이용하지 않습니다.",
+					"action": "skip"
+				}
+			]
+		_:
+			return _mystery_event_options(floor)
 
 
 func _start_battle_node(node_id: String, battle_kind: String = "") -> void:
@@ -1569,6 +1727,9 @@ func _reset_run_to_start(message: String) -> void:
 	pending_skill_reward.clear()
 	level_up_entries.clear()
 	pending_reward_summary = ""
+	pending_mystery_title = ""
+	pending_mystery_body = ""
+	pending_mystery_scene = ""
 	hovered_node_id = ""
 	run_completed = false
 	run_restart_rect = Rect2()
@@ -1635,6 +1796,14 @@ func _apply_mystery_event_option(option: Dictionary) -> void:
 	var node := _node_by_id(pending_node_id)
 	var floor := int(node.get("floor", 1))
 	match action:
+		"mystery_enemy":
+			var node_id := pending_node_id
+			_cancel_reward()
+			_start_battle_node(node_id, "enemy")
+		"mystery_treasure", "skill":
+			_open_chest_reward(floor)
+		"mystery_shop":
+			_open_shop(floor)
 		"companion":
 			var companion_options := _companion_reward_options()
 			if companion_options.is_empty():
@@ -1645,8 +1814,6 @@ func _apply_mystery_event_option(option: Dictionary) -> void:
 				reward_options = companion_options
 				field_message = "동료 후보 발견"
 				queue_redraw()
-		"skill":
-			_open_chest_reward(floor)
 		"gold":
 			var amount := 18 + floor * 2
 			_add_gold(amount)
@@ -1727,6 +1894,8 @@ func _skip_reward() -> void:
 				message = "상점 통과"
 			"treasure_reward":
 				message = "상자 통과"
+			"mystery_event":
+				message = "미지 통과"
 			"skill", "skill_replace":
 				message = "스킬 유지"
 		_complete_node(node_id, message)
@@ -2044,23 +2213,23 @@ func _mystery_event_options(floor: int) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	if not _companion_reward_options().is_empty():
 		options.append({
-			"name": "동료 찾기",
-			"detail": "이세계로 떨어진 학생의 흔적을 따라갑니다.",
+			"name": "흔적을 따라간다",
+			"detail": "이세계로 떨어진 학생의 흔적을 추적합니다.",
 			"action": "companion"
 		})
 	options.append({
-		"name": "상자 열기",
-		"detail": "낡은 상자에서 쓸 만한 전리품을 챙깁니다.",
+		"name": "낡은 보관함을 연다",
+		"detail": "쓸 만한 전리품을 확인합니다.",
 		"action": "skill"
 	})
 	options.append({
-		"name": "골드 줍기",
-		"detail": "위험한 쪽은 피하고 눈에 띄는 골드만 챙깁니다.",
+		"name": "반짝임을 챙긴다",
+		"detail": "위험한 쪽은 피하고 골드만 챙깁니다.",
 		"action": "gold"
 	})
 	options.append({
-		"name": "그냥 지나가기",
-		"detail": "위험해 보입니다. 아무 일 없이 지나갑니다.",
+		"name": "그냥 지나간다",
+		"detail": "아무것도 건드리지 않고 길을 잇습니다.",
 		"action": "skip"
 	})
 	return options
