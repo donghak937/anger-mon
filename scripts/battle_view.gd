@@ -96,6 +96,7 @@ const ENEMY_HIT_SHAKE_DISTANCE := 4.0
 const ENEMY_HIT_FLASH_ALPHA := 0.62
 const TARGET_LINK_ACTIVE_COLOR := Color("#64bfff")
 const PARTY_ORDER_DRAG_THRESHOLD := 8.0
+const PARTY_ACTION_DRAG_THRESHOLD := 14.0
 
 var active := false
 var battle_over := false
@@ -147,6 +148,9 @@ var enemy_intents: Dictionary = {}
 var party_order_drag_index := -1
 var party_order_drag_origin := Vector2.ZERO
 var party_order_dragging := false
+var party_action_drag_index := -1
+var party_action_drag_origin := Vector2.ZERO
+var party_action_dragging := false
 var action_menu_open := false
 var action_menu_actor_index := -1
 var action_menu_rect := Rect2()
@@ -321,6 +325,8 @@ func start_battle(encounter: Dictionary, party_ids: PackedStringArray, ayoung_sk
 	selected_action = ""
 	_reset_skill_press()
 	_reset_target_select()
+	_reset_party_action_drag()
+	_reset_party_order_drag()
 	_close_skill_info()
 	_close_unit_info()
 	_reset_unit_press()
@@ -451,6 +457,10 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			queue_redraw()
 			return
+		if _handle_party_action_drag_motion(motion_event):
+			accept_event()
+			queue_redraw()
+			return
 		if _handle_party_order_drag_motion(motion_event):
 			accept_event()
 			queue_redraw()
@@ -502,6 +512,7 @@ func _gui_input(event: InputEvent) -> void:
 
 	if action_locked:
 		_reset_party_order_drag()
+		_reset_party_action_drag()
 		_reset_target_select()
 		_close_action_menu()
 		accept_event()
@@ -510,11 +521,15 @@ func _gui_input(event: InputEvent) -> void:
 	if mouse_event.pressed:
 		if _target_select_active():
 			var target := _target_select_target_at(mouse_event.position)
+			var planned := false
 			if not target.is_empty():
-				_set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
+				planned = _set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
 			_reset_target_select()
+			_reset_party_action_drag()
 			accept_event()
 			queue_redraw()
+			if planned and _all_living_party_planned():
+				_commit_planned_turn()
 			return
 		if turn_end_rect.has_point(mouse_event.position):
 			if not _all_living_party_planned():
@@ -531,9 +546,10 @@ func _gui_input(event: InputEvent) -> void:
 		if action_menu_open:
 			if wait_action_rect.has_point(mouse_event.position):
 				_set_planned_wait(action_menu_actor_index)
-				_close_action_menu()
 				accept_event()
 				queue_redraw()
+				if _all_living_party_planned():
+					_commit_planned_turn()
 				return
 			for index: int in range(skill_rects.size()):
 				if skill_rects[index].has_point(mouse_event.position):
@@ -563,8 +579,12 @@ func _gui_input(event: InputEvent) -> void:
 		for party_key: Variant in party_actor_rects.keys():
 			var party_rect: Rect2 = party_actor_rects[party_key]
 			if party_rect.has_point(mouse_event.position):
-				_start_unit_press("party", int(party_key))
+				var pressed_party_index := int(party_key)
+				_open_action_menu(pressed_party_index)
+				_start_party_action_drag(pressed_party_index, mouse_event.position)
+				_start_unit_press("party", pressed_party_index)
 				accept_event()
+				queue_redraw()
 				return
 		for enemy_key: Variant in enemy_target_rects.keys():
 			var enemy_rect: Rect2 = enemy_target_rects[enemy_key]
@@ -574,6 +594,19 @@ func _gui_input(event: InputEvent) -> void:
 				return
 		queue_redraw()
 	else:
+		if _target_select_active():
+			var target := _target_select_target_at(mouse_event.position)
+			var planned := false
+			if not target.is_empty():
+				planned = _set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
+			_reset_target_select()
+			_reset_party_action_drag()
+			_reset_unit_press()
+			accept_event()
+			queue_redraw()
+			if planned and _all_living_party_planned():
+				_commit_planned_turn()
+			return
 		if party_order_drag_index >= 0:
 			var was_dragging := party_order_dragging
 			if was_dragging:
@@ -583,6 +616,8 @@ func _gui_input(event: InputEvent) -> void:
 				queue_redraw()
 				return
 			_reset_party_order_drag()
+		if party_action_drag_index >= 0:
+			_reset_party_action_drag()
 		if unit_press_kind != "":
 			var kind := unit_press_kind
 			var index := unit_press_index
@@ -592,7 +627,7 @@ func _gui_input(event: InputEvent) -> void:
 				if kind == "party":
 					_open_action_menu(index)
 				elif kind == "enemy":
-					_set_planned_target(index)
+					_open_unit_info("enemy", index)
 			accept_event()
 			queue_redraw()
 			return
@@ -603,8 +638,7 @@ func _gui_input(event: InputEvent) -> void:
 			var info_was_opened := skill_press_info_opened
 			_reset_skill_press()
 			if released_on_skill and not info_was_opened:
-				_start_target_select(menu_actor_index, skill_index, mouse_event.position)
-				_close_action_menu()
+				_select_skill_for_actor(menu_actor_index, skill_index)
 			accept_event()
 			queue_redraw()
 			return
@@ -771,14 +805,17 @@ func _draw_target_damage_previews(font: Font) -> void:
 		return
 
 	var actor: Dictionary = party[target_select_actor_index]
+	var target := _target_select_target_at(target_select_position)
+	if target.is_empty() or String(target.get("kind", "")) != "enemy":
+		return
+	var enemy_index := int(target.get("index", -1))
+	if not _is_enemy_alive(enemy_index):
+		return
 	var alive_enemies := _alive_enemy_indices()
-	for slot: int in range(alive_enemies.size()):
-		var enemy_index: int = alive_enemies[slot]
-		var enemy: Dictionary = enemies[enemy_index]
-		var foot := _enemy_position(slot, alive_enemies.size())
-		var preview := _target_damage_preview(actor, skill, enemy)
-		var rect := Rect2(foot + Vector2(-72.0, 4.0), Vector2(144.0, 26.0))
-		_draw_target_damage_badge(font, rect, preview)
+	var slot := _enemy_slot_for_index(enemy_index, alive_enemies)
+	var preview := _target_damage_preview(actor, skill, enemies[enemy_index])
+	var end := _targeting_center_for_enemy(slot, alive_enemies.size())
+	_draw_target_damage_badge(font, end + Vector2(-42.0, -34.0), preview)
 
 
 func _target_damage_preview(actor: Dictionary, skill: Dictionary, enemy: Dictionary) -> Dictionary:
@@ -805,28 +842,26 @@ func _target_damage_preview(actor: Dictionary, skill: Dictionary, enemy: Diction
 	}
 
 
-func _draw_target_damage_badge(font: Font, rect: Rect2, preview: Dictionary) -> void:
+func _draw_target_damage_badge(font: Font, position: Vector2, preview: Dictionary) -> void:
 	var damage_type := String(preview.get("damage_type", "고정"))
 	var relation := String(preview.get("relation", "normal"))
-	var accent := _damage_preview_color(damage_type, relation)
-	draw_style_box(_style(Color("#071526", 0.88), Color(accent, 0.92), 2, 9), rect)
-
-	var tags := PackedStringArray()
+	var damage_text := str(int(preview.get("damage", 0)))
+	var text := damage_text
+	var color := _damage_type_color(damage_type)
 	if relation == "strong":
-		tags.append("약점")
+		text = "!" + damage_text
+		color = Color("#ff3b30")
 	elif relation == "weak":
-		tags.append("내성")
-	if bool(preview.get("near_death_bonus", false)):
-		tags.append("추가")
+		text = "↓" + damage_text
+		color = Color("#2d8cff")
 	if bool(preview.get("shield_blocked", false)):
-		tags.append("방어")
+		color = Color("#8bb8ff")
 
-	var text := str(int(preview.get("damage", 0)))
-	if not tags.is_empty():
-		text += " " + "·".join(tags)
-	var text_pos := rect.position + Vector2(0.0, 19.0)
-	draw_string(font, text_pos + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 16, Color("#02050a", 0.78))
-	draw_string(font, text_pos, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 16, Color("#fffdf6"))
+	var width := 84.0
+	var font_size := 30
+	draw_string(font, position + Vector2(3, 3), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, Color("#02050a", 0.82))
+	draw_string(font, position + Vector2(-1, -1), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, Color("#fff8ea", 0.62))
+	draw_string(font, position, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
 
 
 func _draw_single_targeting_link(actor_slot: int, target_slot: int, enemy_count: int, color: Color, active_link: bool) -> void:
@@ -1141,6 +1176,11 @@ func _open_action_menu(index: int) -> void:
 	_close_unit_info()
 	action_menu_actor_index = index
 	action_menu_open = true
+	if selected_skill_index < 0:
+		var first_ready := _first_ready_skill_index(party[index])
+		if first_ready >= 0:
+			selected_action = "skill"
+			selected_skill_index = first_ready
 
 
 func _close_action_menu() -> void:
@@ -1167,58 +1207,30 @@ func _draw_action_menu(font: Font) -> void:
 	var actor: Dictionary = party[action_menu_actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var count: int = min(skills.size(), 4)
-	var width := clampf(size.x - 32.0, 360.0, 560.0)
-	var row_height := 54.0
-	var gap := 12.0
-	var header_height := 134.0
-	var skill_rows := int(ceil(float(max(count, 1)) / 2.0))
-	var height := header_height + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap + row_height + 26.0
-	action_menu_rect = _action_menu_rect_for_actor(action_menu_actor_index, Vector2(width, height))
-	draw_style_box(_style(Color("#071526", 0.88), Color("#172033"), 3, 14), action_menu_rect)
-	draw_style_box(_style(Color("#fffaf0"), Color("#d6c49d"), 1, 10), action_menu_rect.grow(-8))
+	var card_size := Vector2(clampf(size.x * 0.09, 82.0, 116.0), clampf(size.y * 0.16, 96.0, 128.0))
+	var gap := clampf(size.x * 0.018, 12.0, 26.0)
+	var wait_width := 74.0
+	var total_width := float(count) * card_size.x + float(max(count - 1, 0)) * gap + wait_width + gap
+	var start_x := (size.x - total_width) * 0.5
+	var cards_y := size.y - card_size.y - 22.0
+	action_menu_rect = Rect2(Vector2(start_x - 16.0, cards_y - 18.0), Vector2(total_width + 32.0, card_size.y + 36.0))
+	draw_style_box(_style(Color("#071526", 0.18), Color("#071526", 0.0), 0, 18), action_menu_rect)
 
-	var inner := action_menu_rect.grow(-20)
-	var portrait_size := 84.0
-	var portrait_rect := Rect2(inner.position + Vector2(0, 8), Vector2(portrait_size, portrait_size))
-	_draw_actor_portrait(actor, portrait_rect, font)
-
-	var text_x := portrait_rect.end.x + 18.0
-	var status_x := inner.position.x + inner.size.x * 0.58
-	var text_width := maxf(64.0, status_x - text_x - 16.0)
-	var name_text := String(actor.get("name", "학생")) + " 행동"
-	draw_string(font, Vector2(text_x, inner.position.y + 31), name_text, HORIZONTAL_ALIGNMENT_LEFT, text_width, 24, Color("#17253a"))
-	draw_string(font, Vector2(text_x, inner.position.y + 58), String(actor.get("role", "-")), HORIZONTAL_ALIGNMENT_LEFT, text_width, 15, Color("#52616f"))
-
-	var status_width := inner.end.x - status_x
-	_draw_action_menu_status_bar(font, Rect2(Vector2(status_x, inner.position.y + 16.0), Vector2(status_width, 18.0)), "HP", int(actor.get("hp", 0)), int(actor.get("max_hp", 1)), Color("#62c66d"))
-
-	var shield := int(actor.get("shield", 0))
-	var stat_text := "공격 " + str(int(actor.get("attack", 0))) + "   마법 " + str(int(actor.get("magic", 0)))
-	if shield > 0:
-		stat_text += "   방어 " + str(shield)
-	else:
-		stat_text += "   방어 0"
-	draw_string(font, Vector2(text_x, inner.position.y + 88), stat_text, HORIZONTAL_ALIGNMENT_LEFT, inner.end.x - text_x, 15, Color("#52616f"))
-	_draw_separator_line(inner.position + Vector2(0, 108), inner.size.x)
-
-	var grid_top := inner.position.y + 124.0
-	var column_gap := 14.0
-	var card_width := (inner.size.x - column_gap) * 0.5
 	for index: int in range(count):
 		var skill: Dictionary = skills[index]
-		var column := index % 2
-		var row := int(index / 2)
-		var rect := Rect2(Vector2(inner.position.x + float(column) * (card_width + column_gap), grid_top + float(row) * (row_height + gap)), Vector2(card_width, row_height))
+		var rect := Rect2(Vector2(start_x + float(index) * (card_size.x + gap), cards_y), card_size)
 		skill_rects.append(rect)
 		var ready := _skill_is_ready(actor, skill)
 		_draw_action_menu_skill_row(rect, skill, actor, ready, selected_action == "skill" and selected_skill_index == index, font)
 
-	var wait_y := grid_top + float(skill_rows) * row_height + float(max(skill_rows - 1, 0)) * gap + gap
-	wait_action_rect = Rect2(Vector2(inner.position.x, wait_y), Vector2(inner.size.x, row_height))
+	wait_action_rect = Rect2(Vector2(start_x + float(count) * (card_size.x + gap), cards_y + card_size.y - 58.0), Vector2(wait_width, 54.0))
 	var wait_selected := selected_action == "wait"
-	draw_style_box(_style(Color("#386bd9") if wait_selected else Color("#fffdf6"), Color("#24466e") if wait_selected else Color("#c8b88f"), 3 if wait_selected else 2, 9), wait_action_rect)
-	draw_string(font, wait_action_rect.position + Vector2(18, 35), "대기", HORIZONTAL_ALIGNMENT_LEFT, wait_action_rect.size.x - 36, 20, Color.WHITE if wait_selected else Color("#17253a"))
-	draw_string(font, wait_action_rect.position + Vector2(0, 35), "↻ -" + str(WAIT_COOLDOWN_REDUCTION), HORIZONTAL_ALIGNMENT_RIGHT, wait_action_rect.size.x - 18, 18, Color("#eaf5ff") if wait_selected else Color("#52616f"))
+	var wait_fill := Color("#386bd9") if wait_selected else Color("#fffdf6", 0.94)
+	var wait_border := Color("#64bfff") if wait_selected else Color("#172033")
+	draw_style_box(_style(Color("#071526", 0.32), Color("#071526", 0.0), 0, 12), wait_action_rect.grow(4))
+	draw_style_box(_style(wait_fill, wait_border, 3 if wait_selected else 2, 10), wait_action_rect)
+	draw_string(font, wait_action_rect.position + Vector2(0, 34), "대기", HORIZONTAL_ALIGNMENT_CENTER, wait_action_rect.size.x, 18, Color.WHITE if wait_selected else Color("#17253a"))
+	draw_string(font, wait_action_rect.position + Vector2(0, 50), "↻-" + str(WAIT_COOLDOWN_REDUCTION), HORIZONTAL_ALIGNMENT_CENTER, wait_action_rect.size.x, 12, Color("#eaf5ff") if wait_selected else Color("#52616f"))
 
 
 func _action_menu_rect_for_actor(index: int, menu_size: Vector2) -> Rect2:
@@ -1248,14 +1260,35 @@ func _draw_action_menu_status_bar(font: Font, rect: Rect2, label: String, value:
 
 
 func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictionary, ready: bool, selected: bool, font: Font) -> void:
-	var fill := Color("#386bd9") if selected else Color("#fffdf6") if ready else Color("#ece6dc")
-	var border := Color("#24466e") if selected else Color("#2b3650") if ready else Color("#9aa1aa")
-	var type_text_color := StudentDatabase.get_damage_type_text_color(String(skill.get("damage_type", "보조")))
-	var text_color := Color.WHITE if selected else (type_text_color if ready else Color("#79818d"))
-	draw_style_box(_style(fill, border, 3 if selected else 2, 9), rect)
-	draw_string(font, rect.position + Vector2(16, 35), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 19, text_color)
-	var indicator_rect := Rect2(rect.position + Vector2(rect.size.x - 88.0, 0.0), Vector2(72.0, rect.size.y))
-	_draw_skill_cooldown_indicator(indicator_rect, skill, actor, selected)
+	var card := rect
+	if selected:
+		card.position.y -= 12.0
+	var damage_type := String(skill.get("damage_type", "보조"))
+	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	var type_text_color := StudentDatabase.get_damage_type_text_color(damage_type)
+	var fill := Color("#fffdf6") if ready else Color("#d8d2c7")
+	var border := Color("#172033") if ready else Color("#8d8990")
+	if selected:
+		border = Color("#64bfff")
+	draw_style_box(_style(Color("#071526", 0.36), Color("#071526", 0.0), 0, 10), card.grow(5))
+	draw_style_box(_style(fill, border, 4 if selected else 3, 7), card)
+	draw_style_box(_style(Color(type_color, 0.13 if ready else 0.05), Color(1, 1, 1, 0), 0, 6), card.grow(-7))
+
+	var cooldown_text := _skill_cooldown_label(actor, skill)
+	var cost_color := type_text_color if ready else Color("#747b86")
+	draw_string(font, card.position + Vector2(8, 22), cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, card.size.x - 16, 16, cost_color)
+	draw_string(font, card.position + Vector2(card.size.x - 38.0, 22), damage_type.substr(0, 1), HORIZONTAL_ALIGNMENT_CENTER, 30, 13, Color("#52616f") if ready else Color("#8a8d94"))
+
+	var icon_text := String(skill.get("icon", "◆"))
+	var icon_color := type_text_color if ready else Color("#747b86")
+	draw_string(font, card.position + Vector2(0, card.size.y * 0.58), icon_text, HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 44, icon_color)
+
+	var name_color := Color("#17253a") if ready else Color("#747b86")
+	draw_string(font, card.position + Vector2(8, card.size.y - 14.0), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, card.size.x - 16, 13, name_color)
+	if selected:
+		draw_line(card.position + Vector2(10, card.size.y - 27.0), card.position + Vector2(card.size.x - 10.0, card.size.y - 27.0), Color("#64bfff"), 3.0, true)
+	if not ready:
+		draw_style_box(_style(Color("#071526", 0.30), Color(1, 1, 1, 0), 0, 7), card.grow(-4))
 
 
 func _draw_skill_cooldown_indicator(rect: Rect2, skill: Dictionary, actor: Dictionary, selected: bool) -> void:
@@ -1337,6 +1370,43 @@ func _skill_for_actor(actor_slot: int, skill_index: int) -> Dictionary:
 	return skills[skill_index]
 
 
+func _first_ready_skill_index(actor: Dictionary) -> int:
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	for index: int in range(min(skills.size(), 4)):
+		var skill: Dictionary = skills[index]
+		if _skill_is_ready(actor, skill):
+			return index
+	return -1
+
+
+func _select_skill_for_actor(actor_slot: int, skill_index: int) -> bool:
+	if actor_slot < 0 or actor_slot >= party.size():
+		return false
+	var skill := _skill_for_actor(actor_slot, skill_index)
+	if skill.is_empty() or not _skill_is_ready(party[actor_slot], skill):
+		return false
+
+	_select_actor(actor_slot)
+	selected_action = "skill"
+	selected_skill_index = skill_index
+
+	var plan := _plan_for_actor(actor_slot)
+	if String(plan.get("action", "")) == "skill":
+		var target_kind := String(plan.get("target_kind", ""))
+		var target_index := int(plan.get("target_index", -1))
+		var can_keep_target := false
+		if _is_support_skill(skill):
+			can_keep_target = target_kind == "party" and _is_party_alive(target_index)
+		else:
+			can_keep_target = target_kind == "enemy" and _is_enemy_alive(target_index)
+		if can_keep_target:
+			plan["skill_index"] = skill_index
+			planned_actions[actor_slot] = plan
+
+	_play_sfx("ui_select")
+	return true
+
+
 func _is_support_skill(skill: Dictionary) -> bool:
 	return not skill.is_empty() and String(skill.get("damage_type", "보조")) == "보조"
 
@@ -1409,6 +1479,65 @@ func _handle_target_select_motion(event: InputEventMouseMotion) -> bool:
 		return false
 	target_select_position = event.position
 	return true
+
+
+func _handle_party_action_drag_motion(event: InputEventMouseMotion) -> bool:
+	if party_action_drag_index < 0:
+		return false
+	if action_locked or battle_over or skill_info_popup_open or unit_info_popup_open:
+		_reset_party_action_drag()
+		return true
+	if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+		_reset_party_action_drag()
+		return true
+	if not _is_party_alive(party_action_drag_index):
+		_reset_party_action_drag()
+		return true
+	if event.position.distance_to(party_action_drag_origin) < PARTY_ACTION_DRAG_THRESHOLD:
+		return false
+
+	var skill_index := _selected_drag_skill_index(party_action_drag_index)
+	if skill_index < 0:
+		_reset_party_action_drag()
+		return true
+
+	party_action_dragging = true
+	_reset_unit_press()
+	if not _target_select_active():
+		_start_target_select(party_action_drag_index, skill_index, event.position)
+	target_select_position = event.position
+	return true
+
+
+func _start_party_action_drag(index: int, origin: Vector2) -> void:
+	party_action_drag_index = index
+	party_action_drag_origin = origin
+	party_action_dragging = false
+
+
+func _reset_party_action_drag() -> void:
+	party_action_drag_index = -1
+	party_action_drag_origin = Vector2.ZERO
+	party_action_dragging = false
+
+
+func _selected_drag_skill_index(index: int) -> int:
+	if index < 0 or index >= party.size():
+		return -1
+	if index != actor_index:
+		_select_actor(index)
+	var actor: Dictionary = party[index]
+	var skills: Array[Dictionary] = actor.get("skills", [])
+	if selected_action == "skill" and selected_skill_index >= 0 and selected_skill_index < min(skills.size(), 4):
+		var selected_skill: Dictionary = skills[selected_skill_index]
+		if _skill_is_ready(actor, selected_skill):
+			return selected_skill_index
+
+	var first_ready := _first_ready_skill_index(actor)
+	if first_ready >= 0:
+		selected_action = "skill"
+		selected_skill_index = first_ready
+	return first_ready
 
 
 func _target_select_target_at(position: Vector2) -> Dictionary:
@@ -1950,7 +2079,7 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 		return
 	var actor: Dictionary = party[index]
 	var plan := _plan_for_actor(index)
-	var label := "대기"
+	var label := "선택"
 	if int(actor.get("hp", 0)) <= 0:
 		label = "전투불능"
 	elif String(plan.get("action", "")) == "wait":
@@ -1960,6 +2089,10 @@ func _draw_party_plan_label(index: int, foot: Vector2, font: Font) -> void:
 		var skill_index := int(plan.get("skill_index", -1))
 		if skill_index >= 0 and skill_index < skills.size():
 			label = String(skills[skill_index].get("name", "스킬"))
+	elif action_menu_open and index == action_menu_actor_index and selected_action == "skill":
+		var selected_skills: Array[Dictionary] = actor.get("skills", [])
+		if selected_skill_index >= 0 and selected_skill_index < min(selected_skills.size(), 4):
+			label = String(selected_skills[selected_skill_index].get("name", "스킬"))
 	var rect := Rect2(foot + Vector2(-58, 42), Vector2(116, 28))
 	var selected := index == actor_index
 	draw_style_box(_style(Color("#386bd9") if selected else Color("#fffaf0", 0.95), Color("#64bfff") if selected else Color("#172033"), 2, 10), rect)
