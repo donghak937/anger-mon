@@ -1442,6 +1442,7 @@ func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String
 	var badge_rect := Rect2(rect.position + Vector2(14, 13), Vector2(76, 24))
 	draw_style_box(_rounded_style(Color(type_color, 0.92), Color("#2b3650"), 2, 12), badge_rect)
 	draw_string(font, badge_rect.position + Vector2(0, 17), damage_type, HORIZONTAL_ALIGNMENT_CENTER, badge_rect.size.x, 13, Color.WHITE)
+	draw_string(font, rect.position + Vector2(15, 49), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_CENTER, 76, 13, Color("#596070"))
 
 	draw_string(font, rect.position + Vector2(rect.size.x - 86, 31), badge, HORIZONTAL_ALIGNMENT_RIGHT, 72, 12, Color("#596070"))
 
@@ -2215,20 +2216,23 @@ func _skill_reward_options(floor: int) -> Array[Dictionary]:
 	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
 	_init_default_skills()
 	var candidate_skills := StudentDatabase.get_costume_skills(student, PackedStringArray([equipped_costume_id_go_ayoung]))
-	var unlocked_level: int = max(5, floor + 4)
+	var max_rarity := StudentDatabase.max_skill_rarity_for_floor(floor)
+	var max_rarity_rank := StudentDatabase.skill_rarity_rank(max_rarity)
 	var candidates: Array[Dictionary] = []
 	for skill: Dictionary in candidate_skills:
 		var skill_id := String(skill.get("id", ""))
 		if equipped_skill_ids_go_ayoung.has(skill_id):
 			continue
-		if int(skill.get("learn_level", 1)) > unlocked_level:
+		if StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(skill)) > max_rarity_rank:
 			continue
 		candidates.append(skill)
 
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a.get("learn_level", 1)) == int(b.get("learn_level", 1)):
+		var a_rank := StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(a))
+		var b_rank := StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(b))
+		if a_rank == b_rank:
 			return String(a.get("id", "")) < String(b.get("id", ""))
-		return int(a.get("learn_level", 1)) < int(b.get("learn_level", 1))
+		return a_rank < b_rank
 	)
 
 	var options: Array[Dictionary] = []
@@ -2283,6 +2287,7 @@ func _rest_event_options() -> Array[Dictionary]:
 
 func _skill_reward_option_from_skill(skill: Dictionary) -> Dictionary:
 	var option := skill.duplicate(true)
+	option["rarity"] = StudentDatabase.skill_rarity(skill)
 	option["detail"] = _skill_card_stat_text(skill)
 	return option
 
