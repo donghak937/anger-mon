@@ -1233,7 +1233,7 @@ func _draw_action_menu(font: Font) -> void:
 	var actor: Dictionary = party[action_menu_actor_index]
 	var skills: Array[Dictionary] = actor.get("skills", [])
 	var count: int = min(skills.size(), 4)
-	var card_size := Vector2(clampf(size.x * 0.09, 82.0, 116.0), clampf(size.y * 0.16, 96.0, 128.0))
+	var card_size := Vector2(clampf(size.x * 0.105, 96.0, 136.0), clampf(size.y * 0.19, 118.0, 158.0))
 	var gap := clampf(size.x * 0.018, 12.0, 26.0)
 	var wait_width := 74.0
 	var total_width := float(count) * card_size.x + float(max(count - 1, 0)) * gap + wait_width + gap
@@ -1342,12 +1342,12 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 	var custom_icon := _skill_custom_icon(skill)
 	if custom_icon != null:
 		draw_style_box(_style(Color("#071526", 0.30), Color("#071526", 0.0), 0, 8), card.grow(5.0))
-		var art_size: float = minf(card.size.x - 14.0, card.size.y - 35.0)
-		var art_rect := Rect2(card.position + Vector2((card.size.x - art_size) * 0.5, 5.0), Vector2(art_size, art_size))
+		var art_size: float = minf(card.size.x - 4.0, card.size.y - 30.0)
+		var art_rect := Rect2(card.position + Vector2((card.size.x - art_size) * 0.5, 3.0), Vector2(art_size, art_size))
 		_draw_skill_icon(custom_icon, art_rect, Color(1, 1, 1, icon_alpha))
 
 		var custom_type_icon := _skill_type_icon(skill)
-		var custom_marker_rect := Rect2(art_rect.position + Vector2(5.0, 5.0), Vector2(18.0, 18.0))
+		var custom_marker_rect := Rect2(art_rect.position + Vector2(7.0, 7.0), Vector2(20.0, 20.0))
 		if custom_type_icon != null:
 			_draw_skill_icon(custom_type_icon, custom_marker_rect, Color(1, 1, 1, icon_alpha))
 		elif cooldown > 0 or remaining > 0:
@@ -1355,11 +1355,20 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		if cooldown > 0 or remaining > 0:
 			var custom_cooldown_text := str(remaining if remaining > 0 else cooldown)
 			var custom_cooldown_color := Color("#7b5627") if ready else Color("#747b86")
-			draw_string(font, custom_marker_rect.position + Vector2(20.0, 15.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 28.0, 14, custom_cooldown_color)
+			var custom_cooldown_pos := custom_marker_rect.position + Vector2(21.0, 17.0)
+			draw_string(font, custom_cooldown_pos + Vector2(1.0, 1.0), custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, Color("#fff8ea", 0.92))
+			draw_string(font, custom_cooldown_pos, custom_cooldown_text, HORIZONTAL_ALIGNMENT_LEFT, 30.0, 15, custom_cooldown_color)
 
-		var name_rect := Rect2(card.position + Vector2(3.0, art_rect.end.y + 1.0), Vector2(card.size.x - 6.0, card.end.y - art_rect.end.y - 3.0))
+		var name_rect := Rect2(card.position + Vector2(1.0, art_rect.end.y + 1.0), Vector2(card.size.x - 2.0, card.end.y - art_rect.end.y - 2.0))
 		var custom_name_color := Color("#17253a") if ready else Color("#747b86")
-		draw_string(font, name_rect.position + Vector2(0.0, 18.0), String(skill.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 15, custom_name_color)
+		var custom_name := String(skill.get("name", "스킬"))
+		var custom_name_pos := name_rect.position + Vector2(0.0, minf(name_rect.size.y - 2.0, 22.0))
+		draw_string(font, custom_name_pos + Vector2(2.0, 2.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#071526", 0.42))
+		draw_string(font, custom_name_pos + Vector2(-1.0, 0.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
+		draw_string(font, custom_name_pos + Vector2(1.0, 0.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
+		draw_string(font, custom_name_pos + Vector2(0.0, -1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
+		draw_string(font, custom_name_pos + Vector2(0.0, 1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, Color("#fff8ea", 0.94))
+		draw_string(font, custom_name_pos, custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 17, custom_name_color)
 		if selected:
 			draw_style_box(_style(Color(1, 1, 1, 0), Color("#64bfff"), 4, 8), card.grow(2.0))
 		if not ready:
