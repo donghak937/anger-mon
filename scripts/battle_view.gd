@@ -1322,20 +1322,20 @@ func _skill_card_value_text(actor: Dictionary, skill: Dictionary) -> String:
 	var damage_type := String(skill.get("damage_type", "보조"))
 	if damage_type != "보조":
 		var damage := StudentDatabase.calculate_skill_damage(actor, skill)
-		return "피해 " + str(damage)
+		return str(damage)
 
 	match String(skill.get("effect_type", "")):
 		"shield":
-			return "방어 " + str(int(skill.get("shield", 0)))
+			return str(int(skill.get("shield", 0)))
 		"damage_reduction":
-			return "감소 " + str(int(skill.get("damage_reduction_percent", 0))) + "%"
+			return str(int(skill.get("damage_reduction_percent", 0))) + "%"
 		"damage_bonus":
-			return "증폭 " + str(int(skill.get("damage_bonus_percent", 0))) + "%"
+			return str(int(skill.get("damage_bonus_percent", 0))) + "%"
 		"mp_restore":
-			return "쿨 -" + str(int(skill.get("restore_mp", 0)))
+			return str(int(skill.get("restore_mp", 0)))
 		"heal":
-			return "회복 " + str(int(skill.get("heal", 0)))
-	return "보조"
+			return str(int(skill.get("heal", 0)))
+	return "-"
 
 
 func _draw_skill_icon(texture: Texture2D, rect: Rect2, modulate: Color = Color.WHITE) -> void:
@@ -1384,7 +1384,6 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		draw_string(font, custom_name_pos + Vector2(1.0, 1.0), custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 18, Color("#071526", 0.28))
 		draw_string(font, custom_name_pos, custom_name, HORIZONTAL_ALIGNMENT_CENTER, name_rect.size.x, 18, custom_name_color)
 
-		var type_label := damage_type
 		var value_label := _skill_card_value_text(actor, skill)
 		var cooldown_text := str(remaining if remaining > 0 else cooldown)
 		var has_cooldown := cooldown > 0 or remaining > 0
@@ -1393,18 +1392,17 @@ func _draw_action_menu_skill_row(rect: Rect2, skill: Dictionary, actor: Dictiona
 		var stat_width := info_rect.size.x - 14.0
 		var cooldown_width := 35.0 if has_cooldown else 0.0
 		var gap := 4.0
-		var type_width := clampf(stat_width * 0.34, 38.0, 48.0)
-		var value_width := maxf(36.0, stat_width - type_width - cooldown_width - (gap * (2.0 if has_cooldown else 1.0)))
+		var type_width := 28.0
+		var value_width := maxf(32.0, stat_width - type_width - cooldown_width - (gap * (2.0 if has_cooldown else 1.0)))
 		var type_rect := Rect2(Vector2(stat_x, stat_y), Vector2(type_width, 19.0))
 		var value_rect := Rect2(Vector2(type_rect.end.x + gap, stat_y), Vector2(value_width, 19.0))
 		var cooldown_rect := Rect2(Vector2(info_rect.end.x - 7.0 - cooldown_width, stat_y), Vector2(cooldown_width, 19.0))
 		draw_style_box(_style(Color(type_color, 0.14 if ready else 0.08), Color(type_color, 0.32 if ready else 0.14), 1, 5), type_rect)
 		if custom_type_icon != null:
-			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(3.0, 3.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
-		draw_string(font, type_rect.position + Vector2(18.0, 14.0), type_label, HORIZONTAL_ALIGNMENT_LEFT, type_rect.size.x - 19.0, 12, Color("#52616f") if ready else Color("#747b86"))
+			_draw_skill_icon(custom_type_icon, Rect2(type_rect.position + Vector2(7.0, 3.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
 
 		draw_style_box(_style(Color("#ffffff", 0.72 if ready else 0.36), Color("#172033", 0.12), 1, 5), value_rect)
-		draw_string(font, value_rect.position + Vector2(0.0, 14.0), value_label, HORIZONTAL_ALIGNMENT_CENTER, value_rect.size.x, 12, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
+		draw_string(font, value_rect.position + Vector2(0.0, 15.0), value_label, HORIZONTAL_ALIGNMENT_CENTER, value_rect.size.x, 14, StudentDatabase.get_damage_type_text_color(damage_type) if ready else Color("#747b86"))
 		if has_cooldown:
 			draw_style_box(_style(Color("#fff4d8", 0.96 if ready else 0.70), Color("#7b5627", 0.50), 1, 5), cooldown_rect)
 			_draw_skill_icon(SKILL_ICON_COOLDOWN, Rect2(cooldown_rect.position + Vector2(3.0, 3.0), Vector2(13.0, 13.0)), Color(1, 1, 1, icon_alpha))
