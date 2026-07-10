@@ -540,6 +540,26 @@ func _run() -> void:
 			return
 		combo_party.append((combo_party[0] as Dictionary).duplicate(true))
 		battle_view.set("party", combo_party)
+		var overlapping_actor_rect := Rect2(Vector2(100, 100), Vector2(120, 220))
+		battle_view.set("party_actor_rects", {0: overlapping_actor_rect, 1: overlapping_actor_rect})
+		battle_view.set("action_menu_open", false)
+		if int(battle_view.call("_party_actor_index_at", Vector2(150, 150))) != 1:
+			push_error("Overlapping party hitboxes did not prefer the front-drawn actor")
+			quit(1)
+			return
+		battle_view.set("action_menu_open", true)
+		battle_view.set("action_menu_actor_index", 0)
+		if not bool(battle_view.call("_handle_skill_selection_party_press", Vector2(150, 150))):
+			push_error("Skill selection did not capture the party press")
+			quit(1)
+			return
+		if int(battle_view.get("party_action_drag_index")) != 0:
+			push_error("Another party actor stole input during skill selection")
+			quit(1)
+			return
+		battle_view.call("_reset_party_action_drag")
+		battle_view.set("action_menu_open", false)
+		battle_view.set("action_menu_actor_index", -1)
 		battle_view.call("_apply_support_skill", 0, phase_guard, 0)
 		var guarded_party: Array = battle_view.get("party")
 		for guarded_actor: Dictionary in guarded_party:

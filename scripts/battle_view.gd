@@ -582,26 +582,26 @@ func _gui_input(event: InputEvent) -> void:
 			if action_menu_rect.has_point(mouse_event.position):
 				accept_event()
 				return
-			_close_action_menu()
-		for party_key: Variant in party_order_rects.keys():
-			var order_rect: Rect2 = party_order_rects[party_key]
-			if order_rect.has_point(mouse_event.position):
-				var pressed_party_index := int(party_key)
-				if _actor_has_turn_plan(pressed_party_index) and _turn_party_order().size() > 1:
-					_start_party_order_drag(pressed_party_index, mouse_event.position)
-				_start_unit_press("party", pressed_party_index)
-				accept_event()
-				return
-		for party_key: Variant in party_actor_rects.keys():
-			var party_rect: Rect2 = party_actor_rects[party_key]
-			if party_rect.has_point(mouse_event.position):
-				var pressed_party_index := int(party_key)
-				_open_action_menu(pressed_party_index)
-				_start_party_action_drag(pressed_party_index, mouse_event.position)
-				_start_unit_press("party", pressed_party_index)
+			if _handle_skill_selection_party_press(mouse_event.position):
 				accept_event()
 				queue_redraw()
 				return
+			_close_action_menu()
+		var pressed_order_index := _party_order_index_at(mouse_event.position)
+		if pressed_order_index >= 0:
+			if _actor_has_turn_plan(pressed_order_index) and _turn_party_order().size() > 1:
+				_start_party_order_drag(pressed_order_index, mouse_event.position)
+			_start_unit_press("party", pressed_order_index)
+			accept_event()
+			return
+		var pressed_party_index := _party_actor_index_at(mouse_event.position)
+		if pressed_party_index >= 0:
+			_open_action_menu(pressed_party_index)
+			_start_party_action_drag(pressed_party_index, mouse_event.position)
+			_start_unit_press("party", pressed_party_index)
+			accept_event()
+			queue_redraw()
+			return
 		for enemy_key: Variant in enemy_target_rects.keys():
 			var enemy_rect: Rect2 = enemy_target_rects[enemy_key]
 			if enemy_rect.has_point(mouse_event.position):
@@ -1570,13 +1570,9 @@ func _target_select_target_at(position: Vector2) -> Dictionary:
 	if skill.is_empty():
 		return {}
 	if _is_support_skill(skill):
-		for party_key: Variant in party_actor_rects.keys():
-			var party_index := int(party_key)
-			if not _is_party_alive(party_index):
-				continue
-			var party_rect: Rect2 = party_actor_rects[party_key]
-			if party_rect.has_point(position):
-				return {"kind": "party", "index": party_index}
+		var party_index := _party_actor_index_at(position)
+		if party_index >= 0:
+			return {"kind": "party", "index": party_index}
 		return {}
 
 	for enemy_key: Variant in enemy_target_rects.keys():
@@ -1587,6 +1583,66 @@ func _target_select_target_at(position: Vector2) -> Dictionary:
 		if enemy_rect.has_point(position):
 			return {"kind": "enemy", "index": enemy_index}
 	return {}
+
+
+func _skill_selection_owner_index() -> int:
+	if _target_select_active():
+		return target_select_actor_index
+	if action_menu_open:
+		return action_menu_actor_index
+	if party_action_drag_index >= 0:
+		return party_action_drag_index
+	return -1
+
+
+func _party_actor_index_at(point: Vector2, locked_index: int = -1) -> int:
+	if locked_index >= 0:
+		if _is_party_alive(locked_index) and party_actor_rects.has(locked_index):
+			var locked_rect: Rect2 = party_actor_rects[locked_index]
+			if locked_rect.has_point(point):
+				return locked_index
+		return -1
+	for index: int in range(party.size() - 1, -1, -1):
+		if not _is_party_alive(index) or not party_actor_rects.has(index):
+			continue
+		var actor_rect: Rect2 = party_actor_rects[index]
+		if actor_rect.has_point(point):
+			return index
+	return -1
+
+
+func _party_order_index_at(point: Vector2, locked_index: int = -1) -> int:
+	if locked_index >= 0:
+		if _is_party_alive(locked_index) and party_order_rects.has(locked_index):
+			var locked_rect: Rect2 = party_order_rects[locked_index]
+			if locked_rect.has_point(point):
+				return locked_index
+		return -1
+	for index: int in range(party.size() - 1, -1, -1):
+		if not _is_party_alive(index) or not party_order_rects.has(index):
+			continue
+		var order_rect: Rect2 = party_order_rects[index]
+		if order_rect.has_point(point):
+			return index
+	return -1
+
+
+func _handle_skill_selection_party_press(point: Vector2) -> bool:
+	var owner_index := _skill_selection_owner_index()
+	if owner_index < 0:
+		return false
+	var any_order_index := _party_order_index_at(point)
+	var any_actor_index := _party_actor_index_at(point)
+	if any_order_index < 0 and any_actor_index < 0:
+		return false
+	if _party_order_index_at(point, owner_index) == owner_index:
+		if _actor_has_turn_plan(owner_index) and _turn_party_order().size() > 1:
+			_start_party_order_drag(owner_index, point)
+		_start_unit_press("party", owner_index)
+	elif _party_actor_index_at(point, owner_index) == owner_index:
+		_start_party_action_drag(owner_index, point)
+		_start_unit_press("party", owner_index)
+	return true
 
 
 func _start_unit_press(kind: String, index: int) -> void:
