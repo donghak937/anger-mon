@@ -81,6 +81,29 @@ func _run() -> void:
 		push_error("StudentDatabase near death skill text is not player-readable")
 		quit(1)
 		return
+	var heemin := StudentDatabase.get_student_by_id("oh_heemin")
+	var hide_desk := StudentDatabase.get_skill_by_id(heemin, "heemin_hide_desk")
+	if String(hide_desk.get("effect_type", "")) != "enemy_attack_reduction":
+		push_error("Heemin hide desk does not reduce enemy attacks")
+		quit(1)
+		return
+	if int(hide_desk.get("enemy_attack_reduction_percent", 0)) != 50:
+		push_error("Heemin hide desk enemy attack reduction is not 50 percent")
+		quit(1)
+		return
+	if StudentDatabase.skill_cooldown(hide_desk) != 3:
+		push_error("Heemin hide desk cooldown is not three turns")
+		quit(1)
+		return
+	var reduced_intent_value: Variant = battle_view.call(
+		"_normalized_enemy_intent",
+		{"attack": 10, "attack_reduction_percent": 50},
+		{"kind": "attack", "damage_type": "물리", "multiplier": 1.0}
+	)
+	if typeof(reduced_intent_value) != TYPE_DICTIONARY or int((reduced_intent_value as Dictionary).get("value", 0)) != 5:
+		push_error("Enemy attack reduction did not halve intent damage")
+		quit(1)
+		return
 	var early_skill_weights := StudentDatabase.skill_rarity_weights_for_floor(1)
 	var late_skill_weights := StudentDatabase.skill_rarity_weights_for_floor(21)
 	if int(early_skill_weights.get("레어", 0)) <= 0 or int(early_skill_weights.get("전설", 0)) <= 0:
@@ -424,6 +447,21 @@ func _run() -> void:
 			push_error("BattleView has no enemies")
 			quit(1)
 			return
+
+		battle_view.call("_apply_support_skill", 0, hide_desk, 0)
+		var reduced_enemies: Array = battle_view.get("enemies")
+		for enemy: Dictionary in reduced_enemies:
+			if int(enemy.get("hp", 0)) > 0 and int(enemy.get("attack_reduction_percent", 0)) != 50:
+				push_error("Heemin hide desk did not reduce every living enemy attack")
+				quit(1)
+				return
+		battle_view.call("_clear_enemy_attack_reductions")
+		var cleared_enemies: Array = battle_view.get("enemies")
+		for enemy: Dictionary in cleared_enemies:
+			if int(enemy.get("attack_reduction_percent", 0)) != 0:
+				push_error("Heemin hide desk reduction did not expire after the enemy turn")
+				quit(1)
+				return
 
 		if battle_view.has_method("enemy_names_for_tests"):
 			var enemy_set_keys := {}

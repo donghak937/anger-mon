@@ -829,9 +829,10 @@ static func get_all_students() -> Array[Dictionary]:
 					"damage": 0,
 					"power": 0.0,
 					"mp_cost": 2,
-					"effect_type": "damage_reduction",
-					"damage_reduction_percent": 35,
-					"description": "책상 밑으로 숨어 이번 적 턴 피해를 35% 줄인다."
+					"effect_type": "enemy_attack_reduction",
+					"enemy_attack_reduction_percent": 50,
+					"cooldown": 3,
+					"description": "책상 밑으로 숨어 이번 적 턴의 적 공격 피해를 50% 줄인다."
 				},
 				{
 					"id": "heemin_eraser_toss",
@@ -1558,6 +1559,8 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			return "다음 피해 최대 " + str(int(skill.get("shield", 6))) + " 감소"
 		"damage_reduction":
 			return "이번 적 턴 피해 " + str(int(skill.get("damage_reduction_percent", 0))) + "% 감소"
+		"enemy_attack_reduction":
+			return "이번 적 턴 적 공격 피해 " + str(int(skill.get("enemy_attack_reduction_percent", 0))) + "% 감소"
 		"damage_bonus":
 			return "다음 공격 피해 " + str(int(skill.get("damage_bonus_percent", 0))) + "% 증가"
 		"mp_restore":

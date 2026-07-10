@@ -1245,7 +1245,7 @@ func _skill_type_icon(skill: Dictionary) -> Texture2D:
 			match String(skill.get("effect_type", "shield")):
 				"mp_restore":
 					return SKILL_ICON_COOLDOWN
-				"damage_bonus":
+				"damage_bonus", "enemy_attack_reduction":
 					return SKILL_ICON_WEAKEN
 				_:
 					return SKILL_ICON_DEFENSE
@@ -1263,6 +1263,8 @@ func _skill_card_value_text(actor: Dictionary, skill: Dictionary) -> String:
 			return str(int(skill.get("shield", 0)))
 		"damage_reduction":
 			return str(int(skill.get("damage_reduction_percent", 0))) + "%"
+		"enemy_attack_reduction":
+			return str(int(skill.get("enemy_attack_reduction_percent", 0))) + "%"
 		"damage_bonus":
 			return str(int(skill.get("damage_bonus_percent", 0))) + "%"
 		"mp_restore":
@@ -2786,6 +2788,9 @@ func _normalized_enemy_intent(enemy: Dictionary, raw_intent: Dictionary) -> Dict
 		var bonus := int(enemy.get("next_attack_bonus_percent", 0))
 		if bonus > 0:
 			damage = max(1, int(ceil(float(damage) * (100.0 + float(bonus)) / 100.0)))
+		var reduction := clampi(int(enemy.get("attack_reduction_percent", 0)), 0, 100)
+		if reduction > 0:
+			damage = max(0, int(ceil(float(damage) * (100.0 - float(reduction)) / 100.0)))
 		intent["value"] = damage
 	return intent
 
@@ -3133,6 +3138,14 @@ func _apply_support_skill(user_index: int, skill: Dictionary, target_index: int 
 			target["damage_reduction_percent"] = max(int(target.get("damage_reduction_percent", 0)), reduction)
 			party[target_index] = target
 			_spawn_support_effect(_party_position(target_index, party.size()), "피해 -" + str(reduction) + "%")
+		"enemy_attack_reduction":
+			var reduction := clampi(int(skill.get("enemy_attack_reduction_percent", 0)), 0, 100)
+			for enemy_index: int in _alive_enemy_indices():
+				var enemy: Dictionary = enemies[enemy_index]
+				enemy["attack_reduction_percent"] = max(int(enemy.get("attack_reduction_percent", 0)), reduction)
+				enemies[enemy_index] = enemy
+			_refresh_enemy_intents()
+			_spawn_support_effect(_party_position(user_index, party.size()), "적 공격 -" + str(reduction) + "%")
 		"damage_bonus":
 			var bonus := int(skill.get("damage_bonus_percent", 0))
 			target["damage_bonus_percent"] = max(int(target.get("damage_bonus_percent", 0)), bonus)
@@ -3214,6 +3227,7 @@ func _enemy_turn_sequence() -> void:
 			_finish_battle(false)
 			return
 	_clear_turn_damage_reductions()
+	_clear_enemy_attack_reductions()
 	_clear_party_shields()
 	_refresh_enemy_intents()
 
@@ -3224,6 +3238,14 @@ func _clear_turn_damage_reductions() -> void:
 		if int(actor.get("damage_reduction_percent", 0)) > 0:
 			actor["damage_reduction_percent"] = 0
 			party[index] = actor
+
+
+func _clear_enemy_attack_reductions() -> void:
+	for index: int in range(enemies.size()):
+		var enemy: Dictionary = enemies[index]
+		if int(enemy.get("attack_reduction_percent", 0)) > 0:
+			enemy["attack_reduction_percent"] = 0
+			enemies[index] = enemy
 
 
 func _clear_party_shields() -> void:
@@ -3589,6 +3611,7 @@ func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistan
 		"turn_index": 0,
 		"shield": 0,
 		"next_attack_bonus_percent": 0,
+		"attack_reduction_percent": 0,
 		"texture": texture,
 		"sprite_height": sprite_height * ENEMY_SPRITE_SCALE
 	}
