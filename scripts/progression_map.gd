@@ -300,6 +300,18 @@ func equip_costume_for_tests(costume_id: String) -> void:
 	_equip_ayoung_costume(costume_id)
 
 
+func set_student_health_for_tests(student_id: String, hp: int) -> void:
+	var state := _ensure_student_state(student_id)
+	if state.is_empty():
+		return
+	state["hp"] = clampi(hp, 0, int(state.get("max_hp", 1)))
+	_sync_state_health_ratio(state)
+
+
+func student_health_ratio_for_tests(student_id: String) -> float:
+	return _state_health_ratio(_ensure_student_state(student_id))
+
+
 func owned_student_ids_for_hud() -> PackedStringArray:
 	return owned_student_ids
 
@@ -2068,8 +2080,8 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	options.append({
 		"name": "완전 회복",
-		"detail": "전원 HP/MP 회복",
-		"shop_detail": "전투로 깎인 체력과 기력을 모두 회복합니다.",
+		"detail": "전원 HP 완전 회복",
+		"shop_detail": "전투로 깎인 체력을 모두 회복합니다.",
 		"action": "shop_heal",
 		"cost": 14 + floor,
 		"section": "기본 상품"
@@ -2321,6 +2333,7 @@ func _grant_xp_to_owned_students(amount: int) -> Array[Dictionary]:
 			state["magic"] = old_magic + 1
 			state["hp"] = clampi(int(state.get("hp", 0)) + 3, 0, int(state["max_hp"]))
 			state["mp"] = int(state["max_mp"])
+			_sync_state_health_ratio(state)
 			state["xp_to_next"] = _xp_to_next_level(int(state["level"]))
 			entries.append({
 				"id": student_id,
@@ -2373,6 +2386,7 @@ func _apply_passive_to_state(passive: Dictionary, state: Dictionary) -> void:
 			state["max_hp"] = int(state.get("max_hp", 1)) + value
 			if int(state.get("hp", 0)) > 0:
 				state["hp"] = min(int(state.get("hp", 0)) + value, int(state["max_hp"]))
+			_sync_state_health_ratio(state)
 		"attack":
 			state["attack"] = int(state.get("attack", 1)) + value
 		"magic":
@@ -2489,14 +2503,15 @@ func _add_owned_ayoung_costume(costume_id: String) -> void:
 
 
 func _equip_ayoung_costume(costume_id: String) -> void:
+	if active_battle_node_id != "":
+		return
 	if costume_id == "" or not owned_costume_ids_go_ayoung.has(costume_id):
 		return
 	if StudentDatabase.get_costume_by_id(ROOT_STUDENT_ID, costume_id).is_empty():
 		return
 	var state := _ensure_student_state(ROOT_STUDENT_ID)
-	var old_max_hp: int = max(int(state.get("max_hp", 1)), 1)
 	var old_max_mp: int = max(int(state.get("max_mp", 0)), 1)
-	var hp_ratio := float(int(state.get("hp", old_max_hp))) / float(old_max_hp)
+	var hp_ratio := _state_health_ratio(state)
 	var mp_ratio := float(int(state.get("mp", old_max_mp))) / float(old_max_mp)
 	equipped_costume_id_go_ayoung = costume_id
 	equipped_skill_ids_go_ayoung = StudentDatabase.get_costume_default_skill_ids(ROOT_STUDENT_ID, costume_id)
@@ -2536,7 +2551,8 @@ func _ensure_student_state(student_id: String) -> Dictionary:
 		"mp": int(student["mp"]),
 		"max_mp": int(student["max_mp"]),
 		"attack": int(student.get("attack", 1)),
-		"magic": int(student.get("magic", 1))
+		"magic": int(student.get("magic", 1)),
+		"health_ratio": 1.0
 	}
 	return student_runtime_states[student_id]
 
@@ -2555,9 +2571,41 @@ func _apply_costume_stats_to_state(student_id: String, state: Dictionary, hp_rat
 	state["attack"] = int(costumed.get("attack", student.get("attack", 1))) + level_delta
 	state["magic"] = int(costumed.get("magic", student.get("magic", 1))) + level_delta
 	_apply_owned_passives_to_state(state)
-	var old_hp := int(state.get("hp", state["max_hp"]))
-	state["hp"] = 0 if old_hp <= 0 else clampi(int(round(float(state["max_hp"]) * clampf(hp_ratio, 0.0, 1.0))), 1, int(state["max_hp"]))
+	_set_state_health_ratio(state, hp_ratio)
 	state["mp"] = clampi(int(round(float(state["max_mp"]) * clampf(mp_ratio, 0.0, 1.0))), 0, int(state["max_mp"]))
+
+
+func _state_health_ratio(state: Dictionary) -> float:
+	if state.is_empty():
+		return 0.0
+	if state.has("health_ratio"):
+		return clampf(float(state["health_ratio"]), 0.0, 1.0)
+	var max_hp: int = maxi(int(state.get("max_hp", 1)), 1)
+	return clampf(float(int(state.get("hp", max_hp))) / float(max_hp), 0.0, 1.0)
+
+
+func _sync_state_health_ratio(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var max_hp: int = maxi(int(state.get("max_hp", 1)), 1)
+	state["health_ratio"] = clampf(float(int(state.get("hp", max_hp))) / float(max_hp), 0.0, 1.0)
+
+
+func _set_state_health_ratio(state: Dictionary, ratio: float) -> void:
+	if state.is_empty():
+		return
+	var safe_ratio: float = clampf(ratio, 0.0, 1.0)
+	var max_hp: int = maxi(int(state.get("max_hp", 1)), 1)
+	state["health_ratio"] = safe_ratio
+	state["hp"] = 0 if safe_ratio <= 0.0 else clampi(int(round(float(max_hp) * safe_ratio)), 1, max_hp)
+
+
+func _health_reference_max_hp(student_id: String, state: Dictionary) -> int:
+	var student := StudentDatabase.get_student_by_id(student_id)
+	if student.is_empty():
+		return max(int(state.get("max_hp", 1)), 1)
+	var level_delta: int = maxi(int(state.get("level", student.get("level", 1))) - int(student.get("level", 1)), 0)
+	return max(int(student.get("max_hp", 1)) + level_delta * 3 + _passive_effect_total("max_hp"), 1)
 
 
 func _student_with_equipped_costume(student_id: String) -> Dictionary:
@@ -2590,12 +2638,13 @@ func _sync_party_state_from_battle() -> void:
 		var state := _ensure_student_state(student_id)
 		if state.is_empty():
 			continue
-		state["hp"] = clampi(int(snapshot.get("hp", state["hp"])), 0, int(snapshot.get("max_hp", state["max_hp"])))
 		state["max_hp"] = int(snapshot.get("max_hp", state["max_hp"]))
+		state["hp"] = clampi(int(snapshot.get("hp", state["hp"])), 0, int(state["max_hp"]))
 		state["mp"] = int(snapshot.get("mp", state["mp"]))
 		state["max_mp"] = int(snapshot.get("max_mp", state["max_mp"]))
 		state["attack"] = int(snapshot.get("attack", state["attack"]))
 		state["magic"] = int(snapshot.get("magic", state["magic"]))
+		_sync_state_health_ratio(state)
 
 
 func _heal_owned_students() -> void:
@@ -2603,7 +2652,7 @@ func _heal_owned_students() -> void:
 		var state := _ensure_student_state(student_id)
 		if state.is_empty():
 			continue
-		state["hp"] = int(state["max_hp"])
+		_set_state_health_ratio(state, 1.0)
 		state["mp"] = int(state["max_mp"])
 
 
@@ -2612,7 +2661,8 @@ func _heal_owned_students_by_amount(amount: int) -> void:
 		var state := _ensure_student_state(student_id)
 		if state.is_empty() or int(state.get("hp", 0)) <= 0:
 			continue
-		state["hp"] = clampi(int(state.get("hp", 0)) + amount, 1, int(state.get("max_hp", 1)))
+		var ratio_gain := float(max(amount, 0)) / float(_health_reference_max_hp(student_id, state))
+		_set_state_health_ratio(state, _state_health_ratio(state) + ratio_gain)
 
 
 func _heal_owned_students_by_percent(percent: int) -> void:
@@ -2620,8 +2670,7 @@ func _heal_owned_students_by_percent(percent: int) -> void:
 		var state := _ensure_student_state(student_id)
 		if state.is_empty() or int(state.get("hp", 0)) <= 0:
 			continue
-		var amount := int(ceil(float(state.get("max_hp", 1)) * float(percent) / 100.0))
-		state["hp"] = clampi(int(state.get("hp", 0)) + amount, 1, int(state.get("max_hp", 1)))
+		_set_state_health_ratio(state, _state_health_ratio(state) + float(max(percent, 0)) / 100.0)
 		state["mp"] = clampi(int(state.get("mp", 0)) + 1, 0, int(state.get("max_mp", 0)))
 
 

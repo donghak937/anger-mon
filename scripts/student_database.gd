@@ -37,6 +37,65 @@ const SKILL_UTILITY_DEFAULTS := {
 	"heemin_final_throw": {"pierce_shield": true}
 }
 
+const AYOUNG_SKILL_BALANCE_OVERRIDES := {
+	"bag_swing": {"power": 0.80, "cooldown": 0},
+	"pencil_case_throw": {"power": 0.80, "cooldown": 1, "pierce_shield": true},
+	"chalk_dust": {"power": 0.80, "cooldown": 1, "cooldown_reduction_on_hit": 1},
+	"backpack_guard": {"shield": 7, "cooldown": 1},
+	"book_corner": {"power": 1.00, "cooldown": 1, "break_shield": 4},
+	"catch_breath": {"effect_type": "cooldown_reduction", "cooldown_reduction": 1, "cooldown": 3, "description": "호흡을 가다듬어 다른 스킬의 쿨타임을 1 줄인다."},
+	"chair_push": {"power": 0.90, "cooldown": 1, "self_shield": 3},
+	"weak_spot_poke": {"power": 0.85, "cooldown": 1, "near_death_bonus_damage": 7},
+	"escape_opening": {"damage_reduction_percent": 50, "cooldown": 2},
+	"brace_up": {"damage_bonus_percent": 50, "cooldown": 2},
+	"fire_extinguisher": {"power": 1.10, "cooldown": 2, "target_scope": "all_enemies", "area_damage_percent": 55},
+	"desk_push": {"power": 1.40, "cooldown": 2, "break_shield": 6},
+	"eraser_throw": {"power": 1.10, "cooldown": 1},
+	"sneaker_kick": {"power": 1.25, "cooldown": 1},
+	"tray_bounce": {"power": 1.20, "cooldown": 2, "pierce_shield": true},
+	"wet_mop_swing": {"power": 1.35, "cooldown": 2},
+	"locker_shove": {"power": 1.50, "cooldown": 2, "break_shield": 10},
+	"hallway_dash": {"power": 1.35, "cooldown": 2, "self_shield": 5},
+	"test_paper_flurry": {"power": 1.45, "cooldown": 2, "target_scope": "all_enemies", "area_damage_percent": 55},
+	"window_reflection": {"power": 1.35, "cooldown": 2, "cooldown_reduction_on_hit": 1},
+	"classroom_barricade": {"shield": 14, "cooldown": 2},
+	"broom_smash": {"power": 1.60, "cooldown": 2},
+	"chalk_storm": {"power": 1.60, "cooldown": 3, "target_scope": "all_enemies", "area_damage_percent": 60},
+	"opening_calculation": {"damage_bonus_percent": 70, "cooldown": 3},
+	"weak_spot_combo": {"power": 1.65, "cooldown": 3, "near_death_bonus_damage": 12},
+	"book_pile_throw": {"power": 2.10, "cooldown": 3},
+	"extinguisher_burst": {"power": 1.90, "cooldown": 4, "target_scope": "all_enemies", "area_damage_percent": 60},
+	"hold_ground": {"damage_reduction_percent": 70, "cooldown": 3},
+	"resolve_strike": {"power": 2.60, "cooldown": 4, "near_death_bonus_damage": 14},
+	"nadeulmok_finish": {"power": 3.20, "cooldown": 4, "break_shield": 999},
+	"kunoichi_shuriken_throw": {"power": 0.85, "cooldown": 0},
+	"kunoichi_shadow_mark": {"damage_type": "고정", "power": 0.75, "cooldown": 1, "cooldown_reduction_on_hit": 1},
+	"kunoichi_smoke_screen": {"damage_reduction_percent": 60, "cooldown": 2},
+	"kunoichi_vital_cut": {"power": 1.25, "cooldown": 2, "near_death_bonus_damage": 0, "execute_threshold_percent": 35, "execute_damage_multiplier": 1.90, "reset_cooldown_on_kill": true},
+	"kunoichi_low_sweep": {"power": 0.95, "cooldown": 1, "break_shield": 4},
+	"kunoichi_afterimage_step": {"damage_bonus_percent": 50, "cooldown": 2},
+	"kunoichi_shadow_needle": {"damage_type": "고정", "power": 0.90, "cooldown": 1, "pierce_shield": true},
+	"kunoichi_mist_rush": {"power": 1.10, "cooldown": 1, "self_shield": 4},
+	"dimension_blade": {"power": 0.90, "cooldown": 0, "hit_count": 2},
+	"coordinate_spark": {"damage_type": "고정", "power": 0.80, "cooldown": 1, "hit_count": 2, "cooldown_reduction_on_hit": 1},
+	"phase_guard": {"effect_type": "party_damage_reduction", "damage_reduction_percent": 35, "cooldown": 3, "description": "아군 전체의 위상을 비틀어 이번 적 턴 피해를 35% 줄인다."},
+	"fifty_two_slash": {"power": 1.35, "cooldown": 2, "hit_count": 6},
+	"axis_pierce": {"power": 1.00, "cooldown": 1, "hit_count": 2, "pierce_shield": true},
+	"dimension_step": {"effect_type": "per_hit_damage_bonus", "flat_damage_per_hit": 2, "damage_bonus_percent": 0, "cooldown": 2, "description": "다음 공격의 각 타격에 추가 피해 2를 더한다."},
+	"branch_cut": {"power": 1.05, "cooldown": 2, "hit_count": 2, "target_scope": "all_enemies", "area_damage_percent": 60},
+	"last_coordinate": {"damage_type": "고정", "power": 1.15, "cooldown": 2, "near_death_bonus_damage": 0, "execute_threshold_percent": 35, "execute_damage_multiplier": 1.60},
+	"shadow_step": {"cooldown": 1},
+	"aimed_shot": {"cooldown": 0},
+	"wind_arrow": {"cooldown": 2},
+	"hawk_eye": {"cooldown": 1},
+	"shadow_mark": {"cooldown": 2},
+	"rapid_shot": {"cooldown": 2},
+	"crow_feather": {"cooldown": 3},
+	"gust_shot": {"cooldown": 3},
+	"ambush_arrow": {"cooldown": 3},
+	"night_crow": {"cooldown": 4}
+}
+
 const NEAR_DEATH_THRESHOLD_PERCENT := 40
 const SKILL_RARITY_ORDER := ["일반", "레어", "에픽", "신화", "전설"]
 const WEAKNESS_DAMAGE_MULTIPLIER := 1.5
@@ -1267,12 +1326,12 @@ static func get_costumes_for_student(student_id: String) -> Array[Dictionary]:
 			"fantasy_class": "52차원 아영",
 			"battle_role": "차원검 연타",
 			"description": "차원 좌표를 겹쳐 검격을 넣는 고속 검사 코스튬.",
-			"hp": 39,
-			"max_hp": 39,
+			"hp": 40,
+			"max_hp": 40,
 			"mp": 6,
 			"max_mp": 6,
-			"attack": 13,
-			"magic": 10,
+			"attack": 14,
+			"magic": 11,
 			"texture": preload("res://assets/costumes/ayoung_52dimension/idle.png"),
 			"region": Rect2(0, 0, 688, 1232),
 			"attack_pose_texture": preload("res://assets/costumes/ayoung_52dimension/attack_pose.png"),
@@ -1382,7 +1441,12 @@ static func _skill_pool(student: Dictionary) -> Array[Dictionary]:
 
 	for item: Variant in pool_value:
 		if typeof(item) == TYPE_DICTIONARY:
-			pool.append(item)
+			var skill := (item as Dictionary).duplicate(true)
+			var override_value: Variant = AYOUNG_SKILL_BALANCE_OVERRIDES.get(String(skill.get("id", "")), {})
+			if typeof(override_value) == TYPE_DICTIONARY:
+				for key: Variant in (override_value as Dictionary).keys():
+					skill[key] = (override_value as Dictionary)[key]
+			pool.append(skill)
 	return pool
 
 
@@ -1520,10 +1584,26 @@ static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target:
 	var near_death_bonus := int(skill_utility(skill, "near_death_bonus_damage", 0))
 	if near_death_bonus > 0 and is_near_death(target):
 		damage += near_death_bonus
+	var execute_threshold := clampi(int(skill_utility(skill, "execute_threshold_percent", 0)), 0, 100)
+	if execute_threshold > 0 and _target_hp_percent_at_most(target, execute_threshold):
+		var execute_multiplier: float = maxf(float(skill_utility(skill, "execute_damage_multiplier", 1.0)), 1.0)
+		damage = max(1, int(ceil(float(damage) * execute_multiplier)))
 	if is_area_skill(skill):
 		var area_damage_percent := int(skill_utility(skill, "area_damage_percent", 70))
 		damage = max(1, int(round(float(damage) * float(area_damage_percent) / 100.0)))
 	return damage
+
+
+static func skill_hit_count(skill: Dictionary) -> int:
+	return max(1, int(skill_utility(skill, "hit_count", 1)))
+
+
+static func _target_hp_percent_at_most(target: Dictionary, threshold_percent: int) -> bool:
+	if target.is_empty():
+		return false
+	var max_hp: int = maxi(int(target.get("max_hp", 1)), 1)
+	var hp: int = clampi(int(target.get("hp", 0)), 0, max_hp)
+	return hp > 0 and hp * 100 <= max_hp * threshold_percent
 
 
 static func damage_relation(skill: Dictionary, target: Dictionary = {}) -> String:
@@ -1540,6 +1620,9 @@ static func damage_relation(skill: Dictionary, target: Dictionary = {}) -> Strin
 static func skill_effect_text(skill: Dictionary) -> String:
 	if String(skill.get("damage_type", "보조")) != "보조":
 		var parts := PackedStringArray()
+		var hit_count := skill_hit_count(skill)
+		if hit_count > 1:
+			parts.append(str(hit_count) + "연타")
 		if is_area_skill(skill):
 			parts.append("전체 공격")
 		if bool(skill_utility(skill, "pierce_shield", false)):
@@ -1548,10 +1631,16 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			parts.append("방어 " + str(int(skill_utility(skill, "break_shield", 0))) + " 제거")
 		if int(skill_utility(skill, "self_shield", 0)) > 0:
 			parts.append("사용 후 방어 +" + str(int(skill_utility(skill, "self_shield", 0))))
-		if int(skill_utility(skill, "restore_mp_on_hit", 0)) > 0:
-			parts.append("명중 후 쿨타임 " + str(int(skill_utility(skill, "restore_mp_on_hit", 0))) + " 감소")
+		var cooldown_reduction := int(skill_utility(skill, "cooldown_reduction_on_hit", skill_utility(skill, "restore_mp_on_hit", 0)))
+		if cooldown_reduction > 0:
+			parts.append("명중 후 쿨타임 " + str(cooldown_reduction) + " 감소")
 		if int(skill_utility(skill, "near_death_bonus_damage", 0)) > 0:
 			parts.append("빈사 적에게 피해 +" + str(int(skill_utility(skill, "near_death_bonus_damage", 0))))
+		var execute_threshold := int(skill_utility(skill, "execute_threshold_percent", 0))
+		if execute_threshold > 0:
+			parts.append("HP " + str(execute_threshold) + "% 이하 처형")
+		if bool(skill_utility(skill, "reset_cooldown_on_kill", false)):
+			parts.append("처치 시 쿨타임 초기화")
 		return " · ".join(parts)
 
 	match String(skill.get("effect_type", "shield")):
@@ -1559,10 +1648,16 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			return "다음 피해 최대 " + str(int(skill.get("shield", 6))) + " 감소"
 		"damage_reduction":
 			return "이번 적 턴 피해 " + str(int(skill.get("damage_reduction_percent", 0))) + "% 감소"
+		"party_damage_reduction":
+			return "아군 전체 이번 적 턴 피해 " + str(int(skill.get("damage_reduction_percent", 0))) + "% 감소"
 		"enemy_attack_reduction":
 			return "이번 적 턴 적 공격 피해 " + str(int(skill.get("enemy_attack_reduction_percent", 0))) + "% 감소"
 		"damage_bonus":
 			return "다음 공격 피해 " + str(int(skill.get("damage_bonus_percent", 0))) + "% 증가"
+		"per_hit_damage_bonus":
+			return "다음 공격 각 타격 피해 +" + str(int(skill.get("flat_damage_per_hit", 0)))
+		"cooldown_reduction":
+			return "다른 스킬 쿨타임 " + str(int(skill.get("cooldown_reduction", 0))) + " 감소"
 		"mp_restore":
 			return "쿨타임 " + str(int(skill.get("restore_mp", 0))) + " 감소"
 		"heal":

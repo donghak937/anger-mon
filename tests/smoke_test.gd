@@ -95,6 +95,46 @@ func _run() -> void:
 		push_error("Heemin hide desk cooldown is not three turns")
 		quit(1)
 		return
+	var ayoung_balance_student := StudentDatabase.get_student_by_id("go_ayoung")
+	var basic_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "basic_uniform")
+	var kunoichi_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_kunoichi")
+	var dimension_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_52dimension")
+	var basic_attack_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "bag_swing")
+	var kunoichi_attack_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_shuriken_throw")
+	var dimension_attack_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "dimension_blade")
+	var basic_attack_damage := StudentDatabase.calculate_skill_damage(basic_actor, basic_attack_skill)
+	var kunoichi_attack_damage := StudentDatabase.calculate_skill_damage(kunoichi_actor, kunoichi_attack_skill)
+	var dimension_attack_damage := StudentDatabase.calculate_skill_damage(dimension_actor, dimension_attack_skill)
+	if not (basic_attack_damage < kunoichi_attack_damage and kunoichi_attack_damage < dimension_attack_damage):
+		push_error("Ayoung costume rarity does not increase baseline attack damage")
+		quit(1)
+		return
+	var vital_cut := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_vital_cut")
+	var healthy_execute_target := {"hp": 50, "max_hp": 100}
+	var low_execute_target := {"hp": 35, "max_hp": 100}
+	if StudentDatabase.calculate_skill_damage(kunoichi_actor, vital_cut, healthy_execute_target) != 18:
+		push_error("Kunoichi vital cut base damage changed")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(kunoichi_actor, vital_cut, low_execute_target) != 35:
+		push_error("Kunoichi vital cut execute multiplier was not applied")
+		quit(1)
+		return
+	var fifty_two_slash := StudentDatabase.get_skill_by_id(ayoung_balance_student, "fifty_two_slash")
+	if StudentDatabase.skill_hit_count(fifty_two_slash) != 6 or not StudentDatabase.skill_effect_text(fifty_two_slash).contains("6연타"):
+		push_error("52 Dimension slash is not configured as a six-hit skill")
+		quit(1)
+		return
+	var dimension_step := StudentDatabase.get_skill_by_id(ayoung_balance_student, "dimension_step")
+	if String(dimension_step.get("effect_type", "")) != "per_hit_damage_bonus" or StudentDatabase.skill_cooldown(dimension_step) != 2:
+		push_error("52 Dimension step does not provide the per-hit combo bonus")
+		quit(1)
+		return
+	var phase_guard := StudentDatabase.get_skill_by_id(ayoung_balance_student, "phase_guard")
+	if String(phase_guard.get("effect_type", "")) != "party_damage_reduction" or int(phase_guard.get("damage_reduction_percent", 0)) != 35:
+		push_error("52 Dimension phase guard is not a party-wide defense")
+		quit(1)
+		return
 	var reduced_intent_value: Variant = battle_view.call(
 		"_normalized_enemy_intent",
 		{"attack": 10, "attack_reduction_percent": 50},
@@ -256,6 +296,22 @@ func _run() -> void:
 				quit(1)
 				return
 		if route_map.has_method("equip_costume_for_tests"):
+			route_map.call("equip_costume_for_tests", "basic_uniform")
+			route_map.call("set_student_health_for_tests", "go_ayoung", 21)
+			route_map.call("equip_costume_for_tests", "ayoung_kunoichi")
+			var ratio_kunoichi: Dictionary = route_map.call("student_data_for_hud", "go_ayoung")
+			if int(ratio_kunoichi.get("hp", 0)) != 18 or int(ratio_kunoichi.get("max_hp", 0)) != 36:
+				push_error("Costume switching did not preserve the wounded HP ratio")
+				quit(1)
+				return
+			route_map.call("_heal_owned_students_by_amount", 4)
+			route_map.call("equip_costume_for_tests", "basic_uniform")
+			var healed_basic: Dictionary = route_map.call("student_data_for_hud", "go_ayoung")
+			if int(healed_basic.get("hp", 0)) != 25 or int(healed_basic.get("max_hp", 0)) != 42:
+				push_error("Fixed healing was amplified or lost by costume switching")
+				quit(1)
+				return
+			route_map.call("set_student_health_for_tests", "go_ayoung", 21)
 			route_map.call("equip_costume_for_tests", "ayoung_kunoichi")
 			await process_frame
 			if route_map.has_method("equipped_costume_id_for_tests") and String(route_map.call("equipped_costume_id_for_tests")) != "ayoung_kunoichi":
@@ -460,6 +516,57 @@ func _run() -> void:
 		for enemy: Dictionary in cleared_enemies:
 			if int(enemy.get("attack_reduction_percent", 0)) != 0:
 				push_error("Heemin hide desk reduction did not expire after the enemy turn")
+				quit(1)
+				return
+
+		battle_view.call("_apply_support_skill", 0, dimension_step, 0)
+		var combo_party: Array = battle_view.get("party")
+		if combo_party.is_empty() or int((combo_party[0] as Dictionary).get("flat_damage_per_hit_bonus", 0)) != 2:
+			push_error("Per-hit damage support did not attach to the target")
+			quit(1)
+			return
+		var combo_hits_value: Variant = battle_view.call("_split_skill_damage_into_hits", 18, 6, 2)
+		if typeof(combo_hits_value) != TYPE_PACKED_INT32_ARRAY:
+			push_error("Multi-hit damage did not produce hit values")
+			quit(1)
+			return
+		var combo_hits: PackedInt32Array = combo_hits_value
+		var combo_total := 0
+		for hit_damage: int in combo_hits:
+			combo_total += hit_damage
+		if combo_hits.size() != 6 or combo_total != 30:
+			push_error("Per-hit bonus was not applied to every 52 Dimension hit")
+			quit(1)
+			return
+		combo_party.append((combo_party[0] as Dictionary).duplicate(true))
+		battle_view.set("party", combo_party)
+		battle_view.call("_apply_support_skill", 0, phase_guard, 0)
+		var guarded_party: Array = battle_view.get("party")
+		for guarded_actor: Dictionary in guarded_party:
+			if int(guarded_actor.get("damage_reduction_percent", 0)) != 35:
+				push_error("52 Dimension phase guard did not protect the whole party")
+				quit(1)
+				return
+
+		var execute_enemies: Array = battle_view.get("enemies")
+		if not execute_enemies.is_empty():
+			var execute_enemy: Dictionary = execute_enemies[0]
+			execute_enemy["hp"] = 1
+			execute_enemy["shield"] = 0
+			execute_enemies[0] = execute_enemy
+			battle_view.set("enemies", execute_enemies)
+			var execute_party: Array = battle_view.get("party")
+			var execute_actor: Dictionary = execute_party[0]
+			execute_actor["flat_damage_per_hit_bonus"] = 0
+			execute_actor["skill_cooldowns"] = {"kunoichi_vital_cut": 2}
+			execute_party[0] = execute_actor
+			battle_view.set("party", execute_party)
+			battle_view.call("_apply_attack_skill", 0, vital_cut, 0)
+			var executed_party: Array = battle_view.get("party")
+			var executed_actor: Dictionary = executed_party[0]
+			var executed_cooldowns: Dictionary = executed_actor.get("skill_cooldowns", {})
+			if int(executed_cooldowns.get("kunoichi_vital_cut", -1)) != 0:
+				push_error("Kunoichi execute did not reset its cooldown on kill")
 				quit(1)
 				return
 
