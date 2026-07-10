@@ -60,6 +60,10 @@ const SKILL_ICON_AYOUNG_BAG_SWING := preload("res://assets/ui/skill_icons/ayoung
 const SKILL_ICON_AYOUNG_CHALK_DUST := preload("res://assets/ui/skill_icons/ayoung_basic/chalk_dust.png")
 const SKILL_ICON_AYOUNG_BACKPACK_GUARD := preload("res://assets/ui/skill_icons/ayoung_basic/backpack_guard.png")
 const SKILL_ICON_AYOUNG_WEAK_SPOT_POKE := preload("res://assets/ui/skill_icons/ayoung_basic/weak_spot_poke.png")
+const SKILL_ICON_HEEMIN_BOOK_TAP := preload("res://assets/ui/skill_icons/heemin_basic/book_tap.png")
+const SKILL_ICON_HEEMIN_CHALK_LINE := preload("res://assets/ui/skill_icons/heemin_basic/chalk_line.png")
+const SKILL_ICON_HEEMIN_HIDE_DESK := preload("res://assets/ui/skill_icons/heemin_basic/hide_desk.png")
+const SKILL_ICON_HEEMIN_FLUORESCENT_FLICKER := preload("res://assets/ui/skill_icons/heemin_basic/fluorescent_flicker.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -1218,6 +1222,14 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_AYOUNG_BACKPACK_GUARD
 		"weak_spot_poke":
 			return SKILL_ICON_AYOUNG_WEAK_SPOT_POKE
+		"heemin_book_tap":
+			return SKILL_ICON_HEEMIN_BOOK_TAP
+		"heemin_chalk_line":
+			return SKILL_ICON_HEEMIN_CHALK_LINE
+		"heemin_hide_desk":
+			return SKILL_ICON_HEEMIN_HIDE_DESK
+		"heemin_fluorescent_flicker":
+			return SKILL_ICON_HEEMIN_FLUORESCENT_FLICKER
 	return null
 
 
