@@ -10,6 +10,7 @@ const CONTENT_BOTTOM_PAD := 160.0
 const MAP_SIDE_MARGIN := 48.0
 const LEGEND_WIDTH := 172.0
 const BATTLE_CARD_REWARD_INTERVAL := 3
+const SHOP_SKILL_INFO_HOLD_MSEC := 500
 const PASSIVE_REWARD_POOL := [
 	{
 		"id": "sturdy_charm",
@@ -115,6 +116,13 @@ var pending_mystery_scene := ""
 var suspended_skill_options: Array[Dictionary] = []
 var suspended_shop_options: Array[Dictionary] = []
 var pending_shop_skill_index := -1
+var shop_skill_press_index := -1
+var shop_skill_press_started_msec := 0
+var shop_skill_info_open := false
+var shop_skill_info_option: Dictionary = {}
+var shop_skill_info_close_rect := Rect2()
+var shop_costume_reveal: Dictionary = {}
+var shop_costume_reveal_confirm_rect := Rect2()
 var field_message := "경로를 선택하세요."
 var battle_node: Node
 var active_battle_node_id := ""
@@ -133,6 +141,11 @@ func _ready() -> void:
 	if start_open:
 		call_deferred("_scroll_to_start")
 	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if _update_shop_skill_hold():
+		queue_redraw()
 
 
 func open_main_map() -> void:
@@ -541,18 +554,46 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 
 	if reward_mode != "":
 		hovered_node_id = ""
+		if not shop_costume_reveal.is_empty():
+			if event.pressed and shop_costume_reveal_confirm_rect.has_point(event.position):
+				_dismiss_shop_costume_reveal()
+				queue_redraw()
+			accept_event()
+			return
+		if shop_skill_info_open:
+			if not event.pressed:
+				_reset_shop_skill_press()
+			elif shop_skill_info_close_rect.has_point(event.position):
+				_close_shop_skill_info()
+				queue_redraw()
+			accept_event()
+			return
 		if event.pressed:
 			if reward_skip_rect.has_point(event.position):
+				_reset_shop_skill_press()
 				_skip_reward()
 				accept_event()
 				queue_redraw()
 				return
 			for index: int in range(option_rects.size()):
 				if option_rects[index].has_point(event.position):
+					if reward_mode == "shop" and index < reward_options.size() and String(reward_options[index].get("action", "")) == "shop_skill":
+						_start_shop_skill_press(index)
+						accept_event()
+						return
 					_apply_reward_option(index)
 					accept_event()
 					queue_redraw()
 					return
+			accept_event()
+			return
+		if shop_skill_press_index >= 0:
+			var pressed_index := shop_skill_press_index
+			var released_on_card := pressed_index < option_rects.size() and option_rects[pressed_index].has_point(event.position)
+			_reset_shop_skill_press()
+			if released_on_card:
+				_apply_reward_option(pressed_index)
+				queue_redraw()
 			accept_event()
 		return
 
@@ -574,6 +615,13 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 
 func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	if reward_mode != "":
+		if shop_skill_info_open or not shop_costume_reveal.is_empty():
+			if hovered_reward_option != -1:
+				hovered_reward_option = -1
+				queue_redraw()
+			return
+		if shop_skill_press_index >= 0 and (shop_skill_press_index >= option_rects.size() or not option_rects[shop_skill_press_index].has_point(event.position)):
+			_reset_shop_skill_press()
 		var next_hover := -1
 		for index: int in range(option_rects.size()):
 			if option_rects[index].has_point(event.position):
@@ -596,6 +644,45 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	drag_distance += abs(delta_y)
 	_set_scroll(scroll_y - delta_y)
 	accept_event()
+
+
+func _start_shop_skill_press(index: int) -> void:
+	shop_skill_press_index = index
+	shop_skill_press_started_msec = Time.get_ticks_msec()
+
+
+func _reset_shop_skill_press() -> void:
+	shop_skill_press_index = -1
+	shop_skill_press_started_msec = 0
+
+
+func _update_shop_skill_hold() -> bool:
+	if shop_skill_press_index < 0 or reward_mode != "shop" or shop_skill_info_open or not shop_costume_reveal.is_empty():
+		return false
+	if shop_skill_press_index >= reward_options.size():
+		_reset_shop_skill_press()
+		return false
+	if Time.get_ticks_msec() - shop_skill_press_started_msec < SHOP_SKILL_INFO_HOLD_MSEC:
+		return false
+	var option: Dictionary = reward_options[shop_skill_press_index]
+	if String(option.get("action", "")) != "shop_skill":
+		_reset_shop_skill_press()
+		return false
+	shop_skill_info_option = option.duplicate(true)
+	shop_skill_info_open = true
+	return true
+
+
+func _close_shop_skill_info() -> void:
+	shop_skill_info_open = false
+	shop_skill_info_option.clear()
+	shop_skill_info_close_rect = Rect2()
+	_reset_shop_skill_press()
+
+
+func _dismiss_shop_costume_reveal() -> void:
+	shop_costume_reveal.clear()
+	shop_costume_reveal_confirm_rect = Rect2()
 
 
 func _set_hovered_node_at(position: Vector2) -> void:
@@ -884,35 +971,62 @@ func _draw_shop_page(font: Font) -> void:
 	draw_string(font, header.position + Vector2(142, 42), "오늘의 물품", HORIZONTAL_ALIGNMENT_LEFT, 200, 15, Color("#9fc1b4"))
 	_draw_gold_purse(Rect2(header.end - Vector2(216, 52), Vector2(190, 38)), font)
 
-	var sidebar := Rect2(page.position + Vector2(28, 112), Vector2(246, page.size.y - 140))
+	var sidebar := Rect2(page.position + Vector2(28, 112), Vector2(170, page.size.y - 140))
 	draw_style_box(_rounded_style(Color("#1c3b43"), Color("#10252e"), 2, 14), sidebar)
-	var portrait := Rect2(sidebar.position + Vector2(22, 22), Vector2(sidebar.size.x - 44, 138))
-	_draw_shopkeeper_bubble(portrait, font)
-	var wallet_label := Rect2(sidebar.position + Vector2(22, 184), Vector2(sidebar.size.x - 44, 82))
+	var face_center := sidebar.position + Vector2(sidebar.size.x * 0.5, 62)
+	draw_circle(face_center, 32, Color("#d9c89c"))
+	draw_circle(face_center + Vector2(-10, -3), 3, Color("#172a35"))
+	draw_circle(face_center + Vector2(10, -3), 3, Color("#172a35"))
+	draw_line(face_center + Vector2(-9, 12), face_center + Vector2(9, 12), Color("#172a35"), 2.0, true)
+	draw_string(font, sidebar.position + Vector2(12, 122), "나들목 상인", HORIZONTAL_ALIGNMENT_CENTER, sidebar.size.x - 24, 15, Color("#9fc1b4"))
+	draw_string(font, sidebar.position + Vector2(12, 154), "잘 골라 봐.", HORIZONTAL_ALIGNMENT_CENTER, sidebar.size.x - 24, 18, Color("#fff2d6"))
+	var wallet_label := Rect2(sidebar.position + Vector2(16, 184), Vector2(sidebar.size.x - 32, 82))
 	draw_style_box(_rounded_style(Color("#f0d38b"), Color("#7e6232"), 2, 10), wallet_label)
 	draw_string(font, wallet_label.position + Vector2(18, 27), "보유 골드", HORIZONTAL_ALIGNMENT_LEFT, wallet_label.size.x - 36, 13, Color("#59431f"))
 	draw_string(font, wallet_label.position + Vector2(18, 64), str(gold), HORIZONTAL_ALIGNMENT_LEFT, wallet_label.size.x - 36, 30, Color("#2b2418"))
 
-	var catalog_x := sidebar.end.x + 22.0
-	var catalog := Rect2(Vector2(catalog_x, sidebar.position.y), Vector2(page.end.x - catalog_x - 28.0, sidebar.size.y))
-	draw_string(font, catalog.position + Vector2(2, 22), "진열 상품", HORIZONTAL_ALIGNMENT_LEFT, catalog.size.x, 18, Color("#24333d"))
-	draw_line(catalog.position + Vector2(104, 16), catalog.position + Vector2(catalog.size.x, 16), Color("#9f8b58"), 1.5, true)
+	var content := Rect2(Vector2(sidebar.end.x + 20.0, sidebar.position.y), Vector2(page.end.x - sidebar.end.x - 48.0, sidebar.size.y))
+	draw_string(font, content.position + Vector2(0, 20), "스킬", HORIZONTAL_ALIGNMENT_LEFT, 90, 18, Color("#24333d"))
+	draw_line(content.position + Vector2(58, 14), content.position + Vector2(content.size.x, 14), Color("#9f8b58"), 1.5, true)
 
-	var grid := Rect2(catalog.position + Vector2(0, 38), Vector2(catalog.size.x, catalog.size.y - 38))
-	var columns := 3
-	var rows: int = maxi(1, ceili(float(reward_options.size()) / float(columns)))
-	var gap := 14.0
-	var card_width := (grid.size.x - gap * float(columns - 1)) / float(columns)
-	var card_height: float = minf(168.0, (grid.size.y - gap * float(rows - 1)) / float(rows))
+	var skill_gap := 10.0
+	var skill_top := content.position.y + 34.0
+	var skill_height := 252.0
+	var skill_width := (content.size.x - skill_gap * 4.0) / 5.0
+	var lower_top := skill_top + skill_height + 30.0
+	var lower_height := content.end.y - lower_top
+	var costume_width := 248.0
+	var relic_gap := 10.0
+	var relic_start_x := content.position.x + costume_width + 22.0
+	var relic_width := (content.end.x - relic_start_x - relic_gap * 2.0) / 3.0
+	var skill_slot := 0
+	var relic_slot := 0
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
-		var column := index % columns
-		var row := index / columns
-		var rect := Rect2(grid.position + Vector2(column * (card_width + gap), row * (card_height + gap)), Vector2(card_width, card_height))
+		var action := String(option.get("action", ""))
+		var rect := Rect2()
+		if action == "shop_skill":
+			rect = Rect2(Vector2(content.position.x + skill_slot * (skill_width + skill_gap), skill_top), Vector2(skill_width, skill_height))
+			skill_slot += 1
+		elif action == "shop_passive":
+			rect = Rect2(Vector2(relic_start_x + relic_slot * (relic_width + relic_gap), lower_top), Vector2(relic_width, lower_height))
+			relic_slot += 1
+		elif action == "shop_costume_gacha":
+			rect = Rect2(Vector2(content.position.x, lower_top), Vector2(costume_width, lower_height))
+		else:
+			continue
 		option_rects.append(rect)
-		_draw_shop_item(option, rect, font, index == hovered_reward_option)
+		if action == "shop_skill":
+			_draw_shop_skill_card(option, rect, font, index == hovered_reward_option)
+		elif action == "shop_passive":
+			_draw_shop_item(option, rect, font, index == hovered_reward_option)
+		else:
+			_draw_shop_costume_box(option, rect, font, index == hovered_reward_option)
 
-	reward_skip_rect = Rect2(sidebar.position + Vector2(22.0, sidebar.size.y - 62.0), Vector2(sidebar.size.x - 44.0, 42))
+	draw_string(font, Vector2(content.position.x, lower_top - 8.0), "코스튬", HORIZONTAL_ALIGNMENT_LEFT, costume_width, 15, Color("#6a537e"))
+	draw_string(font, Vector2(relic_start_x, lower_top - 8.0), "유물", HORIZONTAL_ALIGNMENT_LEFT, content.end.x - relic_start_x, 15, Color("#7a6128"))
+
+	reward_skip_rect = Rect2(sidebar.position + Vector2(16.0, sidebar.size.y - 62.0), Vector2(sidebar.size.x - 32.0, 42))
 	var back_points := PackedVector2Array([
 		reward_skip_rect.position + Vector2(0, 0),
 		reward_skip_rect.position + Vector2(reward_skip_rect.size.x - 12, 0),
@@ -923,6 +1037,114 @@ func _draw_shop_page(font: Font) -> void:
 	draw_colored_polygon(back_points, Color("#c74d3f"))
 	draw_polyline(back_points + PackedVector2Array([back_points[0]]), Color("#76291f"), 2.0, true)
 	draw_string(font, reward_skip_rect.position + Vector2(0, 29), "나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x - 8, 18, Color("#fff7e7"))
+
+	if shop_skill_info_open:
+		_draw_shop_skill_info_popup(font)
+	elif not shop_costume_reveal.is_empty():
+		_draw_shop_costume_reveal(font)
+
+
+func _draw_shop_skill_card(option: Dictionary, rect: Rect2, font: Font, hovered: bool) -> void:
+	var cost := int(option.get("cost", 0))
+	var affordable := gold >= cost
+	var damage_type := String(option.get("damage_type", "보조"))
+	var accent := StudentDatabase.get_damage_type_color(damage_type)
+	var fill := Color("#fffaf0") if affordable else Color("#ded9cf")
+	var border := accent.lightened(0.12) if hovered and affordable else (accent if affordable else Color("#918979"))
+	draw_style_box(_rounded_style(Color(0, 0, 0, 0.20), Color(0, 0, 0, 0), 0, 10), Rect2(rect.position + Vector2(4, 5), rect.size))
+	draw_style_box(_rounded_style(fill, border, 3 if hovered else 2, 10), rect)
+	var type_bar := Rect2(rect.position + Vector2(8, 8), Vector2(rect.size.x - 16, 28))
+	draw_style_box(_rounded_style(Color(accent, 0.90) if affordable else Color("#b9b1a3"), Color(accent.darkened(0.22)) if affordable else Color("#8f8778"), 1, 8), type_bar)
+	draw_string(font, type_bar.position + Vector2(10, 20), damage_type, HORIZONTAL_ALIGNMENT_LEFT, type_bar.size.x - 84, 13, Color.WHITE if affordable else Color("#6e675d"))
+	draw_string(font, type_bar.position + Vector2(type_bar.size.x - 72, 20), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_RIGHT, 62, 12, Color.WHITE if affordable else Color("#6e675d"))
+
+	var icon := String(option.get("icon", "◆"))
+	draw_string(font, rect.position + Vector2(0, 91), icon, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 42, Color(accent, 0.95) if affordable else Color("#8f8778"))
+	draw_string(font, rect.position + Vector2(10, 120), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20, 18, Color("#17253a") if affordable else Color("#6e675d"))
+	var stat_rect := Rect2(rect.position + Vector2(12, 132), Vector2(rect.size.x - 24, 48))
+	_draw_wrapped_stat_text(font, String(option.get("detail", "")), stat_rect, 11, 15.0, Color("#4e6170") if affordable else Color("#80786d"))
+
+	var owner_rect := Rect2(rect.position + Vector2(10, 184), Vector2(rect.size.x - 20, 28))
+	draw_style_box(_rounded_style(Color(accent, 0.10), Color(accent, 0.32), 1, 8), owner_rect)
+	var owner_label := String(option.get("student_name", "학생")) + " · " + String(option.get("costume_name", "기본"))
+	draw_string(font, owner_rect.position + Vector2(6, 19), owner_label, HORIZONTAL_ALIGNMENT_CENTER, owner_rect.size.x - 12, 11, Color("#435260"))
+
+	var price_rect := Rect2(rect.position + Vector2((rect.size.x - 82.0) * 0.5, rect.size.y - 34.0), Vector2(82, 28))
+	draw_style_box(_rounded_style(Color("#f0d38b") if affordable else Color("#e2c5bc"), Color("#8f7640") if affordable else Color("#a85b50"), 2 if not affordable else 1, 12), price_rect)
+	draw_circle(price_rect.position + Vector2(17, 14), 7, Color("#d9a734") if affordable else Color("#a99f8a"))
+	draw_string(font, price_rect.position + Vector2(30, 20), str(cost), HORIZONTAL_ALIGNMENT_LEFT, 42, 14, Color("#453314") if affordable else Color("#6f534d"))
+
+
+func _draw_shop_costume_box(option: Dictionary, rect: Rect2, font: Font, hovered: bool) -> void:
+	var cost := int(option.get("cost", 0))
+	var affordable := gold >= cost
+	var accent := Color("#8f5fb3")
+	var border := accent.lightened(0.16) if hovered and affordable else (accent if affordable else Color("#8f8778"))
+	draw_style_box(_rounded_style(Color(0, 0, 0, 0.20), Color(0, 0, 0, 0), 0, 12), Rect2(rect.position + Vector2(4, 5), rect.size))
+	draw_style_box(_rounded_style(Color("#f8f0ff") if affordable else Color("#ded8df"), border, 3 if hovered else 2, 12), rect)
+	var box_rect := Rect2(rect.position + Vector2(18, 18), Vector2(86, rect.size.y - 36))
+	draw_style_box(_rounded_style(Color("#3b2748"), Color("#c39add"), 3, 10), box_rect)
+	draw_string(font, box_rect.position + Vector2(0, box_rect.size.y * 0.5 + 17), "?", HORIZONTAL_ALIGNMENT_CENTER, box_rect.size.x, 48, Color("#efd7ff"))
+	draw_string(font, rect.position + Vector2(120, 44), "미스터리 박스", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 134, 20, Color("#3f2850"))
+	draw_string(font, rect.position + Vector2(120, 70), "코스튬", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 134, 13, Color("#8f5fb3"))
+	var detail_rect := Rect2(rect.position + Vector2(120, 82), Vector2(rect.size.x - 134, 48))
+	_draw_wrapped_text(font, String(option.get("detail", "미보유 코스튬 1개")), detail_rect, 12, 17.0, Color("#62566a"))
+	var price_rect := Rect2(rect.end - Vector2(104, 48), Vector2(86, 32))
+	draw_style_box(_rounded_style(Color("#f0d38b") if affordable else Color("#e2c5bc"), Color("#8f7640") if affordable else Color("#a85b50"), 2, 13), price_rect)
+	draw_circle(price_rect.position + Vector2(18, 16), 7, Color("#d9a734") if affordable else Color("#a99f8a"))
+	draw_string(font, price_rect.position + Vector2(32, 22), str(cost), HORIZONTAL_ALIGNMENT_LEFT, 42, 15, Color("#453314") if affordable else Color("#6f534d"))
+
+
+func _draw_shop_skill_info_popup(font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.02, 0.03, 0.72))
+	var popup := Rect2((size - Vector2(780, 470)) * 0.5, Vector2(780, 470))
+	draw_style_box(_rounded_style(Color("#f2ead8"), Color("#172a35"), 4, 16), popup)
+	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#b9aa87"), 1, 11), popup.grow(-12))
+	var card_rect := Rect2(popup.position + Vector2(30, 66), Vector2(250, 342))
+	_draw_skill_card(shop_skill_info_option, card_rect, font, "상점")
+	var content_x := card_rect.end.x + 34.0
+	var content_width := popup.end.x - content_x - 34.0
+	draw_string(font, Vector2(content_x, popup.position.y + 58), "스킬 상세", HORIZONTAL_ALIGNMENT_LEFT, content_width, 16, Color("#7a6a50"))
+	draw_string(font, Vector2(content_x, popup.position.y + 100), String(shop_skill_info_option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, content_width, 28, Color("#17253a"))
+	var owner_label := String(shop_skill_info_option.get("student_name", "학생")) + " · " + String(shop_skill_info_option.get("costume_name", "기본"))
+	draw_string(font, Vector2(content_x, popup.position.y + 132), owner_label, HORIZONTAL_ALIGNMENT_LEFT, content_width, 15, Color("#596b78"))
+	draw_line(Vector2(content_x, popup.position.y + 152), Vector2(content_x + content_width, popup.position.y + 152), Color("#c8b88f"), 1.5, true)
+	var description_rect := Rect2(Vector2(content_x, popup.position.y + 176), Vector2(content_width, 104))
+	_draw_wrapped_text(font, String(shop_skill_info_option.get("description", shop_skill_info_option.get("shop_detail", ""))), description_rect, 16, 24.0, Color("#344553"))
+	var stat_panel := Rect2(Vector2(content_x, popup.position.y + 294), Vector2(content_width, 66))
+	draw_style_box(_rounded_style(Color("#e9e2d1"), Color("#c8b88f"), 1, 9), stat_panel)
+	_draw_wrapped_stat_text(font, String(shop_skill_info_option.get("detail", "")), stat_panel.grow(-14), 14, 19.0, Color("#31495d"))
+	shop_skill_info_close_rect = Rect2(Vector2(content_x + content_width - 138, popup.end.y - 62), Vector2(138, 38))
+	draw_style_box(_rounded_style(Color("#dff0ff"), Color("#24466e"), 2, 10), shop_skill_info_close_rect)
+	draw_string(font, shop_skill_info_close_rect.position + Vector2(0, 26), "확인", HORIZONTAL_ALIGNMENT_CENTER, shop_skill_info_close_rect.size.x, 17, Color("#17253a"))
+
+
+func _draw_shop_costume_reveal(font: Font) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.02, 0.03, 0.76))
+	var popup := Rect2((size - Vector2(700, 470)) * 0.5, Vector2(700, 470))
+	draw_style_box(_rounded_style(Color("#efe4f4"), Color("#523565"), 4, 18), popup)
+	draw_style_box(_rounded_style(Color("#fff9ff"), Color("#b998c7"), 1, 12), popup.grow(-12))
+	var portrait_rect := Rect2(popup.position + Vector2(30, 30), Vector2(250, 350))
+	draw_style_box(_rounded_style(Color("#e3d5e8"), Color("#8f5fb3"), 2, 12), portrait_rect)
+	var texture_value: Variant = shop_costume_reveal.get("texture")
+	if texture_value is Texture2D:
+		var texture := texture_value as Texture2D
+		var source_region: Rect2 = shop_costume_reveal.get("region", Rect2(Vector2.ZERO, texture.get_size()))
+		draw_texture_rect_region(texture, portrait_rect.grow(-8), source_region)
+	else:
+		draw_string(font, portrait_rect.position + Vector2(0, 205), "?", HORIZONTAL_ALIGNMENT_CENTER, portrait_rect.size.x, 84, Color("#8f5fb3"))
+	var content_x := portrait_rect.end.x + 38.0
+	var content_width := popup.end.x - content_x - 34.0
+	draw_string(font, Vector2(content_x, popup.position.y + 72), "코스튬 획득", HORIZONTAL_ALIGNMENT_LEFT, content_width, 18, Color("#8f5fb3"))
+	draw_string(font, Vector2(content_x, popup.position.y + 122), String(shop_costume_reveal.get("name", "새 코스튬")), HORIZONTAL_ALIGNMENT_LEFT, content_width, 32, Color("#302038"))
+	var student_label := String(shop_costume_reveal.get("student_name", "학생")) + " · " + String(shop_costume_reveal.get("rarity", ""))
+	draw_string(font, Vector2(content_x, popup.position.y + 154), student_label, HORIZONTAL_ALIGNMENT_LEFT, content_width, 15, Color("#6e5876"))
+	draw_line(Vector2(content_x, popup.position.y + 176), Vector2(content_x + content_width, popup.position.y + 176), Color("#c6aacd"), 1.5, true)
+	var description_rect := Rect2(Vector2(content_x, popup.position.y + 204), Vector2(content_width, 116))
+	_draw_wrapped_text(font, String(shop_costume_reveal.get("description", "새로운 코스튬을 획득했습니다.")), description_rect, 16, 24.0, Color("#493c50"))
+	shop_costume_reveal_confirm_rect = Rect2(Vector2(content_x, popup.end.y - 76), Vector2(content_width, 44))
+	draw_style_box(_rounded_style(Color("#8f5fb3"), Color("#523565"), 2, 11), shop_costume_reveal_confirm_rect)
+	draw_string(font, shop_costume_reveal_confirm_rect.position + Vector2(0, 30), "확인", HORIZONTAL_ALIGNMENT_CENTER, shop_costume_reveal_confirm_rect.size.x, 19, Color.WHITE)
 
 
 func _draw_treasure_reward_popup(font: Font) -> void:
@@ -1186,19 +1408,6 @@ func _draw_gold_purse(rect: Rect2, font: Font) -> void:
 	draw_circle(rect.position + Vector2(23, rect.size.y * 0.5), 11, Color("#d9a734"))
 	draw_arc(rect.position + Vector2(23, rect.size.y * 0.5), 8, 0.0, TAU, 28, Color("#fff0b5"), 2.0, true)
 	draw_string(font, rect.position + Vector2(44, 23), str(gold), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 54, 18, Color("#453314"))
-
-
-func _draw_shopkeeper_bubble(rect: Rect2, font: Font) -> void:
-	draw_style_box(_rounded_style(Color("#102a32"), Color("#49636a"), 1, 12), rect)
-	var face_center := rect.position + Vector2(42, 48)
-	draw_circle(face_center, 24, Color("#d9c89c"))
-	draw_circle(face_center + Vector2(-8, -2), 2.5, Color("#172a35"))
-	draw_circle(face_center + Vector2(8, -2), 2.5, Color("#172a35"))
-	draw_line(face_center + Vector2(-7, 9), face_center + Vector2(7, 9), Color("#172a35"), 2.0, true)
-	draw_string(font, rect.position + Vector2(78, 40), "나들목 상인", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 94, 15, Color("#9fc1b4"))
-	draw_string(font, rect.position + Vector2(78, 70), "천천히 봐.", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 94, 20, Color("#fff2d6"))
-	draw_line(rect.position + Vector2(18, rect.size.y - 34), rect.end - Vector2(18, 34), Color("#37525a"), 1.0, true)
-	draw_string(font, rect.position + Vector2(18, rect.size.y - 13), "교환 후 환불 불가", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 36, 11, Color("#78969b"))
 
 
 func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font, hovered: bool = false) -> void:
@@ -1874,6 +2083,8 @@ func _cancel_reward() -> void:
 	suspended_skill_options.clear()
 	suspended_shop_options.clear()
 	pending_shop_skill_index = -1
+	_close_shop_skill_info()
+	_dismiss_shop_costume_reveal()
 	level_up_entries.clear()
 	pending_reward_summary = ""
 
@@ -1969,6 +2180,8 @@ func _open_shop(floor: int) -> void:
 	suspended_skill_options.clear()
 	suspended_shop_options.clear()
 	pending_shop_skill_index = -1
+	_close_shop_skill_info()
+	_dismiss_shop_costume_reveal()
 	reward_options = _shop_options(floor)
 	field_message = "상점"
 	if reward_options.is_empty():
@@ -2062,6 +2275,9 @@ func _apply_shop_option(index: int) -> void:
 			else:
 				_add_owned_ayoung_costume(String(costume.get("id", "")))
 				field_message = "코스튬 뽑기 · " + String(costume.get("name", ""))
+				shop_costume_reveal = costume.duplicate(true)
+				shop_costume_reveal["student_id"] = ROOT_STUDENT_ID
+				shop_costume_reveal["student_name"] = String(StudentDatabase.get_student_by_id(ROOT_STUDENT_ID).get("name", "고아영"))
 		_:
 			return
 	reward_options.remove_at(index)
@@ -2139,25 +2355,24 @@ func _treasure_reward_options(floor: int) -> Array[Dictionary]:
 
 func _shop_options(floor: int) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
-	options.append({
-		"name": "완전 회복",
-		"detail": "전원 HP 완전 회복",
-		"shop_detail": "전투로 깎인 체력을 모두 회복합니다.",
-		"action": "shop_heal",
-		"cost": 14 + floor,
-		"section": "기본 상품"
-	})
 	var shop_costume_ids := owned_costume_ids_go_ayoung.duplicate()
 	var shop_skills := _skill_reward_options(floor, 5, shop_costume_ids)
+	var root_student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
+	var student_name := String(root_student.get("name", "고아영"))
 	for skill: Dictionary in shop_skills:
 		var skill_option := skill.duplicate(true)
+		var costume_id := String(skill_option.get("costume_id", equipped_costume_id_go_ayoung))
+		var costume := StudentDatabase.get_costume_by_id(ROOT_STUDENT_ID, costume_id)
 		skill_option["action"] = "shop_skill"
 		skill_option["cost"] = _shop_skill_cost(skill_option, floor)
 		skill_option["section"] = StudentDatabase.skill_rarity(skill_option)
 		skill_option["shop_detail"] = String(skill_option.get("description", ""))
 		skill_option["detail"] = _skill_card_stat_text(skill_option)
+		skill_option["student_id"] = ROOT_STUDENT_ID
+		skill_option["student_name"] = student_name
+		skill_option["costume_name"] = String(costume.get("name", "기본"))
 		options.append(skill_option)
-	var passive_options := _limit_reward_options(_passive_reward_options(floor + 1), 2)
+	var passive_options := _limit_reward_options(_passive_reward_options(floor + 1), 3)
 	for passive: Dictionary in passive_options:
 		passive["action"] = "shop_passive"
 		passive["cost"] = 42 + floor * 2

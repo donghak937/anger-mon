@@ -247,11 +247,26 @@ func _run() -> void:
 	if route_map.has_method("_shop_options"):
 		var starting_shop_options: Array = route_map.call("_shop_options", 1)
 		var starting_shop_skill_count := 0
+		var starting_shop_passive_count := 0
+		var starting_shop_costume_count := 0
 		for starting_shop_option: Dictionary in starting_shop_options:
-			if String(starting_shop_option.get("action", "")) == "shop_skill":
-				starting_shop_skill_count += 1
+			match String(starting_shop_option.get("action", "")):
+				"shop_skill":
+					starting_shop_skill_count += 1
+					if String(starting_shop_option.get("student_name", "")) == "" or String(starting_shop_option.get("costume_name", "")) == "":
+						push_error("ProgressionMap shop skill has no student or costume label")
+						quit(1)
+						return
+				"shop_passive":
+					starting_shop_passive_count += 1
+				"shop_costume_gacha":
+					starting_shop_costume_count += 1
 		if starting_shop_skill_count != 5:
 			push_error("ProgressionMap starting shop did not stock five skills: " + str(starting_shop_skill_count))
+			quit(1)
+			return
+		if starting_shop_options.size() != 9 or starting_shop_passive_count != 3 or starting_shop_costume_count != 1:
+			push_error("ProgressionMap starting shop stock layout is not five skills, three relics, and one costume box")
 			quit(1)
 			return
 
@@ -322,6 +337,12 @@ func _run() -> void:
 					push_error("ProgressionMap left the shop after costume gacha")
 					quit(1)
 					return
+				var reveal_costume: Dictionary = route_map.get("shop_costume_reveal")
+				if reveal_costume.is_empty() or String(reveal_costume.get("name", "")) == "" or String(reveal_costume.get("student_name", "")) == "":
+					push_error("ProgressionMap costume gacha did not expose its result")
+					quit(1)
+					return
+				route_map.call("_dismiss_shop_costume_reveal")
 				route_map.call("_skip_reward")
 				await process_frame
 		if route_map.has_method("owned_costume_ids_for_tests"):
@@ -434,7 +455,7 @@ func _run() -> void:
 			return
 
 	if route_map.has_method("gold_for_tests") and route_map.has_method("add_gold_for_tests") and route_map.has_method("force_shop_for_tests"):
-		route_map.call("add_gold_for_tests", 100)
+		route_map.call("add_gold_for_tests", 300)
 		var gold_before_shop := int(route_map.call("gold_for_tests"))
 		route_map.call("force_shop_for_tests")
 		await process_frame
@@ -452,10 +473,31 @@ func _run() -> void:
 			quit(1)
 			return
 		if route_map.has_method("apply_reward_option_for_tests"):
-			route_map.call("apply_reward_option_for_tests", 0)
+			route_map.call("_start_shop_skill_press", 0)
+			route_map.set("shop_skill_press_started_msec", Time.get_ticks_msec() - 600)
+			if not bool(route_map.call("_update_shop_skill_hold")) or not bool(route_map.get("shop_skill_info_open")):
+				push_error("ProgressionMap shop skill hold did not open details")
+				quit(1)
+				return
+			var held_skill: Dictionary = route_map.get("shop_skill_info_option")
+			if String(held_skill.get("student_name", "")) == "" or String(held_skill.get("costume_name", "")) == "":
+				push_error("ProgressionMap shop skill details lost student or costume ownership")
+				quit(1)
+				return
+			route_map.call("_close_shop_skill_info")
+			var shop_passive_index := -1
+			for option_index: int in range(shop_option_count):
+				if String(route_map.call("reward_option_action_for_tests", option_index)) == "shop_passive":
+					shop_passive_index = option_index
+					break
+			if shop_passive_index < 0:
+				push_error("ProgressionMap shop did not stock relics")
+				quit(1)
+				return
+			route_map.call("apply_reward_option_for_tests", shop_passive_index)
 			await process_frame
 			if int(route_map.call("gold_for_tests")) >= gold_before_shop:
-				push_error("ProgressionMap shop did not spend gold")
+				push_error("ProgressionMap shop relic purchase did not spend gold")
 				quit(1)
 				return
 			if String(route_map.call("reward_mode_for_tests")) != "shop" or int(route_map.call("reward_option_count_for_tests")) != shop_option_count - 1:
