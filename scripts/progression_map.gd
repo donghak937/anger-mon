@@ -101,6 +101,7 @@ var battle_win_count := 0
 
 var node_rects: Dictionary = {}
 var option_rects: Array[Rect2] = []
+var hovered_reward_option := -1
 var reward_skip_rect := Rect2()
 var pending_node_id := ""
 var reward_mode := ""
@@ -571,7 +572,17 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 
 
 func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
-	if reward_mode != "" or run_completed:
+	if reward_mode != "":
+		var next_hover := -1
+		for index: int in range(option_rects.size()):
+			if option_rects[index].has_point(event.position):
+				next_hover = index
+				break
+		if next_hover != hovered_reward_option:
+			hovered_reward_option = next_hover
+			queue_redraw()
+		return
+	if run_completed:
 		if hovered_node_id != "":
 			hovered_node_id = ""
 			queue_redraw()
@@ -862,62 +873,55 @@ func _reward_popup_subtitle() -> String:
 
 
 func _draw_shop_page(font: Font) -> void:
-	var page_size := Vector2(min(size.x - 70.0, 1080.0), min(size.y - 64.0, 650.0))
+	var page_size := Vector2(min(size.x - 80.0, 1240.0), min(size.y - 60.0, 700.0))
 	var page := Rect2((size - page_size) * 0.5, page_size)
 	_draw_shop_cloth(page, font)
 
-	var header := Rect2(page.position + Vector2(34, 22), Vector2(page.size.x - 68, 62))
-	draw_style_box(_rounded_style(Color("#1d3442"), Color("#0f1c24"), 2, 8), header)
-	draw_string(font, header.position + Vector2(22, 42), "상점", HORIZONTAL_ALIGNMENT_LEFT, 190, 29, Color("#fff6dd"))
-	draw_string(font, header.position + Vector2(124, 40), "필요한 것만 챙기고 바로 다음 경로로 이동합니다.", HORIZONTAL_ALIGNMENT_LEFT, header.size.x - 360, 15, Color("#cddfd9"))
-	_draw_gold_purse(Rect2(header.end - Vector2(206, 48), Vector2(176, 34)), font)
+	var header := Rect2(page.position + Vector2(28, 24), Vector2(page.size.x - 56, 70))
+	draw_style_box(_rounded_style(Color("#172a35"), Color("#0b1820"), 2, 10), header)
+	draw_string(font, header.position + Vector2(24, 45), "상점", HORIZONTAL_ALIGNMENT_LEFT, 180, 30, Color("#fff4d4"))
+	draw_string(font, header.position + Vector2(142, 42), "오늘의 물품", HORIZONTAL_ALIGNMENT_LEFT, 200, 15, Color("#9fc1b4"))
+	_draw_gold_purse(Rect2(header.end - Vector2(216, 52), Vector2(190, 38)), font)
 
-	var bubble := Rect2(page.position + Vector2(34, 114), Vector2(186, 104))
-	_draw_shopkeeper_bubble(bubble, font)
+	var sidebar := Rect2(page.position + Vector2(28, 112), Vector2(246, page.size.y - 140))
+	draw_style_box(_rounded_style(Color("#1c3b43"), Color("#10252e"), 2, 14), sidebar)
+	var portrait := Rect2(sidebar.position + Vector2(22, 22), Vector2(sidebar.size.x - 44, 138))
+	_draw_shopkeeper_bubble(portrait, font)
+	var wallet_label := Rect2(sidebar.position + Vector2(22, 184), Vector2(sidebar.size.x - 44, 82))
+	draw_style_box(_rounded_style(Color("#f0d38b"), Color("#7e6232"), 2, 10), wallet_label)
+	draw_string(font, wallet_label.position + Vector2(18, 27), "보유 골드", HORIZONTAL_ALIGNMENT_LEFT, wallet_label.size.x - 36, 13, Color("#59431f"))
+	draw_string(font, wallet_label.position + Vector2(18, 64), str(gold), HORIZONTAL_ALIGNMENT_LEFT, wallet_label.size.x - 36, 30, Color("#2b2418"))
 
-	var grid := Rect2(page.position + Vector2(244, 112), Vector2(page.size.x - 282, page.size.y - 190))
-	var columns := 3 if page.size.x >= 920.0 else 2
-	var gap := 12.0
-	var card_width := (grid.size.x - gap) / float(columns)
-	if columns == 3:
-		card_width = (grid.size.x - gap * 2.0) / 3.0
-	var card_height := 104.0 if columns == 3 else 96.0
-	var heading_height := 22.0
-	var current_section := ""
-	var column := 0
-	var y := grid.position.y
+	var catalog_x := sidebar.end.x + 22.0
+	var catalog := Rect2(Vector2(catalog_x, sidebar.position.y), Vector2(page.end.x - catalog_x - 28.0, sidebar.size.y))
+	draw_string(font, catalog.position + Vector2(2, 22), "진열 상품", HORIZONTAL_ALIGNMENT_LEFT, catalog.size.x, 18, Color("#24333d"))
+	draw_line(catalog.position + Vector2(104, 16), catalog.position + Vector2(catalog.size.x, 16), Color("#9f8b58"), 1.5, true)
+
+	var grid := Rect2(catalog.position + Vector2(0, 38), Vector2(catalog.size.x, catalog.size.y - 38))
+	var columns := 2
+	var rows: int = maxi(1, ceili(float(reward_options.size()) / float(columns)))
+	var gap := 14.0
+	var card_width := (grid.size.x - gap) / 2.0
+	var card_height: float = minf(168.0, (grid.size.y - gap * float(rows - 1)) / float(rows))
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
-		var section := _shop_item_section_label(option)
-		if section != current_section:
-			if current_section != "":
-				if column != 0:
-					y += card_height + gap
-				y += 4.0
-			current_section = section
-			column = 0
-			_draw_shop_section_heading(Rect2(grid.position.x, y, grid.size.x, heading_height), section, font)
-			y += heading_height + 6.0
-		var rect := Rect2(grid.position + Vector2(column * (card_width + gap), y - grid.position.y), Vector2(card_width, card_height))
+		var column := index % columns
+		var row := index / columns
+		var rect := Rect2(grid.position + Vector2(column * (card_width + gap), row * (card_height + gap)), Vector2(card_width, card_height))
 		option_rects.append(rect)
-		_draw_shop_item(option, rect, font)
-		column += 1
-		if column >= columns:
-			column = 0
-			y += card_height + gap
+		_draw_shop_item(option, rect, font, index == hovered_reward_option)
 
-	reward_skip_rect = Rect2(page.position + Vector2(34.0, page.size.y - 66.0), Vector2(154, 42))
+	reward_skip_rect = Rect2(sidebar.position + Vector2(22.0, sidebar.size.y - 62.0), Vector2(sidebar.size.x - 44.0, 42))
 	var back_points := PackedVector2Array([
 		reward_skip_rect.position + Vector2(0, 0),
-		reward_skip_rect.position + Vector2(reward_skip_rect.size.x, 0),
-		reward_skip_rect.position + Vector2(reward_skip_rect.size.x - 18, reward_skip_rect.size.y * 0.5),
-		reward_skip_rect.position + Vector2(reward_skip_rect.size.x, reward_skip_rect.size.y),
+		reward_skip_rect.position + Vector2(reward_skip_rect.size.x - 12, 0),
+		reward_skip_rect.position + Vector2(reward_skip_rect.size.x, reward_skip_rect.size.y * 0.5),
+		reward_skip_rect.position + Vector2(reward_skip_rect.size.x - 12, reward_skip_rect.size.y),
 		reward_skip_rect.position + Vector2(0, reward_skip_rect.size.y),
-		reward_skip_rect.position + Vector2(14, reward_skip_rect.size.y * 0.5)
 	])
-	draw_colored_polygon(back_points, Color("#b94436"))
-	draw_polyline(back_points + PackedVector2Array([back_points[0]]), Color("#6d251f"), 2.0, true)
-	draw_string(font, reward_skip_rect.position + Vector2(10, 29), "← 나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x - 18, 18, Color("#fff7e7"))
+	draw_colored_polygon(back_points, Color("#c74d3f"))
+	draw_polyline(back_points + PackedVector2Array([back_points[0]]), Color("#76291f"), 2.0, true)
+	draw_string(font, reward_skip_rect.position + Vector2(0, 29), "나가기", HORIZONTAL_ALIGNMENT_CENTER, reward_skip_rect.size.x - 8, 18, Color("#fff7e7"))
 
 
 func _draw_treasure_reward_popup(font: Font) -> void:
@@ -1037,31 +1041,42 @@ func _draw_treasure_skip_button(rect: Rect2, font: Font) -> void:
 
 
 func _draw_mystery_event_popup(font: Font) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#061019"))
-	var page := Rect2(Vector2(36, 32), size - Vector2(72, 64))
-	draw_style_box(_rounded_style(Color("#10222b"), Color("#7896a0"), 3, 18), page)
-	draw_style_box(_rounded_style(Color("#0c1a22"), Color("#2d4d59"), 1, 13), page.grow(-16))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.025, 0.035, 0.78))
+	var page_size := Vector2(min(size.x - 96.0, 1280.0), min(size.y - 80.0, 700.0))
+	var page := Rect2((size - page_size) * 0.5, page_size)
+	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.32), Color(0, 0, 0, 0), 0, 20), page.grow(12))
+	draw_style_box(_rounded_style(Color("#112832"), Color("#91abb0"), 3, 16), page)
+	draw_style_box(_rounded_style(Color("#0b1c24"), Color("#34515b"), 1, 11), page.grow(-12))
 
-	var scene_width: float = min(390.0, page.size.x * 0.36)
-	var scene_rect := Rect2(page.position + Vector2(42, 70), Vector2(scene_width, page.size.y - 116))
+	var scene_width: float = min(420.0, page.size.x * 0.36)
+	var scene_rect := Rect2(page.position + Vector2(30, 30), Vector2(scene_width, page.size.y - 60))
 	_draw_mystery_scene(scene_rect, pending_mystery_scene, font)
 
-	var content_x := scene_rect.end.x + 48.0
-	var content_width := page.end.x - content_x - 46.0
-	var title_rect := Rect2(Vector2(content_x, page.position.y + 54), Vector2(content_width, 42))
-	draw_string(font, title_rect.position, pending_mystery_title if pending_mystery_title != "" else "미지", HORIZONTAL_ALIGNMENT_CENTER, title_rect.size.x, 32, Color("#f2d46b"))
-	var body_rect := Rect2(Vector2(content_x + 18, page.position.y + 126), Vector2(content_width - 36, 134))
-	_draw_wrapped_text(font, pending_mystery_body, body_rect, 18, 28.0, Color("#f7efe1"))
+	var content_x := scene_rect.end.x + 36.0
+	var content_width := page.end.x - content_x - 34.0
+	var event_tag := Rect2(Vector2(content_x, page.position.y + 32), Vector2(126, 28))
+	draw_style_box(_rounded_style(Color("#d8bd5b"), Color("#806c2a"), 1, 12), event_tag)
+	draw_string(font, event_tag.position + Vector2(0, 20), "미지의 사건", HORIZONTAL_ALIGNMENT_CENTER, event_tag.size.x, 13, Color("#17242a"))
+	var title_rect := Rect2(Vector2(content_x + 146, page.position.y + 58), Vector2(content_width - 146, 38))
+	draw_string(font, title_rect.position, pending_mystery_title if pending_mystery_title != "" else "미지", HORIZONTAL_ALIGNMENT_LEFT, title_rect.size.x, 32, Color("#f5d66f"))
+	draw_line(Vector2(content_x, page.position.y + 94), Vector2(content_x + content_width, page.position.y + 94), Color("#42636b"), 1.5, true)
 
-	var option_top := page.position.y + 318.0
+	var body_panel := Rect2(Vector2(content_x, page.position.y + 116), Vector2(content_width, 150))
+	draw_style_box(_rounded_style(Color("#17323b"), Color("#31535d"), 1, 10), body_panel)
+	draw_string(font, body_panel.position + Vector2(22, 30), "상황", HORIZONTAL_ALIGNMENT_LEFT, body_panel.size.x - 44, 13, Color("#8eb4ba"))
+	var body_rect := Rect2(body_panel.position + Vector2(22, 48), body_panel.size - Vector2(44, 62))
+	_draw_wrapped_text(font, pending_mystery_body, body_rect, 17, 27.0, Color("#f4eee0"))
+
+	draw_string(font, Vector2(content_x, page.position.y + 310), "어떻게 할까?", HORIZONTAL_ALIGNMENT_LEFT, content_width, 17, Color("#a7c5c7"))
+	var option_top := page.position.y + 336.0
 	var option_width := content_width
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
-		var rect := Rect2(Vector2(content_x, option_top + index * 82.0), Vector2(option_width, 64.0))
-		if rect.end.y > page.end.y - 28.0:
+		var rect := Rect2(Vector2(content_x, option_top + index * 96.0), Vector2(option_width, 78.0))
+		if rect.end.y > page.end.y - 24.0:
 			continue
 		option_rects.append(rect)
-		_draw_mystery_option_card(option, rect, font)
+		_draw_mystery_option_card(option, rect, font, index, index == hovered_reward_option)
 
 
 func _draw_mystery_scene(rect: Rect2, scene: String, font: Font) -> void:
@@ -1115,55 +1130,54 @@ func _draw_mystery_chest(rect: Rect2) -> void:
 	draw_circle(chest.position + Vector2(chest.size.x * 0.5, 52), 6, Color("#10151b"))
 
 
-func _draw_mystery_option_card(option: Dictionary, rect: Rect2, font: Font) -> void:
-	var points := PackedVector2Array([
-		rect.position + Vector2(20, 0),
-		rect.end - Vector2(20, rect.size.y),
-		rect.end - Vector2(0, rect.size.y * 0.5),
-		rect.end - Vector2(20, 0),
-		rect.position + Vector2(20, rect.size.y),
-		rect.position + Vector2(0, rect.size.y * 0.5)
-	])
-	draw_colored_polygon(points, Color("#234b53"))
-	draw_polyline(points + PackedVector2Array([points[0]]), Color("#6fa4ad"), 2.5, true)
-	draw_string(font, rect.position + Vector2(34, 26), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 68, 18, Color("#ffe07a"))
-	draw_string(font, rect.position + Vector2(34, 49), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 68, 14, Color("#fff2d8"))
+func _draw_mystery_option_card(option: Dictionary, rect: Rect2, font: Font, index: int, hovered: bool = false) -> void:
+	var accent := _mystery_option_accent(String(option.get("action", "")))
+	var fill := Color("#244b53") if hovered else Color("#183740")
+	var border := accent.lightened(0.18) if hovered else Color("#527882")
+	draw_style_box(_rounded_style(Color(0, 0, 0, 0.22), Color(0, 0, 0, 0), 0, 10), Rect2(rect.position + Vector2(3, 4), rect.size))
+	draw_style_box(_rounded_style(fill, border, 2 if hovered else 1, 9), rect)
+	var number_rect := Rect2(rect.position + Vector2(12, 12), Vector2(52, rect.size.y - 24))
+	draw_style_box(_rounded_style(Color(accent, 0.92), Color(accent.lightened(0.25), 0.75), 1, 8), number_rect)
+	draw_string(font, number_rect.position + Vector2(0, 35), str(index + 1), HORIZONTAL_ALIGNMENT_CENTER, number_rect.size.x, 22, Color("#12232a"))
+	draw_string(font, rect.position + Vector2(82, 31), String(option.get("name", "선택")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 126, 19, Color("#ffe07a"))
+	draw_string(font, rect.position + Vector2(82, 57), String(option.get("detail", "")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 126, 14, Color("#f3ead7"))
+	draw_string(font, rect.end - Vector2(40, 27), "›", HORIZONTAL_ALIGNMENT_CENTER, 24, 27, accent.lightened(0.25))
 
 
-func _draw_shop_section_heading(rect: Rect2, label: String, font: Font) -> void:
-	draw_style_box(_rounded_style(Color(0.12, 0.22, 0.26, 0.72), Color("#d6c37f"), 1, 8), rect)
-	draw_string(font, rect.position + Vector2(14, 16), label, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 28, 13, Color("#fff6dd"))
-	draw_line(rect.position + Vector2(128, rect.size.y * 0.5), rect.end - Vector2(12, rect.size.y * 0.5), Color(0.95, 0.87, 0.58, 0.36), 1.0, true)
+func _mystery_option_accent(action: String) -> Color:
+	match action:
+		"mystery_enemy":
+			return Color("#d76b62")
+		"mystery_treasure", "skill":
+			return Color("#e0bd55")
+		"mystery_shop":
+			return Color("#6db59c")
+		"skip":
+			return Color("#8ca2aa")
+		_:
+			return Color("#72aeba")
 
 
 func _draw_shop_cloth(page: Rect2, font: Font) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.016, 0.35))
-	var shadow := page.grow(14)
-	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.26), Color(0, 0, 0, 0), 0, 18), shadow)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.018, 0.022, 0.62))
+	var shadow := page.grow(12)
+	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.34), Color(0, 0, 0, 0), 0, 18), shadow)
 	var cloth_points := PackedVector2Array([
-		page.position + Vector2(26, 0),
-		page.position + Vector2(page.size.x - 34, 0),
-		page.position + Vector2(page.size.x, 34),
-		page.position + Vector2(page.size.x - 18, page.size.y - 18),
-		page.position + Vector2(page.size.x - 58, page.size.y),
-		page.position + Vector2(42, page.size.y - 4),
-		page.position + Vector2(0, page.size.y - 38),
-		page.position + Vector2(10, 42)
+		page.position + Vector2(18, 0),
+		page.position + Vector2(page.size.x - 24, 0),
+		page.position + Vector2(page.size.x, 24),
+		page.position + Vector2(page.size.x - 8, page.size.y - 18),
+		page.position + Vector2(page.size.x - 34, page.size.y),
+		page.position + Vector2(30, page.size.y - 2),
+		page.position + Vector2(0, page.size.y - 28),
+		page.position + Vector2(6, 28)
 	])
-	draw_colored_polygon(cloth_points, Color("#6c9c88"))
-	draw_polyline(cloth_points + PackedVector2Array([cloth_points[0]]), Color("#213740"), 5.0, true)
-	draw_polyline(cloth_points + PackedVector2Array([cloth_points[0]]), Color("#c6b270"), 1.5, true)
-
-	var pattern_rect := page.grow(-42)
-	for row: int in range(8):
-		for column: int in range(10):
-			var center := pattern_rect.position + Vector2(48 + column * 92, 86 + row * 62)
-			if not pattern_rect.has_point(center):
-				continue
-			var color := Color(0.86, 0.79, 0.33, 0.28)
-			draw_line(center + Vector2(-14, 9), center + Vector2(0, -7), color, 4.0, true)
-			draw_line(center + Vector2(14, 9), center + Vector2(0, -7), color, 4.0, true)
-	draw_string(font, page.position + Vector2(page.size.x - 124, page.size.y - 26), "나들목 상점", HORIZONTAL_ALIGNMENT_RIGHT, 100, 12, Color(0.11, 0.20, 0.23, 0.45))
+	draw_colored_polygon(cloth_points, Color("#d8cfb9"))
+	draw_polyline(cloth_points + PackedVector2Array([cloth_points[0]]), Color("#172a35"), 5.0, true)
+	draw_polyline(cloth_points + PackedVector2Array([cloth_points[0]]), Color("#b89e58"), 1.5, true)
+	draw_style_box(_rounded_style(Color("#ebe4d2"), Color("#b7aa8c"), 1, 10), page.grow(-14))
+	draw_line(page.position + Vector2(294, 108), page.position + Vector2(294, page.size.y - 28), Color("#b3a384"), 1.5, true)
+	draw_string(font, page.position + Vector2(page.size.x - 132, page.size.y - 18), "나들목 상점", HORIZONTAL_ALIGNMENT_RIGHT, 108, 11, Color(0.13, 0.20, 0.23, 0.48))
 
 
 func _draw_gold_purse(rect: Rect2, font: Font) -> void:
@@ -1174,51 +1188,52 @@ func _draw_gold_purse(rect: Rect2, font: Font) -> void:
 
 
 func _draw_shopkeeper_bubble(rect: Rect2, font: Font) -> void:
-	draw_style_box(_rounded_style(Color("#203e49"), Color("#17262d"), 2, 22), rect)
-	var tail := PackedVector2Array([
-		rect.position + Vector2(rect.size.x - 18, rect.size.y - 18),
-		rect.position + Vector2(rect.size.x + 26, rect.size.y - 4),
-		rect.position + Vector2(rect.size.x - 8, rect.size.y - 42)
-	])
-	draw_colored_polygon(tail, Color("#203e49"))
-	draw_string(font, rect.position + Vector2(18, 38), "돈이 더", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36, 21, Color("#f2ead3"))
-	draw_string(font, rect.position + Vector2(18, 68), "필요한 것 같군요.", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 36, 18, Color("#f2ead3"))
+	draw_style_box(_rounded_style(Color("#102a32"), Color("#49636a"), 1, 12), rect)
+	var face_center := rect.position + Vector2(42, 48)
+	draw_circle(face_center, 24, Color("#d9c89c"))
+	draw_circle(face_center + Vector2(-8, -2), 2.5, Color("#172a35"))
+	draw_circle(face_center + Vector2(8, -2), 2.5, Color("#172a35"))
+	draw_line(face_center + Vector2(-7, 9), face_center + Vector2(7, 9), Color("#172a35"), 2.0, true)
+	draw_string(font, rect.position + Vector2(78, 40), "나들목 상인", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 94, 15, Color("#9fc1b4"))
+	draw_string(font, rect.position + Vector2(78, 70), "천천히 봐.", HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 94, 20, Color("#fff2d6"))
+	draw_line(rect.position + Vector2(18, rect.size.y - 34), rect.end - Vector2(18, 34), Color("#37525a"), 1.0, true)
+	draw_string(font, rect.position + Vector2(18, rect.size.y - 13), "교환 후 환불 불가", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 36, 11, Color("#78969b"))
 
 
-func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font) -> void:
+func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font, hovered: bool = false) -> void:
 	var cost := int(option.get("cost", 0))
 	var affordable := cost <= gold
 	var action := String(option.get("action", ""))
 	var palette := _shop_item_palette(action)
 	var accent: Color = palette["accent"]
-	var fill := Color("#fff7df") if affordable else Color("#ddd6ca")
-	var border := accent if affordable else Color("#817769")
-	var title_color := Color("#17253a") if affordable else Color("#817769")
-	var detail_color := Color("#52616f") if affordable else Color("#8e8474")
-	var compact := rect.size.y < 140.0
+	var fill := Color("#fffaf0") if affordable else Color("#e1ddd3")
+	if hovered and affordable:
+		fill = Color("#ffffff")
+	var border := accent.lightened(0.10) if hovered and affordable else (accent if affordable else Color("#968d7d"))
+	var title_color := Color("#17253a") if affordable else Color("#6f685d")
+	var detail_color := Color("#52616f") if affordable else Color("#81796d")
 	draw_style_box(_rounded_style(Color(0.0, 0.0, 0.0, 0.16), Color(0, 0, 0, 0), 0, 10), Rect2(rect.position + Vector2(4, 5), rect.size))
-	draw_style_box(_rounded_style(fill, border, 2, 10), rect)
-	var art_height := 38.0 if compact else 54.0
-	var art_rect := Rect2(rect.position + Vector2(14, 12), Vector2(rect.size.x - 28, art_height))
+	draw_style_box(_rounded_style(fill, border, 3 if hovered and affordable else 2, 10), rect)
+	var art_rect := Rect2(rect.position + Vector2(14, 14), Vector2(86, 74))
 	draw_style_box(_rounded_style(Color(accent, 0.16) if affordable else Color("#d0c9bc"), Color(accent, 0.45) if affordable else Color("#a69a88"), 1, 8), art_rect)
 	_draw_shop_item_art(option, art_rect, font, affordable, accent)
 
-	var content_top := 54.0 if compact else 76.0
-	var chip := Rect2(rect.position + Vector2(14, content_top), Vector2(76, 22))
-	draw_style_box(_rounded_style(Color(accent, 0.90) if affordable else Color("#c7bfb1"), Color("#2b3650") if affordable else Color("#9b9280"), 1, 10), chip)
-	draw_string(font, chip.position + Vector2(0, 16), _shop_item_kind_label(action), HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 12, Color.WHITE if affordable else Color("#817769"))
-	draw_string(font, rect.position + Vector2(98, content_top + 18), String(option.get("name", "상품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 112, 17, title_color)
-	var detail_rect := Rect2(rect.position + Vector2(16, content_top + 28), Vector2(rect.size.x - 76, max(18.0, rect.size.y - content_top - 56.0)))
-	_draw_wrapped_text(font, String(option.get("shop_detail", option.get("detail", ""))), detail_rect, 12, 16.0, detail_color)
+	var chip := Rect2(rect.position + Vector2(114, 14), Vector2(82, 22))
+	draw_style_box(_rounded_style(Color(accent, 0.90) if affordable else Color("#c7bfb1"), Color(accent.darkened(0.18)) if affordable else Color("#9b9280"), 1, 10), chip)
+	draw_string(font, chip.position + Vector2(0, 16), _shop_item_section_label(option), HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, 12, Color.WHITE if affordable else Color("#6f685d"))
+	draw_string(font, rect.position + Vector2(114, 62), String(option.get("name", "상품")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 128, 20, title_color)
+	var detail_rect := Rect2(rect.position + Vector2(16, 102), Vector2(rect.size.x - 118, max(20.0, rect.size.y - 114.0)))
+	_draw_wrapped_text(font, String(option.get("detail", option.get("shop_detail", ""))), detail_rect, 13, 18.0, detail_color)
 
-	var coin_radius := 18.0 if compact else 21.0
-	var coin_center := rect.end - Vector2(34, 24)
-	draw_circle(coin_center, coin_radius, Color("#d9a734") if affordable else Color("#b9ad94"))
-	draw_arc(coin_center, coin_radius - 4.0, 0.0, TAU, 32, Color("#fff0b5") if affordable else Color("#ded6c5"), 2.0, true)
-	draw_string(font, coin_center + Vector2(-24, 5), str(cost), HORIZONTAL_ALIGNMENT_CENTER, 48, 15, Color("#453314") if affordable else Color("#817769"))
+	var price_rect := Rect2(rect.end - Vector2(94, 48), Vector2(78, 34))
+	draw_style_box(_rounded_style(Color("#f0d38b") if affordable else Color("#cbc2ae"), Color("#8f7640") if affordable else Color("#9c9280"), 1, 14), price_rect)
+	draw_circle(price_rect.position + Vector2(17, 17), 8, Color("#d9a734") if affordable else Color("#a99f8a"))
+	draw_arc(price_rect.position + Vector2(17, 17), 5.5, 0.0, TAU, 20, Color("#fff0b5") if affordable else Color("#ded6c5"), 1.5, true)
+	draw_string(font, price_rect.position + Vector2(31, 23), str(cost), HORIZONTAL_ALIGNMENT_LEFT, price_rect.size.x - 36, 17, Color("#453314") if affordable else Color("#6f685d"))
 	if not affordable:
-		draw_style_box(_rounded_style(Color(0.17, 0.12, 0.10, 0.38), Color(0, 0, 0, 0), 0, 10), rect)
-		draw_string(font, rect.position + Vector2(0, rect.size.y * 0.5 + 8), "골드 부족", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 18, Color("#fff5e5"))
+		var lack_rect := Rect2(rect.end - Vector2(164, 47), Vector2(62, 30))
+		draw_style_box(_rounded_style(Color("#b96a5e"), Color("#77443d"), 1, 12), lack_rect)
+		draw_string(font, lack_rect.position + Vector2(0, 21), "부족", HORIZONTAL_ALIGNMENT_CENTER, lack_rect.size.x, 13, Color("#fff7ec"))
 
 
 func _draw_shop_item_art(option: Dictionary, rect: Rect2, font: Font, affordable: bool, accent: Color) -> void:
@@ -1231,26 +1246,26 @@ func _draw_shop_item_art(option: Dictionary, rect: Rect2, font: Font, affordable
 		return
 	var icon := _shop_item_icon(action)
 	var icon_color := Color("#ffffff") if affordable else Color("#817769")
-	var icon_radius: float = min(21.0, rect.size.y * 0.38)
-	draw_circle(rect.position + Vector2(34, rect.size.y * 0.5), icon_radius, Color(accent, 0.82) if affordable else Color("#b8ad98"))
-	draw_string(font, rect.position + Vector2(9, rect.size.y * 0.5 + 10), icon, HORIZONTAL_ALIGNMENT_CENTER, 50, 23, icon_color)
-	draw_line(rect.position + Vector2(72, 18), rect.end - Vector2(18, rect.size.y - 18), Color(accent, 0.28) if affordable else Color("#b8ad98"), 4.0, true)
-	draw_line(rect.position + Vector2(72, 34), rect.end - Vector2(38, rect.size.y - 34), Color(accent, 0.20) if affordable else Color("#c8c0b3"), 3.0, true)
+	var icon_radius: float = min(26.0, rect.size.y * 0.36)
+	var center := rect.get_center()
+	draw_circle(center, icon_radius, Color(accent, 0.82) if affordable else Color("#b8ad98"))
+	draw_arc(center, icon_radius - 5.0, 0.0, TAU, 28, Color(accent.lightened(0.30), 0.8) if affordable else Color("#d4cbbb"), 2.0, true)
+	draw_string(font, center + Vector2(-25, 9), icon, HORIZONTAL_ALIGNMENT_CENTER, 50, 22, icon_color)
 
 
 func _draw_costume_gacha_art(rect: Rect2, font: Font, affordable: bool, accent: Color) -> void:
 	var card_color := Color("#fff4d8") if affordable else Color("#c9c1b3")
 	var back_color := Color(accent, 0.52) if affordable else Color("#9f9687")
-	var token_radius: float = min(18.0, rect.size.y * 0.38)
+	var card_width := 18.0
+	var card_height: float = minf(42.0, rect.size.y - 22.0)
+	var start_x := rect.get_center().x - 31.0
 	for index: int in range(3):
-		var offset := Vector2(52 + index * 32, 7 + abs(index - 1) * 5)
-		var card := Rect2(rect.position + offset, Vector2(28, rect.size.y - 14))
+		var card := Rect2(Vector2(start_x + index * 22.0, rect.get_center().y - card_height * 0.5 + abs(index - 1) * 4.0), Vector2(card_width, card_height))
 		draw_style_box(_rounded_style(card_color, back_color, 1, 5), card)
-		draw_circle(card.position + Vector2(14, min(13.0, card.size.y * 0.42)), 6, Color(accent, 0.80) if affordable else Color("#8c8376"))
-		draw_line(card.position + Vector2(8, card.size.y - 12), card.position + Vector2(card.size.x - 8, card.size.y - 12), back_color, 2.0, true)
-	draw_circle(rect.position + Vector2(28, rect.size.y * 0.5), token_radius, Color(accent, 0.82) if affordable else Color("#b8ad98"))
-	draw_string(font, rect.position + Vector2(3, rect.size.y * 0.5 + 10), "?", HORIZONTAL_ALIGNMENT_CENTER, 50, 22, Color.WHITE if affordable else Color("#817769"))
-	draw_string(font, rect.end - Vector2(42, rect.size.y * 0.5 - 6), "1", HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color("#fff6dd") if affordable else Color("#817769"))
+		draw_circle(card.position + Vector2(card.size.x * 0.5, 11), 4, Color(accent, 0.80) if affordable else Color("#8c8376"))
+		draw_line(card.position + Vector2(4, card.size.y - 8), card.position + Vector2(card.size.x - 4, card.size.y - 8), back_color, 1.5, true)
+	draw_circle(rect.end - Vector2(16, 16), 12, Color(accent, 0.92) if affordable else Color("#aaa08e"))
+	draw_string(font, rect.end - Vector2(28, 10), "?", HORIZONTAL_ALIGNMENT_CENTER, 24, 17, Color.WHITE if affordable else Color("#817769"))
 
 
 func _draw_passive_icon(passive: Dictionary, rect: Rect2, enabled: bool) -> void:
@@ -1333,20 +1348,6 @@ func _shop_item_palette(action: String) -> Dictionary:
 			return {"accent": Color("#8f5fb3")}
 		_:
 			return {"accent": Color("#596070")}
-
-
-func _shop_item_kind_label(action: String) -> String:
-	match action:
-		"shop_heal":
-			return "회복"
-		"shop_skill":
-			return "스킬"
-		"shop_passive":
-			return "유물"
-		"shop_costume_gacha":
-			return "코스튬"
-		_:
-			return "상품"
 
 
 func _shop_item_section_label(option: Dictionary) -> String:
@@ -1855,6 +1856,7 @@ func _cancel_reward() -> void:
 	reward_mode = ""
 	reward_options.clear()
 	option_rects.clear()
+	hovered_reward_option = -1
 	reward_skip_rect = Rect2()
 	pending_skill_reward.clear()
 	level_up_entries.clear()

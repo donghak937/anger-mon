@@ -194,6 +194,21 @@ func _run() -> void:
 			push_error("ProgressionMap mystery event has no options")
 			quit(1)
 			return
+		var test_option_rects: Array[Rect2] = [Rect2(40, 40, 180, 70)]
+		route_map.set("option_rects", test_option_rects)
+		var reward_hover_event := InputEventMouseMotion.new()
+		reward_hover_event.position = Vector2(80, 70)
+		route_map.call("_handle_mouse_motion", reward_hover_event)
+		if int(route_map.get("hovered_reward_option")) != 0:
+			push_error("ProgressionMap reward option hover did not activate")
+			quit(1)
+			return
+		reward_hover_event.position = Vector2(400, 400)
+		route_map.call("_handle_mouse_motion", reward_hover_event)
+		if int(route_map.get("hovered_reward_option")) != -1:
+			push_error("ProgressionMap reward option hover did not clear")
+			quit(1)
+			return
 
 	if route_map.has_method("force_treasure_reward_for_tests"):
 		route_map.call("force_treasure_reward_for_tests")
