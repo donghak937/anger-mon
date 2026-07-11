@@ -62,6 +62,10 @@ const SKILL_ICON_AYOUNG_BAG_SWING := preload("res://assets/ui/skill_icons/ayoung
 const SKILL_ICON_AYOUNG_CHALK_DUST := preload("res://assets/ui/skill_icons/ayoung_basic/chalk_dust.png")
 const SKILL_ICON_AYOUNG_BACKPACK_GUARD := preload("res://assets/ui/skill_icons/ayoung_basic/backpack_guard.png")
 const SKILL_ICON_AYOUNG_WEAK_SPOT_POKE := preload("res://assets/ui/skill_icons/ayoung_basic/weak_spot_poke.png")
+const SKILL_ICON_AYOUNG_PENCIL_CASE_THROW := preload("res://assets/ui/skill_icons/ayoung_common/pencil_case_throw.png")
+const SKILL_ICON_AYOUNG_BOOK_CORNER := preload("res://assets/ui/skill_icons/ayoung_common/book_corner.png")
+const SKILL_ICON_AYOUNG_CATCH_BREATH := preload("res://assets/ui/skill_icons/ayoung_common/catch_breath.png")
+const SKILL_ICON_AYOUNG_CHAIR_PUSH := preload("res://assets/ui/skill_icons/ayoung_common/chair_push.png")
 const SKILL_ICON_HEEMIN_BOOK_TAP := preload("res://assets/ui/skill_icons/heemin_basic/book_tap.png")
 const SKILL_ICON_HEEMIN_CHALK_LINE := preload("res://assets/ui/skill_icons/heemin_basic/chalk_line.png")
 const SKILL_ICON_HEEMIN_HIDE_DESK := preload("res://assets/ui/skill_icons/heemin_basic/hide_desk.png")
@@ -1226,6 +1230,14 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_AYOUNG_BACKPACK_GUARD
 		"weak_spot_poke":
 			return SKILL_ICON_AYOUNG_WEAK_SPOT_POKE
+		"pencil_case_throw":
+			return SKILL_ICON_AYOUNG_PENCIL_CASE_THROW
+		"book_corner":
+			return SKILL_ICON_AYOUNG_BOOK_CORNER
+		"catch_breath":
+			return SKILL_ICON_AYOUNG_CATCH_BREATH
+		"chair_push":
+			return SKILL_ICON_AYOUNG_CHAIR_PUSH
 		"heemin_book_tap":
 			return SKILL_ICON_HEEMIN_BOOK_TAP
 		"heemin_chalk_line":
