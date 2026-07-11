@@ -248,10 +248,23 @@ func _run() -> void:
 		quit(1)
 		return
 	var ayoung_balance_student := StudentDatabase.get_student_by_id("go_ayoung")
-	for ayoung_icon_skill_id: String in ["pencil_case_throw", "book_corner", "catch_breath", "chair_push"]:
+	for ayoung_icon_skill_id: String in [
+		"pencil_case_throw",
+		"book_corner",
+		"catch_breath",
+		"chair_push",
+		"escape_opening",
+		"brace_up",
+		"fire_extinguisher",
+		"desk_push",
+		"eraser_throw",
+		"sneaker_kick",
+		"tray_bounce",
+		"wet_mop_swing",
+	]:
 		var ayoung_icon_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, ayoung_icon_skill_id)
 		if battle_view.call("_skill_custom_icon", ayoung_icon_skill) == null:
-			push_error("Ayoung common skill icon was not mapped: " + ayoung_icon_skill_id)
+			push_error("Ayoung skill icon was not mapped: " + ayoung_icon_skill_id)
 			quit(1)
 			return
 	var basic_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "basic_uniform")

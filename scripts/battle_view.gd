@@ -66,6 +66,14 @@ const SKILL_ICON_AYOUNG_PENCIL_CASE_THROW := preload("res://assets/ui/skill_icon
 const SKILL_ICON_AYOUNG_BOOK_CORNER := preload("res://assets/ui/skill_icons/ayoung_common/book_corner.png")
 const SKILL_ICON_AYOUNG_CATCH_BREATH := preload("res://assets/ui/skill_icons/ayoung_common/catch_breath.png")
 const SKILL_ICON_AYOUNG_CHAIR_PUSH := preload("res://assets/ui/skill_icons/ayoung_common/chair_push.png")
+const SKILL_ICON_AYOUNG_ESCAPE_OPENING := preload("res://assets/ui/skill_icons/ayoung_rare/escape_opening.png")
+const SKILL_ICON_AYOUNG_BRACE_UP := preload("res://assets/ui/skill_icons/ayoung_rare/brace_up.png")
+const SKILL_ICON_AYOUNG_FIRE_EXTINGUISHER := preload("res://assets/ui/skill_icons/ayoung_rare/fire_extinguisher.png")
+const SKILL_ICON_AYOUNG_DESK_PUSH := preload("res://assets/ui/skill_icons/ayoung_rare/desk_push.png")
+const SKILL_ICON_AYOUNG_ERASER_THROW := preload("res://assets/ui/skill_icons/ayoung_rare/eraser_throw.png")
+const SKILL_ICON_AYOUNG_SNEAKER_KICK := preload("res://assets/ui/skill_icons/ayoung_rare/sneaker_kick.png")
+const SKILL_ICON_AYOUNG_TRAY_BOUNCE := preload("res://assets/ui/skill_icons/ayoung_rare/tray_bounce.png")
+const SKILL_ICON_AYOUNG_WET_MOP_SWING := preload("res://assets/ui/skill_icons/ayoung_rare/wet_mop_swing.png")
 const SKILL_ICON_HEEMIN_BOOK_TAP := preload("res://assets/ui/skill_icons/heemin_basic/book_tap.png")
 const SKILL_ICON_HEEMIN_CHALK_LINE := preload("res://assets/ui/skill_icons/heemin_basic/chalk_line.png")
 const SKILL_ICON_HEEMIN_HIDE_DESK := preload("res://assets/ui/skill_icons/heemin_basic/hide_desk.png")
@@ -1238,6 +1246,22 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_AYOUNG_CATCH_BREATH
 		"chair_push":
 			return SKILL_ICON_AYOUNG_CHAIR_PUSH
+		"escape_opening":
+			return SKILL_ICON_AYOUNG_ESCAPE_OPENING
+		"brace_up":
+			return SKILL_ICON_AYOUNG_BRACE_UP
+		"fire_extinguisher":
+			return SKILL_ICON_AYOUNG_FIRE_EXTINGUISHER
+		"desk_push":
+			return SKILL_ICON_AYOUNG_DESK_PUSH
+		"eraser_throw":
+			return SKILL_ICON_AYOUNG_ERASER_THROW
+		"sneaker_kick":
+			return SKILL_ICON_AYOUNG_SNEAKER_KICK
+		"tray_bounce":
+			return SKILL_ICON_AYOUNG_TRAY_BOUNCE
+		"wet_mop_swing":
+			return SKILL_ICON_AYOUNG_WET_MOP_SWING
 		"heemin_book_tap":
 			return SKILL_ICON_HEEMIN_BOOK_TAP
 		"heemin_chalk_line":
