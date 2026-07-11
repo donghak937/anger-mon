@@ -70,6 +70,12 @@ const SKILL_ICON_HEEMIN_PEN_THROW := preload("res://assets/ui/skill_icons/heemin
 const SKILL_ICON_HEEMIN_ERASER_TOSS := preload("res://assets/ui/skill_icons/heemin_common/eraser_toss.png")
 const SKILL_ICON_HEEMIN_BAG_PUSH := preload("res://assets/ui/skill_icons/heemin_common/bag_push.png")
 const SKILL_ICON_HEEMIN_WATER_CUP := preload("res://assets/ui/skill_icons/heemin_common/water_cup.png")
+const SKILL_ICON_HEEMIN_TEXTBOOK_PUSH := preload("res://assets/ui/skill_icons/heemin_rare/textbook_push.png")
+const SKILL_ICON_HEEMIN_WATCH_MOOD := preload("res://assets/ui/skill_icons/heemin_rare/watch_mood.png")
+const SKILL_ICON_HEEMIN_DESK_CORNER := preload("res://assets/ui/skill_icons/heemin_rare/desk_corner.png")
+const SKILL_ICON_HEEMIN_CHALK_DUST := preload("res://assets/ui/skill_icons/heemin_rare/chalk_dust.png")
+const SKILL_ICON_HEEMIN_BREATH := preload("res://assets/ui/skill_icons/heemin_rare/breath.png")
+const SKILL_ICON_HEEMIN_CAREFUL_THROW := preload("res://assets/ui/skill_icons/heemin_rare/careful_throw.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -1227,6 +1233,18 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_HEEMIN_BAG_PUSH
 		"heemin_water_cup":
 			return SKILL_ICON_HEEMIN_WATER_CUP
+		"heemin_textbook_push":
+			return SKILL_ICON_HEEMIN_TEXTBOOK_PUSH
+		"heemin_watch_mood":
+			return SKILL_ICON_HEEMIN_WATCH_MOOD
+		"heemin_desk_corner":
+			return SKILL_ICON_HEEMIN_DESK_CORNER
+		"heemin_chalk_dust":
+			return SKILL_ICON_HEEMIN_CHALK_DUST
+		"heemin_breath":
+			return SKILL_ICON_HEEMIN_BREATH
+		"heemin_careful_throw":
+			return SKILL_ICON_HEEMIN_CAREFUL_THROW
 	return null
 
 
