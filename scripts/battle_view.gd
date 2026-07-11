@@ -74,6 +74,20 @@ const SKILL_ICON_AYOUNG_ERASER_THROW := preload("res://assets/ui/skill_icons/ayo
 const SKILL_ICON_AYOUNG_SNEAKER_KICK := preload("res://assets/ui/skill_icons/ayoung_rare/sneaker_kick.png")
 const SKILL_ICON_AYOUNG_TRAY_BOUNCE := preload("res://assets/ui/skill_icons/ayoung_rare/tray_bounce.png")
 const SKILL_ICON_AYOUNG_WET_MOP_SWING := preload("res://assets/ui/skill_icons/ayoung_rare/wet_mop_swing.png")
+const SKILL_ICON_AYOUNG_LOCKER_SHOVE := preload("res://assets/ui/skill_icons/ayoung_epic/locker_shove.png")
+const SKILL_ICON_AYOUNG_HALLWAY_DASH := preload("res://assets/ui/skill_icons/ayoung_epic/hallway_dash.png")
+const SKILL_ICON_AYOUNG_TEST_PAPER_FLURRY := preload("res://assets/ui/skill_icons/ayoung_epic/test_paper_flurry.png")
+const SKILL_ICON_AYOUNG_WINDOW_REFLECTION := preload("res://assets/ui/skill_icons/ayoung_epic/window_reflection.png")
+const SKILL_ICON_AYOUNG_CLASSROOM_BARRICADE := preload("res://assets/ui/skill_icons/ayoung_epic/classroom_barricade.png")
+const SKILL_ICON_AYOUNG_BROOM_SMASH := preload("res://assets/ui/skill_icons/ayoung_epic/broom_smash.png")
+const SKILL_ICON_AYOUNG_CHALK_STORM := preload("res://assets/ui/skill_icons/ayoung_epic/chalk_storm.png")
+const SKILL_ICON_AYOUNG_OPENING_CALCULATION := preload("res://assets/ui/skill_icons/ayoung_mythic/opening_calculation.png")
+const SKILL_ICON_AYOUNG_WEAK_SPOT_COMBO := preload("res://assets/ui/skill_icons/ayoung_mythic/weak_spot_combo.png")
+const SKILL_ICON_AYOUNG_BOOK_PILE_THROW := preload("res://assets/ui/skill_icons/ayoung_mythic/book_pile_throw.png")
+const SKILL_ICON_AYOUNG_EXTINGUISHER_BURST := preload("res://assets/ui/skill_icons/ayoung_mythic/extinguisher_burst.png")
+const SKILL_ICON_AYOUNG_HOLD_GROUND := preload("res://assets/ui/skill_icons/ayoung_mythic/hold_ground.png")
+const SKILL_ICON_AYOUNG_RESOLVE_STRIKE := preload("res://assets/ui/skill_icons/ayoung_legendary/resolve_strike.png")
+const SKILL_ICON_AYOUNG_NADEULMOK_FINISH := preload("res://assets/ui/skill_icons/ayoung_legendary/nadeulmok_finish.png")
 const SKILL_ICON_HEEMIN_BOOK_TAP := preload("res://assets/ui/skill_icons/heemin_basic/book_tap.png")
 const SKILL_ICON_HEEMIN_CHALK_LINE := preload("res://assets/ui/skill_icons/heemin_basic/chalk_line.png")
 const SKILL_ICON_HEEMIN_HIDE_DESK := preload("res://assets/ui/skill_icons/heemin_basic/hide_desk.png")
@@ -1262,6 +1276,34 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_AYOUNG_TRAY_BOUNCE
 		"wet_mop_swing":
 			return SKILL_ICON_AYOUNG_WET_MOP_SWING
+		"locker_shove":
+			return SKILL_ICON_AYOUNG_LOCKER_SHOVE
+		"hallway_dash":
+			return SKILL_ICON_AYOUNG_HALLWAY_DASH
+		"test_paper_flurry":
+			return SKILL_ICON_AYOUNG_TEST_PAPER_FLURRY
+		"window_reflection":
+			return SKILL_ICON_AYOUNG_WINDOW_REFLECTION
+		"classroom_barricade":
+			return SKILL_ICON_AYOUNG_CLASSROOM_BARRICADE
+		"broom_smash":
+			return SKILL_ICON_AYOUNG_BROOM_SMASH
+		"chalk_storm":
+			return SKILL_ICON_AYOUNG_CHALK_STORM
+		"opening_calculation":
+			return SKILL_ICON_AYOUNG_OPENING_CALCULATION
+		"weak_spot_combo":
+			return SKILL_ICON_AYOUNG_WEAK_SPOT_COMBO
+		"book_pile_throw":
+			return SKILL_ICON_AYOUNG_BOOK_PILE_THROW
+		"extinguisher_burst":
+			return SKILL_ICON_AYOUNG_EXTINGUISHER_BURST
+		"hold_ground":
+			return SKILL_ICON_AYOUNG_HOLD_GROUND
+		"resolve_strike":
+			return SKILL_ICON_AYOUNG_RESOLVE_STRIKE
+		"nadeulmok_finish":
+			return SKILL_ICON_AYOUNG_NADEULMOK_FINISH
 		"heemin_book_tap":
 			return SKILL_ICON_HEEMIN_BOOK_TAP
 		"heemin_chalk_line":

@@ -261,6 +261,20 @@ func _run() -> void:
 		"sneaker_kick",
 		"tray_bounce",
 		"wet_mop_swing",
+		"locker_shove",
+		"hallway_dash",
+		"test_paper_flurry",
+		"window_reflection",
+		"classroom_barricade",
+		"broom_smash",
+		"chalk_storm",
+		"opening_calculation",
+		"weak_spot_combo",
+		"book_pile_throw",
+		"extinguisher_burst",
+		"hold_ground",
+		"resolve_strike",
+		"nadeulmok_finish",
 	]:
 		var ayoung_icon_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, ayoung_icon_skill_id)
 		if battle_view.call("_skill_custom_icon", ayoung_icon_skill) == null:
