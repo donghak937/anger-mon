@@ -66,6 +66,10 @@ const SKILL_ICON_HEEMIN_BOOK_TAP := preload("res://assets/ui/skill_icons/heemin_
 const SKILL_ICON_HEEMIN_CHALK_LINE := preload("res://assets/ui/skill_icons/heemin_basic/chalk_line.png")
 const SKILL_ICON_HEEMIN_HIDE_DESK := preload("res://assets/ui/skill_icons/heemin_basic/hide_desk.png")
 const SKILL_ICON_HEEMIN_FLUORESCENT_FLICKER := preload("res://assets/ui/skill_icons/heemin_basic/fluorescent_flicker.png")
+const SKILL_ICON_HEEMIN_PEN_THROW := preload("res://assets/ui/skill_icons/heemin_common/pen_throw.png")
+const SKILL_ICON_HEEMIN_ERASER_TOSS := preload("res://assets/ui/skill_icons/heemin_common/eraser_toss.png")
+const SKILL_ICON_HEEMIN_BAG_PUSH := preload("res://assets/ui/skill_icons/heemin_common/bag_push.png")
+const SKILL_ICON_HEEMIN_WATER_CUP := preload("res://assets/ui/skill_icons/heemin_common/water_cup.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -1215,6 +1219,14 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_HEEMIN_HIDE_DESK
 		"heemin_fluorescent_flicker":
 			return SKILL_ICON_HEEMIN_FLUORESCENT_FLICKER
+		"heemin_pen_throw":
+			return SKILL_ICON_HEEMIN_PEN_THROW
+		"heemin_eraser_toss":
+			return SKILL_ICON_HEEMIN_ERASER_TOSS
+		"heemin_bag_push":
+			return SKILL_ICON_HEEMIN_BAG_PUSH
+		"heemin_water_cup":
+			return SKILL_ICON_HEEMIN_WATER_CUP
 	return null
 
 

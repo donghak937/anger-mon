@@ -160,6 +160,12 @@ func _run() -> void:
 	var heemin_book_tap := StudentDatabase.get_skill_by_id(heemin, "heemin_book_tap")
 	var heemin_chalk_line := StudentDatabase.get_skill_by_id(heemin, "heemin_chalk_line")
 	var heemin_fluorescent := StudentDatabase.get_skill_by_id(heemin, "heemin_fluorescent_flicker")
+	for custom_icon_skill_id: String in ["heemin_pen_throw", "heemin_eraser_toss", "heemin_bag_push", "heemin_water_cup"]:
+		var custom_icon_skill := StudentDatabase.get_skill_by_id(heemin, custom_icon_skill_id)
+		if battle_view.call("_skill_custom_icon", custom_icon_skill) == null:
+			push_error("Heemin common skill icon was not mapped: " + custom_icon_skill_id)
+			quit(1)
+			return
 	if StudentDatabase.calculate_skill_damage(heemin, heemin_book_tap) != 3:
 		push_error("Heemin basic physical fallback damage changed")
 		quit(1)
