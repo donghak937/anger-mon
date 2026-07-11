@@ -96,6 +96,100 @@ const AYOUNG_SKILL_BALANCE_OVERRIDES := {
 	"night_crow": {"cooldown": 4}
 }
 
+const HEEMIN_SKILL_BALANCE_OVERRIDES := {
+	# 기본 희민은 낮은 체력을 감수하고 마법 연계와 위기 반격으로 이득을 본다.
+	"heemin_book_tap": {"power": 0.75, "cooldown": 0},
+	"heemin_chalk_line": {"power": 0.85, "cooldown": 1, "cooldown_reduction_on_hit": 1},
+	"heemin_pen_throw": {"power": 0.90, "cooldown": 1, "pierce_shield": true},
+	"heemin_hide_desk": {
+		"effect_type": "enemy_attack_reduction",
+		"enemy_attack_reduction_percent": 50,
+		"cooldown": 3,
+		"description": "책상 밑으로 숨어 이번 적 턴의 모든 적 공격 피해를 절반으로 줄인다."
+	},
+	"heemin_eraser_toss": {"power": 0.95, "cooldown": 1, "break_shield": 3},
+	"heemin_bag_push": {"power": 1.00, "cooldown": 1, "self_shield": 3},
+	"heemin_fluorescent_flicker": {
+		"power": 1.05,
+		"cooldown": 2,
+		"target_scope": "all_enemies",
+		"area_damage_percent": 55,
+		"actor_low_hp_bonus_damage": 3,
+		"description": "형광등을 불안정하게 깜빡여 모든 적을 공격한다. 희민이가 빈사면 피해가 3 증가한다."
+	},
+	"heemin_water_cup": {"power": 1.10, "cooldown": 2, "break_shield": 5},
+	"heemin_textbook_push": {"power": 1.30, "cooldown": 1, "break_shield": 4},
+	"heemin_watch_mood": {"damage_reduction_percent": 55, "cooldown": 2},
+	"heemin_desk_corner": {"power": 1.55, "cooldown": 2, "break_shield": 6},
+	"heemin_chalk_dust": {
+		"power": 1.35,
+		"cooldown": 2,
+		"target_scope": "all_enemies",
+		"area_damage_percent": 55
+	},
+	"heemin_breath": {
+		"effect_type": "cooldown_reduction",
+		"cooldown_reduction": 2,
+		"cooldown": 3,
+		"description": "심호흡으로 이 스킬을 제외한 쿨타임을 2 줄인다."
+	},
+	"heemin_careful_throw": {"power": 1.25, "cooldown": 2, "pierce_shield": true},
+	"heemin_wet_mop": {"power": 1.90, "cooldown": 2, "self_shield": 4},
+	"heemin_curtain_wave": {
+		"power": 1.65,
+		"cooldown": 3,
+		"target_scope": "all_enemies",
+		"area_damage_percent": 60
+	},
+	"heemin_desk_barricade": {"shield": 12, "cooldown": 2},
+	"heemin_locker_door": {"power": 2.20, "cooldown": 2, "break_shield": 10},
+	"heemin_window_reflect": {"power": 1.80, "cooldown": 2, "cooldown_reduction_on_hit": 1},
+	"heemin_stationery_scatter": {
+		"power": 1.70,
+		"cooldown": 3,
+		"hit_count": 3,
+		"target_scope": "all_enemies",
+		"area_damage_percent": 60
+	},
+	"heemin_small_nod": {"damage_bonus_percent": 60, "cooldown": 3},
+	"heemin_broom_poke": {"power": 2.80, "cooldown": 2, "break_shield": 12},
+	"heemin_static_touch": {"power": 2.10, "cooldown": 3, "hit_count": 2},
+	"heemin_blind_throw": {
+		"power": 2.20,
+		"cooldown": 3,
+		"actor_low_hp_bonus_damage": 7,
+		"description": "눈을 감고 던진다. 희민이가 빈사면 피해가 7 증가한다."
+	},
+	"heemin_classroom_dust": {
+		"power": 2.25,
+		"cooldown": 3,
+		"target_scope": "all_enemies",
+		"area_damage_percent": 65
+	},
+	"heemin_chair_hide": {"damage_reduction_percent": 70, "cooldown": 3},
+	"heemin_notebook_corner": {"power": 3.00, "cooldown": 3, "pierce_shield": true},
+	"heemin_emergency_light": {
+		"power": 2.65,
+		"cooldown": 4,
+		"target_scope": "all_enemies",
+		"area_damage_percent": 65
+	},
+	"heemin_desperate_push": {
+		"power": 2.80,
+		"cooldown": 3,
+		"actor_low_hp_bonus_damage": 14,
+		"description": "겁에 질린 채 온 힘을 다해 밀친다. 희민이가 빈사면 피해가 14 증가한다."
+	},
+	"heemin_final_throw": {
+		"power": 3.30,
+		"cooldown": 4,
+		"pierce_shield": true,
+		"actor_low_hp_bonus_damage": 10,
+		"reset_cooldown_on_kill": true,
+		"description": "마지막이라는 마음으로 던진다. 방어를 무시하고, 빈사면 피해가 10 증가하며 처치 시 쿨타임이 초기화된다."
+	}
+}
+
 const NEAR_DEATH_THRESHOLD_PERCENT := 40
 const SKILL_RARITY_ORDER := ["일반", "레어", "에픽", "신화", "전설"]
 const WEAKNESS_DAMAGE_MULTIPLIER := 1.5
@@ -1442,8 +1536,11 @@ static func _skill_pool(student: Dictionary) -> Array[Dictionary]:
 	for item: Variant in pool_value:
 		if typeof(item) == TYPE_DICTIONARY:
 			var skill := (item as Dictionary).duplicate(true)
-			var override_value: Variant = AYOUNG_SKILL_BALANCE_OVERRIDES.get(String(skill.get("id", "")), {})
-			if typeof(override_value) == TYPE_DICTIONARY:
+			var skill_id := String(skill.get("id", ""))
+			for override_map: Dictionary in [AYOUNG_SKILL_BALANCE_OVERRIDES, HEEMIN_SKILL_BALANCE_OVERRIDES]:
+				var override_value: Variant = override_map.get(skill_id, {})
+				if typeof(override_value) != TYPE_DICTIONARY:
+					continue
 				for key: Variant in (override_value as Dictionary).keys():
 					skill[key] = (override_value as Dictionary)[key]
 			pool.append(skill)
@@ -1591,6 +1688,9 @@ static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target:
 	if is_area_skill(skill):
 		var area_damage_percent := int(skill_utility(skill, "area_damage_percent", 70))
 		damage = max(1, int(round(float(damage) * float(area_damage_percent) / 100.0)))
+	var actor_low_hp_bonus := int(skill_utility(skill, "actor_low_hp_bonus_damage", 0))
+	if actor_low_hp_bonus > 0 and is_near_death(actor):
+		damage += actor_low_hp_bonus
 	return damage
 
 
@@ -1636,6 +1736,8 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			parts.append("명중 후 쿨타임 " + str(cooldown_reduction) + " 감소")
 		if int(skill_utility(skill, "near_death_bonus_damage", 0)) > 0:
 			parts.append("빈사 적에게 피해 +" + str(int(skill_utility(skill, "near_death_bonus_damage", 0))))
+		if int(skill_utility(skill, "actor_low_hp_bonus_damage", 0)) > 0:
+			parts.append("본인 빈사 시 피해 +" + str(int(skill_utility(skill, "actor_low_hp_bonus_damage", 0))))
 		var execute_threshold := int(skill_utility(skill, "execute_threshold_percent", 0))
 		if execute_threshold > 0:
 			parts.append("HP " + str(execute_threshold) + "% 이하 처형")

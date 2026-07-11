@@ -157,6 +157,49 @@ func _run() -> void:
 		push_error("Heemin hide desk cooldown is not three turns")
 		quit(1)
 		return
+	var heemin_book_tap := StudentDatabase.get_skill_by_id(heemin, "heemin_book_tap")
+	var heemin_chalk_line := StudentDatabase.get_skill_by_id(heemin, "heemin_chalk_line")
+	var heemin_fluorescent := StudentDatabase.get_skill_by_id(heemin, "heemin_fluorescent_flicker")
+	if StudentDatabase.calculate_skill_damage(heemin, heemin_book_tap) != 3:
+		push_error("Heemin basic physical fallback damage changed")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(heemin, heemin_chalk_line) != 13:
+		push_error("Heemin chalk line magic damage changed")
+		quit(1)
+		return
+	if int(StudentDatabase.skill_utility(heemin_chalk_line, "cooldown_reduction_on_hit", 0)) != 1:
+		push_error("Heemin chalk line does not advance her cooldown cycle")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(heemin, heemin_fluorescent) != 9:
+		push_error("Heemin fluorescent flicker area damage changed")
+		quit(1)
+		return
+	var endangered_heemin := heemin.duplicate(true)
+	endangered_heemin["hp"] = 15
+	if StudentDatabase.calculate_skill_damage(endangered_heemin, heemin_fluorescent) != 12:
+		push_error("Heemin low-HP fluorescent bonus was not applied after area scaling")
+		quit(1)
+		return
+	if not StudentDatabase.skill_effect_text(heemin_fluorescent).contains("본인 빈사 시 피해 +3"):
+		push_error("Heemin low-HP skill text is missing")
+		quit(1)
+		return
+	var heemin_breath := StudentDatabase.get_skill_by_id(heemin, "heemin_breath")
+	if String(heemin_breath.get("effect_type", "")) != "cooldown_reduction" or int(heemin_breath.get("cooldown_reduction", 0)) != 2:
+		push_error("Heemin breath still depends on MP instead of cooldowns")
+		quit(1)
+		return
+	var heemin_final_throw := StudentDatabase.get_skill_by_id(heemin, "heemin_final_throw")
+	if StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(heemin_final_throw)) != 4:
+		push_error("Heemin final throw is not legendary")
+		quit(1)
+		return
+	if StudentDatabase.calculate_skill_damage(heemin, heemin_final_throw) <= StudentDatabase.calculate_skill_damage(heemin, heemin_chalk_line):
+		push_error("Heemin legendary damage does not exceed her basic magic attack")
+		quit(1)
+		return
 	var ayoung_balance_student := StudentDatabase.get_student_by_id("go_ayoung")
 	var basic_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "basic_uniform")
 	var kunoichi_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_kunoichi")
