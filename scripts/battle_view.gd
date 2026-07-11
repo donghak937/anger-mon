@@ -109,8 +109,8 @@ const ENEMY_HIT_KNOCKBACK_DISTANCE := 14.0
 const ENEMY_HIT_SHAKE_DISTANCE := 4.0
 const ENEMY_HIT_FLASH_ALPHA := 0.62
 const TARGET_LINK_ACTIVE_COLOR := Color("#64bfff")
-const PARTY_ORDER_DRAG_THRESHOLD := 8.0
-const PARTY_ACTION_DRAG_THRESHOLD := 14.0
+const PARTY_ORDER_DRAG_THRESHOLD := 12.0
+const PARTY_ACTION_DRAG_THRESHOLD := 18.0
 
 var active := false
 var battle_over := false
@@ -588,7 +588,6 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		var pressed_party_index := _party_actor_index_at(mouse_event.position)
 		if pressed_party_index >= 0:
-			_open_action_menu(pressed_party_index)
 			_start_party_action_drag(pressed_party_index, mouse_event.position)
 			_start_unit_press("party", pressed_party_index)
 			accept_event()
@@ -980,7 +979,6 @@ func _handle_party_order_drag_motion(mouse_event: InputEventMouseMotion) -> bool
 			return false
 		party_order_dragging = true
 		_reset_unit_press()
-	_reorder_party_order_by_point(party_order_drag_index, mouse_event.position)
 	return true
 
 
@@ -1143,11 +1141,6 @@ func _open_action_menu(index: int) -> void:
 	if keep_skill_index >= 0:
 		selected_action = "skill"
 		selected_skill_index = keep_skill_index
-	elif selected_skill_index < 0:
-		var first_ready := _first_ready_skill_index(party[index])
-		if first_ready >= 0:
-			selected_action = "skill"
-			selected_skill_index = first_ready
 
 
 func _close_action_menu() -> void:
@@ -1382,15 +1375,6 @@ func _skill_for_actor(actor_slot: int, skill_index: int) -> Dictionary:
 	return skills[skill_index]
 
 
-func _first_ready_skill_index(actor: Dictionary) -> int:
-	var skills: Array[Dictionary] = actor.get("skills", [])
-	for index: int in range(min(skills.size(), 4)):
-		var skill: Dictionary = skills[index]
-		if _skill_is_ready(actor, skill):
-			return index
-	return -1
-
-
 func _select_skill_for_actor(actor_slot: int, skill_index: int) -> bool:
 	if actor_slot < 0 or actor_slot >= party.size():
 		return false
@@ -1544,12 +1528,7 @@ func _selected_drag_skill_index(index: int) -> int:
 		var selected_skill: Dictionary = skills[selected_skill_index]
 		if _skill_is_ready(actor, selected_skill):
 			return selected_skill_index
-
-	var first_ready := _first_ready_skill_index(actor)
-	if first_ready >= 0:
-		selected_action = "skill"
-		selected_skill_index = first_ready
-	return first_ready
+	return -1
 
 
 func _target_select_target_at(position: Vector2) -> Dictionary:

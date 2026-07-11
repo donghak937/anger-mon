@@ -244,6 +244,17 @@ func _run() -> void:
 				quit(1)
 				return
 
+	if route_map.has_method("_shop_options"):
+		var starting_shop_options: Array = route_map.call("_shop_options", 1)
+		var starting_shop_skill_count := 0
+		for starting_shop_option: Dictionary in starting_shop_options:
+			if String(starting_shop_option.get("action", "")) == "shop_skill":
+				starting_shop_skill_count += 1
+		if starting_shop_skill_count != 5:
+			push_error("ProgressionMap starting shop did not stock five skills: " + str(starting_shop_skill_count))
+			quit(1)
+			return
+
 	if route_map.has_method("force_skill_reward_for_tests"):
 		var old_first_skill := ""
 		if route_map.has_method("equipped_skill_id_for_tests"):
@@ -257,6 +268,7 @@ func _run() -> void:
 			return
 
 		if route_map.has_method("apply_reward_option_for_tests"):
+			var skill_choice_count := int(route_map.call("reward_option_count_for_tests"))
 			route_map.call("apply_reward_option_for_tests", 0)
 			await process_frame
 			if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "skill_replace":
@@ -267,6 +279,14 @@ func _run() -> void:
 				push_error("ProgressionMap did not show four replace slots")
 				quit(1)
 				return
+			route_map.call("_skip_reward")
+			await process_frame
+			if String(route_map.call("reward_mode_for_tests")) != "skill" or int(route_map.call("reward_option_count_for_tests")) != skill_choice_count:
+				push_error("ProgressionMap skill replacement cancel did not return to skill choices")
+				quit(1)
+				return
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
 
 			route_map.call("apply_reward_option_for_tests", 0)
 			await process_frame
@@ -278,6 +298,14 @@ func _run() -> void:
 				push_error("ProgressionMap did not replace selected skill slot")
 				quit(1)
 				return
+		route_map.call("force_skill_reward_for_tests")
+		await process_frame
+		route_map.call("_skip_reward")
+		await process_frame
+		if String(route_map.call("reward_mode_for_tests")) != "":
+			push_error("ProgressionMap did not allow the initial skill reward to be declined")
+			quit(1)
+			return
 
 	if route_map.has_method("force_costume_gacha_for_tests"):
 		for roll_index: int in range(2):
@@ -290,10 +318,12 @@ func _run() -> void:
 			if route_map.has_method("apply_reward_option_for_tests"):
 				route_map.call("apply_reward_option_for_tests", 0)
 				await process_frame
-				if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "":
-					push_error("ProgressionMap did not close costume gacha")
+				if route_map.has_method("reward_mode_for_tests") and String(route_map.call("reward_mode_for_tests")) != "shop":
+					push_error("ProgressionMap left the shop after costume gacha")
 					quit(1)
 					return
+				route_map.call("_skip_reward")
+				await process_frame
 		if route_map.has_method("owned_costume_ids_for_tests"):
 			var costume_ids_value: Variant = route_map.call("owned_costume_ids_for_tests")
 			var costume_ids := PackedStringArray()
@@ -408,8 +438,17 @@ func _run() -> void:
 		var gold_before_shop := int(route_map.call("gold_for_tests"))
 		route_map.call("force_shop_for_tests")
 		await process_frame
-		if route_map.has_method("reward_option_count_for_tests") and int(route_map.call("reward_option_count_for_tests")) <= 0:
+		var shop_option_count := int(route_map.call("reward_option_count_for_tests"))
+		if shop_option_count <= 0:
 			push_error("ProgressionMap shop did not show purchasable options")
+			quit(1)
+			return
+		var shop_skill_count := 0
+		for option_index: int in range(shop_option_count):
+			if String(route_map.call("reward_option_action_for_tests", option_index)) == "shop_skill":
+				shop_skill_count += 1
+		if shop_skill_count != 5:
+			push_error("ProgressionMap shop did not stock five individual skills: " + str(shop_skill_count))
 			quit(1)
 			return
 		if route_map.has_method("apply_reward_option_for_tests"):
@@ -417,6 +456,40 @@ func _run() -> void:
 			await process_frame
 			if int(route_map.call("gold_for_tests")) >= gold_before_shop:
 				push_error("ProgressionMap shop did not spend gold")
+				quit(1)
+				return
+			if String(route_map.call("reward_mode_for_tests")) != "shop" or int(route_map.call("reward_option_count_for_tests")) != shop_option_count - 1:
+				push_error("ProgressionMap shop closed or kept a purchased item")
+				quit(1)
+				return
+			var shop_skill_index := -1
+			for option_index: int in range(int(route_map.call("reward_option_count_for_tests"))):
+				if String(route_map.call("reward_option_action_for_tests", option_index)) == "shop_skill":
+					shop_skill_index = option_index
+					break
+			if shop_skill_index < 0:
+				push_error("ProgressionMap shop lost all skill stock")
+				quit(1)
+				return
+			var gold_before_skill_preview := int(route_map.call("gold_for_tests"))
+			route_map.call("apply_reward_option_for_tests", shop_skill_index)
+			await process_frame
+			if String(route_map.call("reward_mode_for_tests")) != "skill_replace" or int(route_map.call("gold_for_tests")) != gold_before_skill_preview:
+				push_error("ProgressionMap charged for a shop skill before replacement confirmation")
+				quit(1)
+				return
+			route_map.call("_skip_reward")
+			await process_frame
+			if String(route_map.call("reward_mode_for_tests")) != "shop" or int(route_map.call("gold_for_tests")) != gold_before_skill_preview:
+				push_error("ProgressionMap shop skill cancel did not return without charging")
+				quit(1)
+				return
+			route_map.call("apply_reward_option_for_tests", shop_skill_index)
+			await process_frame
+			route_map.call("apply_reward_option_for_tests", 0)
+			await process_frame
+			if String(route_map.call("reward_mode_for_tests")) != "shop" or int(route_map.call("gold_for_tests")) >= gold_before_skill_preview:
+				push_error("ProgressionMap shop skill purchase did not return to the shop after charging")
 				quit(1)
 				return
 
@@ -562,13 +635,52 @@ func _run() -> void:
 			push_error("Overlapping party hitboxes did not prefer the front-drawn actor")
 			quit(1)
 			return
+		battle_view.call("_initialize_planned_actions")
+		battle_view.set("action_menu_open", false)
+		var party_press := InputEventMouseButton.new()
+		party_press.button_index = MOUSE_BUTTON_LEFT
+		party_press.pressed = true
+		party_press.position = Vector2(150, 150)
+		battle_view.call("_gui_input", party_press)
+		if bool(battle_view.get("action_menu_open")):
+			push_error("Party action menu opened before click release")
+			quit(1)
+			return
+		party_press.pressed = false
+		battle_view.call("_gui_input", party_press)
+		if int(battle_view.get("action_menu_actor_index")) != 1:
+			push_error("Party click release did not open the front actor menu")
+			quit(1)
+			return
 		battle_view.call("_open_action_menu", 0)
+		if String(battle_view.get("selected_action")) != "" or int(battle_view.get("selected_skill_index")) != -1:
+			push_error("Party action menu implicitly selected the first skill")
+			quit(1)
+			return
 		battle_view.call("_open_action_menu", 1)
 		if int(battle_view.get("action_menu_actor_index")) != 1:
 			push_error("Party input could not switch actors while choosing skills")
 			quit(1)
 			return
 		battle_view.call("_initialize_planned_actions")
+		battle_view.call("_start_party_action_drag", 0, Vector2(150, 150))
+		var action_drag_motion := InputEventMouseMotion.new()
+		action_drag_motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		action_drag_motion.position = Vector2(190, 150)
+		battle_view.call("_handle_party_action_drag_motion", action_drag_motion)
+		if int(battle_view.get("target_select_actor_index")) >= 0:
+			push_error("Party drag implicitly selected a skill")
+			quit(1)
+			return
+		battle_view.call("_select_skill_for_actor", 0, 0)
+		battle_view.call("_start_party_action_drag", 0, Vector2(150, 150))
+		battle_view.call("_handle_party_action_drag_motion", action_drag_motion)
+		if int(battle_view.get("target_select_actor_index")) != 0:
+			push_error("Party drag did not start targeting with the explicitly selected skill")
+			quit(1)
+			return
+		battle_view.call("_reset_target_select")
+		battle_view.call("_reset_party_action_drag")
 		var target_rects: Dictionary = battle_view.get("enemy_target_rects")
 		if target_rects.has(0):
 			var target_rect: Rect2 = target_rects[0]
@@ -588,7 +700,17 @@ func _run() -> void:
 			0: Rect2(Vector2(100, 100), Vector2(60, 60)),
 			1: Rect2(Vector2(200, 100), Vector2(60, 60))
 		})
+		battle_view.set("planned_order", PackedInt32Array([0, 1]))
 		battle_view.call("_start_party_order_drag", 1, Vector2(230, 130))
+		var order_drag_motion := InputEventMouseMotion.new()
+		order_drag_motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		order_drag_motion.position = Vector2(80, 130)
+		battle_view.call("_handle_party_order_drag_motion", order_drag_motion)
+		var order_before_drop: PackedInt32Array = battle_view.get("planned_order")
+		if order_before_drop[0] != 0:
+			push_error("Party portrait order changed before drop")
+			quit(1)
+			return
 		battle_view.call("_reorder_party_order_by_point", 1, Vector2(80, 130))
 		var reordered_plan: PackedInt32Array = battle_view.get("planned_order")
 		if reordered_plan.is_empty() or reordered_plan[0] != 1:

@@ -112,6 +112,9 @@ var pending_reward_summary := ""
 var pending_mystery_title := ""
 var pending_mystery_body := ""
 var pending_mystery_scene := ""
+var suspended_skill_options: Array[Dictionary] = []
+var suspended_shop_options: Array[Dictionary] = []
+var pending_shop_skill_index := -1
 var field_message := "경로를 선택하세요."
 var battle_node: Node
 var active_battle_node_id := ""
@@ -239,9 +242,7 @@ func add_gold_for_tests(amount: int) -> void:
 
 func force_shop_for_tests() -> void:
 	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
-	reward_mode = "shop"
-	reward_options = _shop_options(1)
-	queue_redraw()
+	_open_shop(1)
 
 
 func equipped_skill_id_for_tests(slot: int) -> String:
@@ -898,10 +899,10 @@ func _draw_shop_page(font: Font) -> void:
 	draw_line(catalog.position + Vector2(104, 16), catalog.position + Vector2(catalog.size.x, 16), Color("#9f8b58"), 1.5, true)
 
 	var grid := Rect2(catalog.position + Vector2(0, 38), Vector2(catalog.size.x, catalog.size.y - 38))
-	var columns := 2
+	var columns := 3
 	var rows: int = maxi(1, ceili(float(reward_options.size()) / float(columns)))
 	var gap := 14.0
-	var card_width := (grid.size.x - gap) / 2.0
+	var card_width := (grid.size.x - gap * float(columns - 1)) / float(columns)
 	var card_height: float = minf(168.0, (grid.size.y - gap * float(rows - 1)) / float(rows))
 	for index: int in range(reward_options.size()):
 		var option: Dictionary = reward_options[index]
@@ -1206,6 +1207,8 @@ func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font, hovered: bool 
 	var action := String(option.get("action", ""))
 	var palette := _shop_item_palette(action)
 	var accent: Color = palette["accent"]
+	if action == "shop_skill":
+		accent = StudentDatabase.get_damage_type_color(String(option.get("damage_type", "보조")))
 	var fill := Color("#fffaf0") if affordable else Color("#e1ddd3")
 	if hovered and affordable:
 		fill = Color("#ffffff")
@@ -1226,14 +1229,10 @@ func _draw_shop_item(option: Dictionary, rect: Rect2, font: Font, hovered: bool 
 	_draw_wrapped_text(font, String(option.get("detail", option.get("shop_detail", ""))), detail_rect, 13, 18.0, detail_color)
 
 	var price_rect := Rect2(rect.end - Vector2(94, 48), Vector2(78, 34))
-	draw_style_box(_rounded_style(Color("#f0d38b") if affordable else Color("#cbc2ae"), Color("#8f7640") if affordable else Color("#9c9280"), 1, 14), price_rect)
+	draw_style_box(_rounded_style(Color("#f0d38b") if affordable else Color("#e2c5bc"), Color("#8f7640") if affordable else Color("#a85b50"), 2 if not affordable else 1, 14), price_rect)
 	draw_circle(price_rect.position + Vector2(17, 17), 8, Color("#d9a734") if affordable else Color("#a99f8a"))
 	draw_arc(price_rect.position + Vector2(17, 17), 5.5, 0.0, TAU, 20, Color("#fff0b5") if affordable else Color("#ded6c5"), 1.5, true)
 	draw_string(font, price_rect.position + Vector2(31, 23), str(cost), HORIZONTAL_ALIGNMENT_LEFT, price_rect.size.x - 36, 17, Color("#453314") if affordable else Color("#6f685d"))
-	if not affordable:
-		var lack_rect := Rect2(rect.end - Vector2(164, 47), Vector2(62, 30))
-		draw_style_box(_rounded_style(Color("#b96a5e"), Color("#77443d"), 1, 12), lack_rect)
-		draw_string(font, lack_rect.position + Vector2(0, 21), "부족", HORIZONTAL_ALIGNMENT_CENTER, lack_rect.size.x, 13, Color("#fff7ec"))
 
 
 func _draw_shop_item_art(option: Dictionary, rect: Rect2, font: Font, affordable: bool, accent: Color) -> void:
@@ -1244,7 +1243,7 @@ func _draw_shop_item_art(option: Dictionary, rect: Rect2, font: Font, affordable
 	if action == "shop_costume_gacha":
 		_draw_costume_gacha_art(rect, font, affordable, accent)
 		return
-	var icon := _shop_item_icon(action)
+	var icon := String(option.get("icon", _shop_item_icon(action))) if action == "shop_skill" else _shop_item_icon(action)
 	var icon_color := Color("#ffffff") if affordable else Color("#817769")
 	var icon_radius: float = min(26.0, rect.size.y * 0.36)
 	var center := rect.get_center()
@@ -1430,7 +1429,10 @@ func _draw_skill_card_popup(font: Font) -> void:
 
 func _draw_skip_button(rect: Rect2, font: Font) -> void:
 	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#8c7f67"), 2, 10), rect)
-	draw_string(font, rect.position + Vector2(0, 24), "교체 안 함", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, Color("#596070"))
+	var label := "받지 않기"
+	if reward_mode == "skill_replace":
+		label = "구매 취소" if pending_shop_skill_index >= 0 else "다른 카드"
+	draw_string(font, rect.position + Vector2(0, 24), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, Color("#596070"))
 
 
 func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String) -> void:
@@ -1746,9 +1748,10 @@ func _apply_reward_option(index: int) -> void:
 		_apply_general_reward_option(option)
 		return
 	if reward_mode == "shop":
-		_apply_shop_option(option)
+		_apply_shop_option(index)
 		return
 	if reward_mode == "skill":
+		suspended_skill_options = reward_options.duplicate(true)
 		pending_skill_reward = option.duplicate(true)
 		reward_mode = "skill_replace"
 		reward_options = _equipped_skill_replace_options()
@@ -1760,6 +1763,15 @@ func _apply_reward_option(index: int) -> void:
 			_cancel_reward()
 			return
 		var slot := int(option.get("slot", 0))
+		if pending_shop_skill_index >= 0:
+			var shop_cost := int(pending_skill_reward.get("cost", 0))
+			if gold < shop_cost:
+				_return_to_shop_from_skill_replace(false, "골드가 부족합니다.")
+				return
+			_spend_gold(shop_cost)
+			_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot)
+			_return_to_shop_from_skill_replace(true, "스킬 구매 · " + String(pending_skill_reward.get("name", "")))
+			return
 		_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot)
 		_complete_node(pending_node_id, "스킬 교체 · " + String(pending_skill_reward["name"]))
 	elif reward_mode == "companion":
@@ -1859,11 +1871,27 @@ func _cancel_reward() -> void:
 	hovered_reward_option = -1
 	reward_skip_rect = Rect2()
 	pending_skill_reward.clear()
+	suspended_skill_options.clear()
+	suspended_shop_options.clear()
+	pending_shop_skill_index = -1
 	level_up_entries.clear()
 	pending_reward_summary = ""
 
 
 func _skip_reward() -> void:
+	if reward_mode == "skill_replace":
+		if pending_shop_skill_index >= 0:
+			_return_to_shop_from_skill_replace(false, "스킬 구매 취소")
+			return
+		if not suspended_skill_options.is_empty():
+			reward_mode = "skill"
+			reward_options = suspended_skill_options.duplicate(true)
+			suspended_skill_options.clear()
+			pending_skill_reward.clear()
+			hovered_reward_option = -1
+			field_message = "스킬 카드"
+			queue_redraw()
+			return
 	var node_id := pending_node_id
 	if node_id != "":
 		var message := "보상 통과"
@@ -1938,6 +1966,9 @@ func _open_post_battle_reward(node: Dictionary) -> void:
 func _open_shop(floor: int) -> void:
 	reward_mode = "shop"
 	pending_skill_reward.clear()
+	suspended_skill_options.clear()
+	suspended_shop_options.clear()
+	pending_shop_skill_index = -1
 	reward_options = _shop_options(floor)
 	field_message = "상점"
 	if reward_options.is_empty():
@@ -1991,7 +2022,10 @@ func _apply_treasure_reward_option(index: int) -> void:
 		queue_redraw()
 
 
-func _apply_shop_option(option: Dictionary) -> void:
+func _apply_shop_option(index: int) -> void:
+	if index < 0 or index >= reward_options.size():
+		return
+	var option: Dictionary = reward_options[index]
 	var cost := int(option.get("cost", 0))
 	if String(option.get("action", "")) == "shop_costume_gacha" and _costume_reward_options().is_empty():
 		field_message = "남은 코스튬이 없습니다."
@@ -2001,30 +2035,52 @@ func _apply_shop_option(option: Dictionary) -> void:
 		field_message = "골드가 부족합니다."
 		queue_redraw()
 		return
-	_spend_gold(cost)
 
 	match String(option.get("action", "")):
 		"shop_skill":
-			_open_skill_reward_from_choice(int(_node_by_id(pending_node_id).get("floor", 0)))
+			suspended_shop_options = reward_options.duplicate(true)
+			pending_shop_skill_index = index
+			pending_skill_reward = option.duplicate(true)
+			reward_mode = "skill_replace"
+			reward_options = _equipped_skill_replace_options()
+			field_message = "교체할 스킬을 선택하세요."
+			queue_redraw()
+			return
 		"shop_heal":
+			_spend_gold(cost)
 			_heal_owned_students()
-			_complete_node(pending_node_id, "상점 회복")
-			_cancel_reward()
+			field_message = "상점 회복"
 		"shop_passive":
+			_spend_gold(cost)
 			_add_passive_reward(option)
-			_complete_node(pending_node_id, "유물 구매 · " + String(option.get("name", "")))
-			_cancel_reward()
+			field_message = "유물 구매 · " + String(option.get("name", ""))
 		"shop_costume_gacha":
+			_spend_gold(cost)
 			var costume := _roll_costume_gacha()
 			if costume.is_empty():
-				_complete_node(pending_node_id, "코스튬 품절")
+				field_message = "코스튬 품절"
 			else:
 				_add_owned_ayoung_costume(String(costume.get("id", "")))
-				_complete_node(pending_node_id, "코스튬 뽑기 · " + String(costume.get("name", "")))
-			_cancel_reward()
+				field_message = "코스튬 뽑기 · " + String(costume.get("name", ""))
 		_:
-			_complete_node(pending_node_id, "상점 이용")
-			_cancel_reward()
+			return
+	reward_options.remove_at(index)
+	hovered_reward_option = -1
+	queue_redraw()
+
+
+func _return_to_shop_from_skill_replace(remove_purchased: bool, message: String) -> void:
+	var restored_options := suspended_shop_options.duplicate(true)
+	if remove_purchased and pending_shop_skill_index >= 0 and pending_shop_skill_index < restored_options.size():
+		restored_options.remove_at(pending_shop_skill_index)
+	reward_mode = "shop"
+	reward_options = restored_options
+	field_message = message
+	pending_skill_reward.clear()
+	suspended_shop_options.clear()
+	pending_shop_skill_index = -1
+	hovered_reward_option = -1
+	queue_redraw()
 
 
 func _open_skill_reward_from_choice(floor: int) -> void:
@@ -2035,6 +2091,9 @@ func _open_skill_reward_from_choice(floor: int) -> void:
 		return
 	reward_mode = "skill"
 	pending_skill_reward.clear()
+	suspended_skill_options.clear()
+	suspended_shop_options.clear()
+	pending_shop_skill_index = -1
 	reward_options = skill_options
 	field_message = "스킬 카드"
 	queue_redraw()
@@ -2088,15 +2147,16 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 		"cost": 14 + floor,
 		"section": "기본 상품"
 	})
-	if not _skill_reward_options(floor).is_empty():
-		options.append({
-			"name": "스킬 카드 구매",
-			"detail": "새 스킬 후보 확인",
-			"shop_detail": "새 스킬 후보를 보고 기존 스킬과 교체합니다.",
-			"action": "shop_skill",
-			"cost": 28 + floor * 2,
-			"section": "기본 상품"
-		})
+	var shop_costume_ids := owned_costume_ids_go_ayoung.duplicate()
+	var shop_skills := _skill_reward_options(floor, 5, shop_costume_ids)
+	for skill: Dictionary in shop_skills:
+		var skill_option := skill.duplicate(true)
+		skill_option["action"] = "shop_skill"
+		skill_option["cost"] = _shop_skill_cost(skill_option, floor)
+		skill_option["section"] = StudentDatabase.skill_rarity(skill_option)
+		skill_option["shop_detail"] = String(skill_option.get("description", ""))
+		skill_option["detail"] = _skill_card_stat_text(skill_option)
+		options.append(skill_option)
 	var passive_options := _limit_reward_options(_passive_reward_options(floor + 1), 2)
 	for passive: Dictionary in passive_options:
 		passive["action"] = "shop_passive"
@@ -2107,7 +2167,12 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 	var costume_option := _costume_gacha_shop_option(floor)
 	if not costume_option.is_empty():
 		options.append(costume_option)
-	return _limit_reward_options(options, 6)
+	return options
+
+
+func _shop_skill_cost(skill: Dictionary, floor: int) -> int:
+	var rarity_rank := StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(skill))
+	return 24 + floor * 2 + rarity_rank * 10
 
 
 func _passive_reward_options(floor: int) -> Array[Dictionary]:
@@ -2167,10 +2232,13 @@ func _roll_costume_gacha() -> Dictionary:
 	return costume_options[rng.randi_range(0, costume_options.size() - 1)].duplicate(true)
 
 
-func _skill_reward_options(floor: int) -> Array[Dictionary]:
+func _skill_reward_options(floor: int, option_count: int = 3, costume_ids: PackedStringArray = PackedStringArray()) -> Array[Dictionary]:
 	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
 	_init_default_skills()
-	var candidate_skills := StudentDatabase.get_costume_skills(student, PackedStringArray([equipped_costume_id_go_ayoung]))
+	var source_costume_ids := costume_ids.duplicate()
+	if source_costume_ids.is_empty():
+		source_costume_ids.append(equipped_costume_id_go_ayoung)
+	var candidate_skills := StudentDatabase.get_costume_skills(student, source_costume_ids)
 	var candidates_by_rarity: Dictionary = {}
 	for rarity_value: Variant in StudentDatabase.SKILL_RARITY_ORDER:
 		candidates_by_rarity[String(rarity_value)] = []
@@ -2188,7 +2256,7 @@ func _skill_reward_options(floor: int) -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	if candidate_count <= 0:
 		return options
-	for _option_index: int in range(min(3, candidate_count)):
+	for _option_index: int in range(min(option_count, candidate_count)):
 		var rarity := _roll_skill_reward_rarity(floor, candidates_by_rarity)
 		if rarity == "":
 			break
