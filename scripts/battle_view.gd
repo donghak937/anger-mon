@@ -7,6 +7,9 @@ signal battle_finished(victory: bool)
 const ROOT_STUDENT_ID := "go_ayoung"
 const HEEMIN_STUDENT_ID := "oh_heemin"
 const HEEMIN_TEAM_DAMAGE_ECHO_CAP := 12
+const KUNOICHI_COSTUME_ID := "ayoung_kunoichi"
+const KUNOICHI_MARK_CAP := 3
+const KUNOICHI_MARK_DAMAGE_POWER := 0.12
 const BATTLEFIELD_TEXTURE := preload("res://assets/battle/image2.png")
 const ENEMY_BEAST_TEXTURE := preload("res://assets/battle/enemy_shadow_beast.png")
 const ENEMY_BLURRY_SHADOW_TEXTURE := preload("res://assets/battle/enemies/enemy_blurry_shadow.png")
@@ -1207,7 +1210,7 @@ func _skill_type_icon(skill: Dictionary) -> Texture2D:
 			match String(skill.get("effect_type", "shield")):
 				"mp_restore", "cooldown_reduction":
 					return SKILL_ICON_COOLDOWN
-				"damage_bonus", "per_hit_damage_bonus", "enemy_attack_reduction":
+				"damage_bonus", "per_hit_damage_bonus", "enemy_attack_reduction", "kunoichi_mark_focus":
 					return SKILL_ICON_WEAKEN
 				_:
 					return SKILL_ICON_DEFENSE
@@ -1231,6 +1234,10 @@ func _skill_card_value_text(actor: Dictionary, skill: Dictionary) -> String:
 			return str(int(skill.get("enemy_attack_reduction_percent", 0))) + "%"
 		"damage_bonus":
 			return str(int(skill.get("damage_bonus_percent", 0))) + "%"
+		"flat_damage_reduction":
+			return str(int(skill.get("flat_damage_reduction", 0)))
+		"kunoichi_mark_focus":
+			return "+" + str(int(skill.get("kunoichi_next_mark_gain", 0)))
 		"per_hit_damage_bonus":
 			return "+" + str(int(skill.get("flat_damage_per_hit", 0)))
 		"cooldown_reduction":
@@ -2979,7 +2986,8 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 		actor["damage_bonus_percent"] = 0
 		actor["flat_damage_per_hit_bonus"] = 0
 		party[user_index] = actor
-	var total_damage := _apply_skill_damage_bonus(StudentDatabase.calculate_skill_damage(actor, skill, enemy), damage_bonus) + passive_flat_damage
+	var mark_damage_bonus := _kunoichi_mark_damage_bonus(actor, skill, enemy)
+	var total_damage := _apply_skill_damage_bonus(StudentDatabase.calculate_skill_damage(actor, skill, enemy), damage_bonus) + passive_flat_damage + mark_damage_bonus
 	var hit_damages := _split_skill_damage_into_hits(total_damage, StudentDatabase.skill_hit_count(skill), flat_damage_per_hit)
 	var resolved_skill := _skill_with_passive_shield_break(actor, skill)
 	var outcome := _apply_skill_hits_to_enemy(target_index, resolved_skill, hit_damages)
@@ -2987,8 +2995,10 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 		return
 	var damage := int(outcome["damage"])
 	var blocked_damage := int(outcome["shield_blocked"])
+	var killed_enemy := bool(outcome["was_alive"]) and not _is_enemy_alive(target_index)
+	_resolve_kunoichi_marks(user_index, target_index, skill, killed_enemy)
 	_apply_attacker_skill_utilities(user_index, skill)
-	_apply_kill_skill_utilities(user_index, skill, bool(outcome["was_alive"]) and not _is_enemy_alive(target_index))
+	_apply_kill_skill_utilities(user_index, skill, killed_enemy)
 
 	_play_sfx(_attack_sfx_name(damage_type))
 	_play_sfx_delayed("guard" if blocked_damage > 0 else "hit", _hit_sfx_delay(damage_type, user_index, -1))
@@ -3056,6 +3066,72 @@ func _apply_skill_damage_bonus(damage: int, bonus_percent: int) -> int:
 	if bonus_percent <= 0:
 		return damage
 	return max(1, int(ceil(float(damage) * (100.0 + float(bonus_percent)) / 100.0)))
+
+
+func _kunoichi_mark_damage_bonus(actor: Dictionary, skill: Dictionary, enemy: Dictionary) -> int:
+	if String(actor.get("costume_id", "")) != KUNOICHI_COSTUME_ID:
+		return 0
+	var mark_count := clampi(int(enemy.get("kunoichi_marks", 0)), 0, KUNOICHI_MARK_CAP)
+	if mark_count <= 0:
+		return 0
+	var consume_power := float(StudentDatabase.skill_utility(skill, "kunoichi_mark_consume_power", 0.0))
+	var power := consume_power if consume_power > 0.0 else KUNOICHI_MARK_DAMAGE_POWER
+	var damage_per_mark := maxi(1, int(round(float(actor.get("attack", 1)) * power)))
+	return damage_per_mark * mark_count
+
+
+func _resolve_kunoichi_marks(user_index: int, enemy_index: int, skill: Dictionary, killed_enemy: bool) -> void:
+	if user_index < 0 or user_index >= party.size() or enemy_index < 0 or enemy_index >= enemies.size():
+		return
+	var actor: Dictionary = party[user_index]
+	if String(actor.get("costume_id", "")) != KUNOICHI_COSTUME_ID:
+		return
+	var enemy: Dictionary = enemies[enemy_index]
+	var mark_count := clampi(int(enemy.get("kunoichi_marks", 0)), 0, KUNOICHI_MARK_CAP)
+	var consume_power := float(StudentDatabase.skill_utility(skill, "kunoichi_mark_consume_power", 0.0))
+	if consume_power > 0.0:
+		enemy["kunoichi_marks"] = 0
+		enemies[enemy_index] = enemy
+		if killed_enemy and mark_count > 0:
+			_reduce_actor_cooldowns(user_index, 1)
+			if bool(StudentDatabase.skill_utility(skill, "reset_cooldown_on_mark_kill", false)):
+				var recovered_actor: Dictionary = party[user_index]
+				var cooldowns: Dictionary = recovered_actor.get("skill_cooldowns", {}).duplicate(true)
+				cooldowns[_skill_cooldown_key(skill)] = 0
+				recovered_actor["skill_cooldowns"] = cooldowns
+				party[user_index] = recovered_actor
+			var transfer_index := _lowest_hp_enemy_index()
+			if transfer_index >= 0:
+				var transfer_enemy: Dictionary = enemies[transfer_index]
+				transfer_enemy["kunoichi_marks"] = mini(KUNOICHI_MARK_CAP, int(transfer_enemy.get("kunoichi_marks", 0)) + 1)
+				enemies[transfer_index] = transfer_enemy
+			_spawn_support_effect(_party_position(user_index, party.size()), "표식 회수 x" + str(mark_count))
+		return
+
+	if killed_enemy:
+		return
+	var mark_gain := int(StudentDatabase.skill_utility(skill, "kunoichi_mark_gain", 0))
+	if mark_gain <= 0:
+		return
+	var bonus_gain := maxi(0, int(actor.get("kunoichi_next_mark_gain_bonus", 0)))
+	if bonus_gain > 0:
+		actor["kunoichi_next_mark_gain_bonus"] = 0
+		party[user_index] = actor
+	mark_gain += bonus_gain
+	enemy["kunoichi_marks"] = mini(KUNOICHI_MARK_CAP, mark_count + mark_gain)
+	enemies[enemy_index] = enemy
+	_spawn_support_effect(_party_position(user_index, party.size()), "표식 " + str(int(enemy["kunoichi_marks"])) + "/" + str(KUNOICHI_MARK_CAP))
+
+
+func _lowest_hp_enemy_index() -> int:
+	var result := -1
+	var lowest_hp := 0
+	for enemy_index: int in _alive_enemy_indices():
+		var hp := int(enemies[enemy_index].get("hp", 0))
+		if result < 0 or hp < lowest_hp:
+			result = enemy_index
+			lowest_hp = hp
+	return result
 
 
 func _consume_first_attack_bonus(actor_index_to_consume: int) -> int:
@@ -3237,6 +3313,16 @@ func _apply_support_skill(user_index: int, skill: Dictionary, target_index: int 
 			target["damage_reduction_percent"] = max(int(target.get("damage_reduction_percent", 0)), reduction)
 			party[target_index] = target
 			_spawn_support_effect(_party_position(target_index, party.size()), "피해 -" + str(reduction) + "%")
+		"flat_damage_reduction":
+			var reduction := maxi(0, int(skill.get("flat_damage_reduction", 0)))
+			target["turn_flat_damage_reduction"] = maxi(int(target.get("turn_flat_damage_reduction", 0)), reduction)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "피해 -" + str(reduction))
+		"kunoichi_mark_focus":
+			var bonus := maxi(0, int(skill.get("kunoichi_next_mark_gain", 0)))
+			target["kunoichi_next_mark_gain_bonus"] = maxi(int(target.get("kunoichi_next_mark_gain_bonus", 0)), bonus)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "다음 표식 +" + str(bonus))
 		"party_damage_reduction":
 			var reduction := int(skill.get("damage_reduction_percent", 0))
 			for party_index: int in range(party.size()):
@@ -3313,7 +3399,7 @@ func _enemy_turn_sequence() -> void:
 			var reduction := clampi(int(target.get("damage_reduction_percent", 0)), 0, 90)
 			if reduction > 0:
 				damage = max(0, int(ceil(float(damage) * (100.0 - float(reduction)) / 100.0)))
-			var flat_reduction := int(target.get("flat_damage_reduction", 0))
+			var flat_reduction := int(target.get("flat_damage_reduction", 0)) + int(target.get("turn_flat_damage_reduction", 0))
 			if StudentDatabase.is_near_death(target):
 				flat_reduction += int(target.get("low_hp_flat_damage_reduction", 0))
 			damage = maxi(0, damage - flat_reduction)
@@ -3344,8 +3430,9 @@ func _enemy_turn_sequence() -> void:
 func _clear_turn_damage_reductions() -> void:
 	for index: int in range(party.size()):
 		var actor: Dictionary = party[index]
-		if int(actor.get("damage_reduction_percent", 0)) > 0:
+		if int(actor.get("damage_reduction_percent", 0)) > 0 or int(actor.get("turn_flat_damage_reduction", 0)) > 0:
 			actor["damage_reduction_percent"] = 0
+			actor["turn_flat_damage_reduction"] = 0
 			party[index] = actor
 
 
@@ -3456,8 +3543,10 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"magic": int(state.get("magic", actor_student.get("magic", 1))),
 		"shield": int(state.get("starting_shield", 0)),
 		"damage_reduction_percent": 0,
+		"turn_flat_damage_reduction": 0,
 		"damage_bonus_percent": 0,
 		"flat_damage_per_hit_bonus": 0,
+		"kunoichi_next_mark_gain_bonus": 0,
 		"flat_damage_reduction": int(state.get("flat_damage_reduction", 0)),
 		"flat_damage_bonus": int(state.get("flat_damage_bonus", 0)),
 		"physical_flat_damage_bonus": int(state.get("physical_flat_damage_bonus", 0)),
@@ -3490,7 +3579,8 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"hit_pose_texture": actor_student.get("hit_pose_texture", null),
 		"death_sheet": actor_student.get("death_sheet", null),
 		"death_frame_count": int(actor_student.get("death_frame_count", 0)),
-		"skills": _equipped_skills(student, ayoung_skill_ids)
+		"skills": _equipped_skills(student, ayoung_skill_ids),
+		"costume_id": String(actor_student.get("equipped_costume_id", "basic_uniform"))
 	}
 
 
@@ -3767,6 +3857,7 @@ func _enemy(enemy_name: String, hp: int, attack: int, weakness: String, resistan
 		"pattern": pattern,
 		"turn_index": 0,
 		"shield": 0,
+		"kunoichi_marks": 0,
 		"next_attack_bonus_percent": 0,
 		"attack_reduction_percent": 0,
 		"texture": texture,
@@ -3995,6 +4086,10 @@ func _draw_enemy_vitals_bar(rect: Rect2, enemy: Dictionary, font: Font) -> void:
 	var near_death := StudentDatabase.is_near_death(enemy)
 	var hp_color := Color("#ff315a") if near_death else Color("#d85b5b")
 	_draw_combat_vitals_bar(rect, enemy, font, hp_color, near_death)
+	var mark_count := clampi(int(enemy.get("kunoichi_marks", 0)), 0, KUNOICHI_MARK_CAP)
+	if mark_count > 0:
+		var mark_label := "표식 " + "◆".repeat(mark_count) + "◇".repeat(KUNOICHI_MARK_CAP - mark_count)
+		draw_string(font, rect.position + Vector2(0, -5), mark_label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, Color("#d084ff"))
 
 
 func _draw_combat_vitals_bar(rect: Rect2, combatant: Dictionary, font: Font, hp_color: Color, emphasize: bool = false) -> void:

@@ -292,6 +292,90 @@ func _run() -> void:
 	var basic_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "basic_uniform")
 	var kunoichi_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_kunoichi")
 	var dimension_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_52dimension")
+	var basic_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["basic_uniform"]))
+	var kunoichi_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["ayoung_kunoichi"]))
+	if basic_costume_skills.size() != 30 or kunoichi_costume_skills.size() != basic_costume_skills.size():
+		push_error("Kunoichi skill pool does not match the 30-skill basic costume pool")
+		quit(1)
+		return
+	var basic_rarity_counts := {}
+	var kunoichi_rarity_counts := {}
+	for skill: Dictionary in basic_costume_skills:
+		var rarity := StudentDatabase.skill_rarity(skill)
+		basic_rarity_counts[rarity] = int(basic_rarity_counts.get(rarity, 0)) + 1
+	for skill: Dictionary in kunoichi_costume_skills:
+		var rarity := StudentDatabase.skill_rarity(skill)
+		kunoichi_rarity_counts[rarity] = int(kunoichi_rarity_counts.get(rarity, 0)) + 1
+	if kunoichi_rarity_counts != basic_rarity_counts:
+		push_error("Kunoichi skill rarity distribution does not match the basic costume")
+		quit(1)
+		return
+
+	var saved_party: Array = battle_view.get("party")
+	var saved_enemies: Array = battle_view.get("enemies")
+	var mark_test_actor := kunoichi_actor.duplicate(true)
+	mark_test_actor["costume_id"] = "ayoung_kunoichi"
+	mark_test_actor["skill_cooldowns"] = {"kunoichi_vital_cut": 2, "kunoichi_shadow_mark": 1}
+	mark_test_actor["kunoichi_next_mark_gain_bonus"] = 1
+	var mark_test_enemy := {"name": "표식 대상", "hp": 50, "max_hp": 50, "shield": 0, "kunoichi_marks": 2}
+	var transfer_enemy := {"name": "이전 대상", "hp": 20, "max_hp": 50, "shield": 0, "kunoichi_marks": 0}
+	var shuriken_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_shuriken_throw")
+	var vital_mark_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_vital_cut")
+	if int(battle_view.call("_kunoichi_mark_damage_bonus", mark_test_actor, shuriken_skill, mark_test_enemy)) != 4:
+		push_error("Kunoichi maintained marks did not scale regular damage from attack")
+		quit(1)
+		return
+	if int(battle_view.call("_kunoichi_mark_damage_bonus", mark_test_actor, vital_mark_skill, mark_test_enemy)) != 10:
+		push_error("Kunoichi mark recovery did not use its stronger attack scaling")
+		quit(1)
+		return
+	var stronger_mark_actor := mark_test_actor.duplicate(true)
+	stronger_mark_actor["attack"] = int(mark_test_actor.get("attack", 1)) * 2
+	if int(battle_view.call("_kunoichi_mark_damage_bonus", stronger_mark_actor, vital_mark_skill, mark_test_enemy)) <= 10:
+		push_error("Kunoichi mark recovery damage did not grow with attack")
+		quit(1)
+		return
+	var mark_test_party: Array[Dictionary] = [mark_test_actor]
+	var mark_test_enemies: Array[Dictionary] = [mark_test_enemy, transfer_enemy]
+	battle_view.set("party", mark_test_party)
+	battle_view.set("enemies", mark_test_enemies)
+	var mark_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_shadow_mark")
+	battle_view.call("_resolve_kunoichi_marks", 0, 0, mark_skill, false)
+	var marked_enemies: Array = battle_view.get("enemies")
+	if int((marked_enemies[0] as Dictionary).get("kunoichi_marks", 0)) != 3:
+		push_error("Kunoichi marks exceeded or missed the three-stack cap")
+		quit(1)
+		return
+	var defeated_marked_enemy := (marked_enemies[0] as Dictionary).duplicate(true)
+	defeated_marked_enemy["hp"] = 0
+	var recovery_test_enemies: Array[Dictionary] = [defeated_marked_enemy, transfer_enemy]
+	battle_view.set("enemies", recovery_test_enemies)
+	battle_view.call("_resolve_kunoichi_marks", 0, 0, vital_mark_skill, true)
+	var recovered_enemies: Array = battle_view.get("enemies")
+	var recovered_party: Array = battle_view.get("party")
+	if int((recovered_enemies[0] as Dictionary).get("kunoichi_marks", -1)) != 0 or int((recovered_enemies[1] as Dictionary).get("kunoichi_marks", 0)) != 1:
+		push_error("Kunoichi recovery did not consume and transfer marks on kill")
+		quit(1)
+		return
+	if int(((recovered_party[0] as Dictionary).get("skill_cooldowns", {}) as Dictionary).get("kunoichi_vital_cut", -1)) != 0:
+		push_error("Kunoichi mark recovery kill did not reset its recovery skill")
+		quit(1)
+		return
+	var smoke_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_smoke_screen")
+	battle_view.call("_apply_support_skill", 0, smoke_skill, 0)
+	var kunoichi_guarded_party: Array = battle_view.get("party")
+	if int((kunoichi_guarded_party[0] as Dictionary).get("turn_flat_damage_reduction", 0)) != 6:
+		push_error("Kunoichi smoke screen did not grant flat turn damage reduction")
+		quit(1)
+		return
+	battle_view.call("_clear_turn_damage_reductions")
+	kunoichi_guarded_party = battle_view.get("party")
+	if int((kunoichi_guarded_party[0] as Dictionary).get("turn_flat_damage_reduction", -1)) != 0:
+		push_error("Kunoichi flat turn damage reduction did not expire")
+		quit(1)
+		return
+	battle_view.set("party", saved_party)
+	battle_view.set("enemies", saved_enemies)
 	var basic_attack_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "bag_swing")
 	var kunoichi_attack_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_shuriken_throw")
 	var dimension_attack_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, "dimension_blade")
@@ -309,8 +393,12 @@ func _run() -> void:
 		push_error("Kunoichi vital cut base damage changed")
 		quit(1)
 		return
-	if StudentDatabase.calculate_skill_damage(kunoichi_actor, vital_cut, low_execute_target) != 35:
-		push_error("Kunoichi vital cut execute multiplier was not applied")
+	if StudentDatabase.calculate_skill_damage(kunoichi_actor, vital_cut, low_execute_target) != 18:
+		push_error("Kunoichi vital cut still overlaps with near-death damage")
+		quit(1)
+		return
+	if not StudentDatabase.skill_effect_text(vital_cut).contains("표식 전부 회수"):
+		push_error("Kunoichi vital cut does not advertise mark recovery")
 		quit(1)
 		return
 	var fifty_two_slash := StudentDatabase.get_skill_by_id(ayoung_balance_student, "fifty_two_slash")
@@ -1002,10 +1090,12 @@ func _run() -> void:
 			var execute_enemy: Dictionary = execute_enemies[0]
 			execute_enemy["hp"] = 1
 			execute_enemy["shield"] = 0
+			execute_enemy["kunoichi_marks"] = 2
 			execute_enemies[0] = execute_enemy
 			battle_view.set("enemies", execute_enemies)
 			var execute_party: Array = battle_view.get("party")
 			var execute_actor: Dictionary = execute_party[0]
+			execute_actor["costume_id"] = "ayoung_kunoichi"
 			execute_actor["flat_damage_per_hit_bonus"] = 0
 			execute_actor["skill_cooldowns"] = {"kunoichi_vital_cut": 2}
 			execute_party[0] = execute_actor

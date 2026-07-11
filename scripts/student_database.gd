@@ -68,14 +68,14 @@ const AYOUNG_SKILL_BALANCE_OVERRIDES := {
 	"hold_ground": {"damage_reduction_percent": 70, "cooldown": 3},
 	"resolve_strike": {"power": 2.60, "cooldown": 4, "near_death_bonus_damage": 14},
 	"nadeulmok_finish": {"power": 3.20, "cooldown": 4, "break_shield": 999},
-	"kunoichi_shuriken_throw": {"power": 0.85, "cooldown": 0},
-	"kunoichi_shadow_mark": {"damage_type": "고정", "power": 0.75, "cooldown": 1, "cooldown_reduction_on_hit": 1},
-	"kunoichi_smoke_screen": {"damage_reduction_percent": 60, "cooldown": 2},
-	"kunoichi_vital_cut": {"power": 1.25, "cooldown": 2, "near_death_bonus_damage": 0, "execute_threshold_percent": 35, "execute_damage_multiplier": 1.90, "reset_cooldown_on_kill": true},
-	"kunoichi_low_sweep": {"power": 0.95, "cooldown": 1, "break_shield": 4},
-	"kunoichi_afterimage_step": {"damage_bonus_percent": 50, "cooldown": 2},
-	"kunoichi_shadow_needle": {"damage_type": "고정", "power": 0.90, "cooldown": 1, "pierce_shield": true},
-	"kunoichi_mist_rush": {"power": 1.10, "cooldown": 1, "self_shield": 4},
+	"kunoichi_shuriken_throw": {"power": 0.85, "cooldown": 0, "kunoichi_mark_gain": 1, "description": "수리검으로 단일 적을 공격하고 표식 1개를 남긴다."},
+	"kunoichi_shadow_mark": {"damage_type": "고정", "power": 0.75, "cooldown": 1, "kunoichi_mark_gain": 2, "description": "그림자를 새겨 고정 피해를 주고 표식 2개를 남긴다."},
+	"kunoichi_smoke_screen": {"effect_type": "flat_damage_reduction", "flat_damage_reduction": 6, "cooldown": 2, "description": "연막에 숨어 이번 적 턴에 받는 피해를 6 줄인다."},
+	"kunoichi_vital_cut": {"power": 1.25, "cooldown": 2, "near_death_bonus_damage": 0, "execute_threshold_percent": 0, "kunoichi_mark_consume_power": 0.35, "reset_cooldown_on_mark_kill": true, "description": "표식을 전부 회수해 큰 피해를 주고 회수 처치 시 쿨타임이 초기화된다."},
+	"kunoichi_low_sweep": {"power": 0.95, "cooldown": 1, "break_shield": 4, "kunoichi_mark_gain": 1, "description": "낮게 베어 방어 4를 제거하고 표식 1개를 남긴다."},
+	"kunoichi_afterimage_step": {"effect_type": "kunoichi_mark_focus", "kunoichi_next_mark_gain": 1, "damage_bonus_percent": 0, "cooldown": 2, "description": "잔상을 남겨 다음 부여 스킬의 표식을 1개 늘린다."},
+	"kunoichi_shadow_needle": {"damage_type": "고정", "power": 0.90, "cooldown": 1, "pierce_shield": true, "kunoichi_mark_gain": 1, "description": "방어를 무시하는 그림자침으로 표식 1개를 남긴다."},
+	"kunoichi_mist_rush": {"power": 1.10, "cooldown": 1, "self_shield": 4, "kunoichi_mark_consume_power": 0.22, "description": "표식을 전부 회수해 공격하고 사용 후 방어 4를 얻는다."},
 	"dimension_blade": {"power": 0.90, "cooldown": 0, "hit_count": 2},
 	"coordinate_spark": {"damage_type": "고정", "power": 0.80, "cooldown": 1, "hit_count": 2, "cooldown_reduction_on_hit": 1},
 	"phase_guard": {"effect_type": "party_damage_reduction", "damage_reduction_percent": 35, "cooldown": 3, "description": "아군 전체의 위상을 비틀어 이번 적 턴 피해를 35% 줄인다."},
@@ -425,6 +425,308 @@ static func get_all_students() -> Array[Dictionary]:
 					"mp_cost": 3,
 					"self_shield": 3,
 					"description": "치고 빠지며 공격 후 방어를 조금 얻는다."
+				},
+				{
+					"id": "kunoichi_wire_flick",
+					"name": "강선 튕기기",
+					"icon": "⌁",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "일반",
+					"damage": 0,
+					"power": 0.72,
+					"cooldown": 1,
+					"kunoichi_mark_gain": 1,
+					"description": "가는 강선을 튕겨 상처에 표식을 남긴다."
+				},
+				{
+					"id": "kunoichi_twin_fang",
+					"name": "쌍아 찌르기",
+					"icon": "∨",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "레어",
+					"damage": 0,
+					"power": 1.15,
+					"cooldown": 1,
+					"kunoichi_mark_gain": 1,
+					"description": "두 자루의 쿠나이를 한 점에 꽂아 표식을 남긴다."
+				},
+				{
+					"id": "kunoichi_wire_snare",
+					"name": "강선 포박",
+					"icon": "⌁",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "레어",
+					"damage": 0,
+					"power": 0.95,
+					"cooldown": 1,
+					"break_shield": 6,
+					"kunoichi_mark_gain": 1,
+					"description": "강선으로 방어를 찢고 표식을 새긴다."
+				},
+				{
+					"id": "kunoichi_backstab",
+					"name": "배후 찌르기",
+					"icon": "◇",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "레어",
+					"damage": 0,
+					"power": 1.25,
+					"cooldown": 2,
+					"kunoichi_mark_consume_power": 0.24,
+					"description": "배후로 파고들어 쌓인 표식을 가볍게 회수한다."
+				},
+				{
+					"id": "kunoichi_smoke_needle",
+					"name": "연막침",
+					"icon": "·",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "레어",
+					"damage": 0,
+					"power": 1.00,
+					"cooldown": 1,
+					"kunoichi_mark_gain": 2,
+					"description": "연막 속에서 침을 꽂아 표식 두 개를 남긴다."
+				},
+				{
+					"id": "kunoichi_wall_step",
+					"name": "벽차기",
+					"icon": "∕",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "레어",
+					"damage": 0,
+					"power": 1.10,
+					"cooldown": 1,
+					"self_shield": 4,
+					"kunoichi_mark_gain": 1,
+					"description": "벽을 차고 비스듬히 덮치며 표식과 방어를 얻는다."
+				},
+				{
+					"id": "kunoichi_decoy_guard",
+					"name": "바꿔치기",
+					"icon": "▣",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "보조",
+					"effect_type": "flat_damage_reduction",
+					"flat_damage_reduction": 6,
+					"rarity": "레어",
+					"damage": 0,
+					"power": 0.0,
+					"cooldown": 3,
+					"description": "허상을 남겨 이번 적 턴에 받는 피해를 6 줄인다."
+				},
+				{
+					"id": "kunoichi_mark_harvest",
+					"name": "표식 당기기",
+					"icon": "◆",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "레어",
+					"damage": 0,
+					"power": 1.05,
+					"cooldown": 2,
+					"kunoichi_mark_consume_power": 0.22,
+					"description": "그림자 실을 당겨 모든 표식을 안전하게 회수한다."
+				},
+				{
+					"id": "kunoichi_crescent_kunai",
+					"name": "초승달 쿠나이",
+					"icon": "☾",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 1.45,
+					"cooldown": 2,
+					"pierce_shield": true,
+					"kunoichi_mark_gain": 1,
+					"description": "초승달 궤적으로 방어를 지나 표식을 남긴다."
+				},
+				{
+					"id": "kunoichi_shadow_cross",
+					"name": "그림자 십자",
+					"icon": "×",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 1.35,
+					"cooldown": 2,
+					"kunoichi_mark_gain": 2,
+					"description": "두 그림자를 교차시켜 표식 두 개를 새긴다."
+				},
+				{
+					"id": "kunoichi_wire_execution",
+					"name": "강선 절단",
+					"icon": "⌁",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 1.55,
+					"cooldown": 3,
+					"break_shield": 8,
+					"kunoichi_mark_consume_power": 0.32,
+					"description": "강선을 조여 방어와 표식을 함께 끊어낸다."
+				},
+				{
+					"id": "kunoichi_three_seal",
+					"name": "삼중 낙인",
+					"icon": "∴",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 0.90,
+					"cooldown": 3,
+					"kunoichi_mark_gain": 3,
+					"description": "세 방향에서 그림자침을 꽂아 표식을 즉시 완성한다."
+				},
+				{
+					"id": "kunoichi_silent_exchange",
+					"name": "무음 교대",
+					"icon": "⋯",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "보조",
+					"effect_type": "kunoichi_mark_focus",
+					"kunoichi_next_mark_gain": 2,
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 0.0,
+					"cooldown": 2,
+					"description": "자리를 바꿔 다음 부여 스킬의 표식을 2개 늘린다."
+				},
+				{
+					"id": "kunoichi_counter_step",
+					"name": "반격 보법",
+					"icon": "▣",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "보조",
+					"effect_type": "shield",
+					"shield": 10,
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 0.0,
+					"cooldown": 2,
+					"description": "반격할 거리를 남기며 방어 10을 얻는다."
+				},
+				{
+					"id": "kunoichi_vanishing_point",
+					"name": "소실점 찌르기",
+					"icon": "◇",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "에픽",
+					"damage": 0,
+					"power": 1.60,
+					"cooldown": 3,
+					"pierce_shield": true,
+					"kunoichi_mark_consume_power": 0.30,
+					"description": "시야의 소실점으로 파고들어 방어와 표식을 관통한다."
+				},
+				{
+					"id": "kunoichi_black_moon",
+					"name": "흑월",
+					"icon": "●",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "신화",
+					"damage": 0,
+					"power": 1.85,
+					"cooldown": 3,
+					"kunoichi_mark_gain": 2,
+					"description": "검은 달의 궤적을 남겨 강한 피해와 표식 둘을 준다."
+				},
+				{
+					"id": "kunoichi_shadow_prison",
+					"name": "그림자 감옥",
+					"icon": "▦",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "신화",
+					"damage": 0,
+					"power": 1.45,
+					"cooldown": 3,
+					"break_shield": 10,
+					"kunoichi_mark_gain": 3,
+					"description": "그림자 감옥으로 방어를 깨고 표식을 최대치로 만든다."
+				},
+				{
+					"id": "kunoichi_returning_shuriken",
+					"name": "회귀 수리검",
+					"icon": "↶",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "신화",
+					"damage": 0,
+					"power": 1.60,
+					"cooldown": 2,
+					"cooldown_reduction_on_hit": 1,
+					"kunoichi_mark_gain": 2,
+					"description": "되돌아오는 수리검이 표식 둘을 남기고 쿨타임을 줄인다."
+				},
+				{
+					"id": "kunoichi_mist_body",
+					"name": "무형의 안개",
+					"icon": "▣",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "보조",
+					"effect_type": "flat_damage_reduction",
+					"flat_damage_reduction": 10,
+					"rarity": "신화",
+					"damage": 0,
+					"power": 0.0,
+					"cooldown": 3,
+					"description": "몸을 안개로 흩어 이번 적 턴에 받는 피해를 10 줄인다."
+				},
+				{
+					"id": "kunoichi_heart_reap",
+					"name": "심장 회수",
+					"icon": "◆",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "신화",
+					"damage": 0,
+					"power": 2.05,
+					"cooldown": 4,
+					"kunoichi_mark_consume_power": 0.38,
+					"reset_cooldown_on_mark_kill": true,
+					"description": "모든 표식을 심장으로 끌어당겨 큰 고정 피해를 준다."
+				},
+				{
+					"id": "kunoichi_three_mark_execution",
+					"name": "삼흔 처형",
+					"icon": "◇",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "물리",
+					"rarity": "전설",
+					"damage": 0,
+					"power": 2.45,
+					"cooldown": 4,
+					"pierce_shield": true,
+					"kunoichi_mark_consume_power": 0.50,
+					"reset_cooldown_on_mark_kill": true,
+					"description": "세 표식을 한 번에 회수해 방어를 무시하는 처형을 완성한다."
+				},
+				{
+					"id": "kunoichi_empty_shadow",
+					"name": "무영",
+					"icon": "●",
+					"costume_id": "ayoung_kunoichi",
+					"damage_type": "고정",
+					"rarity": "전설",
+					"damage": 0,
+					"power": 2.20,
+					"cooldown": 4,
+					"self_shield": 6,
+					"cooldown_reduction_on_hit": 1,
+					"kunoichi_mark_gain": 3,
+					"description": "그림자조차 남기지 않고 표식을 완성한 뒤 거리를 벌린다."
 				},
 				{
 					"id": "dimension_blade",
@@ -1396,8 +1698,8 @@ static func get_costumes_for_student(student_id: String) -> Array[Dictionary]:
 			"name": "쿠노이치",
 			"rarity": "레어",
 			"fantasy_class": "쿠노이치",
-			"battle_role": "저쿨타임 단일 암살",
-			"description": "짧은 쿨타임으로 단일 적을 빠르게 끊는 암살형 코스튬.",
+			"battle_role": "표식 축적·회수 암살",
+			"description": "표식을 최대 3개까지 쌓아 공격력을 높이고 원하는 순간 회수해 단일 적을 끝내는 암살형 코스튬.",
 			"hp": 36,
 			"max_hp": 36,
 			"mp": 5,
@@ -1742,6 +2044,14 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			parts.append("HP " + str(execute_threshold) + "% 이하 처형")
 		if bool(skill_utility(skill, "reset_cooldown_on_kill", false)):
 			parts.append("처치 시 쿨타임 초기화")
+		if bool(skill_utility(skill, "reset_cooldown_on_mark_kill", false)):
+			parts.append("회수 처치 시 쿨타임 초기화")
+		var mark_gain := int(skill_utility(skill, "kunoichi_mark_gain", 0))
+		if mark_gain > 0:
+			parts.append("표식 +" + str(mark_gain))
+		var mark_consume_power := float(skill_utility(skill, "kunoichi_mark_consume_power", 0.0))
+		if mark_consume_power > 0.0:
+			parts.append("표식 전부 회수")
 		return " · ".join(parts)
 
 	match String(skill.get("effect_type", "shield")):
@@ -1755,6 +2065,10 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			return "이번 적 턴 적 공격 피해 " + str(int(skill.get("enemy_attack_reduction_percent", 0))) + "% 감소"
 		"damage_bonus":
 			return "다음 공격 피해 " + str(int(skill.get("damage_bonus_percent", 0))) + "% 증가"
+		"flat_damage_reduction":
+			return "이번 적 턴 받는 피해 " + str(int(skill.get("flat_damage_reduction", 0))) + " 감소"
+		"kunoichi_mark_focus":
+			return "다음 부여 스킬의 표식 +" + str(int(skill.get("kunoichi_next_mark_gain", 0)))
 		"per_hit_damage_bonus":
 			return "다음 공격 각 타격 피해 +" + str(int(skill.get("flat_damage_per_hit", 0)))
 		"cooldown_reduction":
