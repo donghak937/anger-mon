@@ -65,7 +65,231 @@ const PASSIVE_REWARD_POOL := [
 		"value": 4,
 		"icon": "bandage",
 		"accent": "#d7819c"
+	},
+	{
+		"id": "iron_name_tag",
+		"name": "철제 명찰",
+		"detail": "보유 학생 전원의 최대 HP +8",
+		"effect": "max_hp",
+		"value": 8,
+		"icon": "shield",
+		"accent": "#7694ad"
+	},
+	{
+		"id": "red_grading_pen",
+		"name": "붉은 채점펜",
+		"detail": "보유 학생 전원의 공격 +2",
+		"effect": "attack",
+		"value": 2,
+		"icon": "blade",
+		"accent": "#d2554b"
+	},
+	{
+		"id": "blue_ink_bottle",
+		"name": "푸른 잉크병",
+		"detail": "보유 학생 전원의 마력 +2",
+		"effect": "magic",
+		"value": 2,
+		"icon": "orb",
+		"accent": "#557fd4"
+	},
+	{
+		"id": "desk_corner",
+		"name": "책상 모서리",
+		"detail": "전투 시작 시 학생마다 보호막 +6",
+		"effect": "starting_shield",
+		"value": 6,
+		"icon": "shield",
+		"accent": "#798897"
+	},
+	{
+		"id": "padded_uniform",
+		"name": "누빈 교복",
+		"detail": "받는 피해 8% 감소",
+		"effect": "passive_damage_reduction_percent",
+		"value": 8,
+		"icon": "shield",
+		"accent": "#6f8f76"
+	},
+	{
+		"id": "cracked_bell",
+		"name": "금 간 종",
+		"detail": "모든 공격 피해 +8%",
+		"effect": "passive_damage_bonus_percent",
+		"value": 8,
+		"icon": "spark",
+		"accent": "#d49b43"
+	},
+	{
+		"id": "gym_wrap",
+		"name": "체육관 붕대",
+		"detail": "물리 피해 +12%",
+		"effect": "physical_damage_bonus_percent",
+		"value": 12,
+		"icon": "fist",
+		"accent": "#e17b3d"
+	},
+	{
+		"id": "moon_chalk",
+		"name": "달빛 분필",
+		"detail": "마법 피해 +12%",
+		"effect": "magic_damage_bonus_percent",
+		"value": 12,
+		"icon": "orb",
+		"accent": "#5d91df"
+	},
+	{
+		"id": "rusted_compass",
+		"name": "녹슨 컴퍼스",
+		"detail": "고정 피해 +15%",
+		"effect": "fixed_damage_bonus_percent",
+		"value": 15,
+		"icon": "compass",
+		"accent": "#c25b91"
+	},
+	{
+		"id": "broken_metronome",
+		"name": "고장 난 메트로놈",
+		"detail": "공격의 매 타격 피해 +1",
+		"effect": "passive_flat_per_hit_bonus",
+		"value": 1,
+		"icon": "chain",
+		"accent": "#9b6fc2"
+	},
+	{
+		"id": "shortcut_note",
+		"name": "지름길 쪽지",
+		"detail": "사용한 스킬의 쿨타임 -1턴",
+		"effect": "cooldown_reduction",
+		"value": 1,
+		"icon": "clock",
+		"accent": "#4fa3a5"
+	},
+	{
+		"id": "blood_red_ribbon",
+		"name": "붉은 리본",
+		"detail": "빈사 상태에서 주는 피해 +20%",
+		"effect": "low_hp_damage_bonus_percent",
+		"value": 20,
+		"icon": "flame",
+		"accent": "#c9404d"
+	},
+	{
+		"id": "spotless_glove",
+		"name": "새하얀 장갑",
+		"detail": "HP가 가득 찼을 때 주는 피해 +12%",
+		"effect": "full_hp_damage_bonus_percent",
+		"value": 12,
+		"icon": "crown",
+		"accent": "#d0b867"
+	},
+	{
+		"id": "final_answer_sheet",
+		"name": "마지막 답안지",
+		"detail": "빈사인 적에게 주는 피해 +20%",
+		"effect": "execute_damage_bonus_percent",
+		"value": 20,
+		"icon": "target",
+		"accent": "#b74b58"
+	},
+	{
+		"id": "lunch_coupon",
+		"name": "급식 쿠폰",
+		"detail": "적 처치 시 공격한 학생 HP +3",
+		"effect": "heal_on_kill",
+		"value": 3,
+		"icon": "heart",
+		"accent": "#d57878"
+	},
+	{
+		"id": "broken_lock",
+		"name": "부서진 자물쇠",
+		"detail": "적 처치 시 공격한 학생 보호막 +4",
+		"effect": "shield_on_kill",
+		"value": 4,
+		"icon": "shield",
+		"accent": "#668da8"
+	},
+	{
+		"id": "first_bell",
+		"name": "첫 종소리",
+		"detail": "전투마다 첫 공격 피해 +25%",
+		"effect": "first_attack_bonus_percent",
+		"value": 25,
+		"icon": "clock",
+		"accent": "#d19a3f"
+	},
+	{
+		"id": "unfolded_campus_map",
+		"name": "펼친 교내도",
+		"detail": "광역 공격 피해 +15%",
+		"effect": "area_damage_bonus_percent",
+		"value": 15,
+		"icon": "compass",
+		"accent": "#4e9a83"
+	},
+	{
+		"id": "duel_request",
+		"name": "결투 신청서",
+		"detail": "단일 대상 공격 피해 +10%",
+		"effect": "single_damage_bonus_percent",
+		"value": 10,
+		"icon": "target",
+		"accent": "#b76250"
+	},
+	{
+		"id": "bent_crowbar",
+		"name": "구부러진 쇠지렛대",
+		"detail": "공격 시 적 보호막을 추가로 4 파괴",
+		"effect": "shield_break_bonus",
+		"value": 4,
+		"icon": "fist",
+		"accent": "#92715a"
+	},
+	{
+		"id": "emergency_whistle",
+		"name": "비상 호루라기",
+		"detail": "빈사 상태에서 받는 피해 20% 감소",
+		"effect": "low_hp_damage_reduction_percent",
+		"value": 20,
+		"icon": "heart",
+		"accent": "#d05773"
+	},
+	{
+		"id": "heavy_wallet",
+		"name": "묵직한 지갑",
+		"detail": "전투 보상 골드 +7",
+		"effect": "gold_bonus",
+		"value": 7,
+		"icon": "wallet",
+		"accent": "#b98227"
+	},
+	{
+		"id": "cram_book",
+		"name": "벼락치기 문제집",
+		"detail": "전투 보상 경험치 +5",
+		"effect": "xp_bonus",
+		"value": 5,
+		"icon": "note",
+		"accent": "#4a9f72"
+	},
+	{
+		"id": "nurse_pass",
+		"name": "보건실 출입증",
+		"detail": "전투 승리 후 살아있는 학생 HP +7",
+		"effect": "after_battle_heal",
+		"value": 7,
+		"icon": "bandage",
+		"accent": "#cc6f90"
 	}
+]
+const PASSIVE_COMBAT_STATE_EFFECTS := [
+	"starting_shield", "passive_damage_reduction_percent", "passive_damage_bonus_percent",
+	"physical_damage_bonus_percent", "magic_damage_bonus_percent", "fixed_damage_bonus_percent",
+	"passive_flat_per_hit_bonus", "cooldown_reduction", "low_hp_damage_bonus_percent",
+	"full_hp_damage_bonus_percent", "execute_damage_bonus_percent", "heal_on_kill",
+	"shield_on_kill", "first_attack_bonus_percent", "area_damage_bonus_percent",
+	"single_damage_bonus_percent", "shield_break_bonus", "low_hp_damage_reduction_percent"
 ]
 const MAP_ICON_TEXTURES := {
 	"enemy": preload("res://assets/map_icons/enemy.png"),
@@ -389,6 +613,14 @@ func grant_passive_for_tests(passive_id: String) -> void:
 	var passive := _passive_by_id(passive_id)
 	if not passive.is_empty():
 		_add_passive_reward(passive)
+
+
+func passive_pool_count_for_tests() -> int:
+	return PASSIVE_REWARD_POOL.size()
+
+
+func passive_for_tests(passive_id: String) -> Dictionary:
+	return _passive_by_id(passive_id).duplicate(true)
 
 
 func _generate_map() -> void:
@@ -1519,6 +1751,59 @@ func _draw_passive_icon(passive: Dictionary, rect: Rect2, enabled: bool) -> void
 			draw_style_box(_rounded_style(Color("#fff4d8"), accent, 2, 8), bandage)
 			draw_line(center + Vector2(-radius * 0.22, 0), center + Vector2(radius * 0.22, 0), accent, 3.0, true)
 			draw_line(center + Vector2(0, -radius * 0.22), center + Vector2(0, radius * 0.22), accent, 3.0, true)
+		"shield":
+			var shield := PackedVector2Array([
+				center + Vector2(0, -radius), center + Vector2(radius * 0.82, -radius * 0.48),
+				center + Vector2(radius * 0.62, radius * 0.48), center + Vector2(0, radius),
+				center + Vector2(-radius * 0.62, radius * 0.48), center + Vector2(-radius * 0.82, -radius * 0.48)
+			])
+			draw_colored_polygon(shield, accent)
+			draw_line(center + Vector2(0, -radius * 0.72), center + Vector2(0, radius * 0.66), Color.WHITE, 2.0, true)
+		"orb":
+			draw_circle(center, radius * 0.74, Color(accent, 0.90))
+			draw_arc(center, radius, 0.0, TAU, 28, accent, 3.0, true)
+			draw_circle(center - Vector2(radius * 0.24, radius * 0.26), radius * 0.18, Color.WHITE)
+		"spark":
+			var spark := PackedVector2Array([
+				center + Vector2(0, -radius), center + Vector2(radius * 0.24, -radius * 0.24),
+				center + Vector2(radius, 0), center + Vector2(radius * 0.24, radius * 0.24),
+				center + Vector2(0, radius), center + Vector2(-radius * 0.24, radius * 0.24),
+				center + Vector2(-radius, 0), center + Vector2(-radius * 0.24, -radius * 0.24)
+			])
+			draw_colored_polygon(spark, accent)
+		"fist":
+			var palm := Rect2(center - Vector2(radius * 0.62, radius * 0.10), Vector2(radius * 1.24, radius * 0.82))
+			draw_style_box(_rounded_style(accent, Color("#704536"), 2, 7), palm)
+			for finger: int in range(3):
+				draw_circle(center + Vector2(-radius * 0.42 + finger * radius * 0.42, -radius * 0.38), radius * 0.28, accent)
+		"compass":
+			draw_arc(center, radius, 0.0, TAU, 32, accent, 3.0, true)
+			var needle := PackedVector2Array([center + Vector2(0, -radius * 0.78), center + Vector2(radius * 0.22, radius * 0.18), center + Vector2(0, radius * 0.46), center + Vector2(-radius * 0.22, radius * 0.18)])
+			draw_colored_polygon(needle, accent)
+		"chain":
+			draw_arc(center + Vector2(-radius * 0.32, 0), radius * 0.48, -1.0, 1.0, 20, accent, 4.0, true)
+			draw_arc(center + Vector2(radius * 0.32, 0), radius * 0.48, PI - 1.0, PI + 1.0, 20, accent, 4.0, true)
+			draw_line(center + Vector2(-radius * 0.18, 0), center + Vector2(radius * 0.18, 0), accent, 4.0, true)
+		"clock":
+			draw_arc(center, radius, 0.0, TAU, 32, accent, 4.0, true)
+			draw_line(center, center + Vector2(0, -radius * 0.58), accent, 3.0, true)
+			draw_line(center, center + Vector2(radius * 0.44, radius * 0.22), accent, 3.0, true)
+		"flame":
+			var flame := PackedVector2Array([center + Vector2(0, -radius), center + Vector2(radius * 0.72, -radius * 0.05), center + Vector2(radius * 0.42, radius * 0.78), center + Vector2(0, radius), center + Vector2(-radius * 0.56, radius * 0.58), center + Vector2(-radius * 0.68, -radius * 0.10)])
+			draw_colored_polygon(flame, accent)
+			draw_circle(center + Vector2(0, radius * 0.40), radius * 0.24, Color("#fff4d8"))
+		"crown":
+			var crown := PackedVector2Array([center + Vector2(-radius, -radius * 0.34), center + Vector2(-radius * 0.54, radius * 0.64), center + Vector2(radius * 0.54, radius * 0.64), center + Vector2(radius, -radius * 0.34), center + Vector2(radius * 0.34, radius * 0.02), center + Vector2(0, -radius * 0.72), center + Vector2(-radius * 0.34, radius * 0.02)])
+			draw_colored_polygon(crown, accent)
+		"target":
+			for ring: int in range(3):
+				draw_arc(center, radius * (1.0 - ring * 0.28), 0.0, TAU, 28, accent, 2.5, true)
+			draw_circle(center, radius * 0.18, accent)
+		"heart":
+			draw_circle(center + Vector2(-radius * 0.34, -radius * 0.20), radius * 0.42, accent)
+			draw_circle(center + Vector2(radius * 0.34, -radius * 0.20), radius * 0.42, accent)
+			var heart_tip := PackedVector2Array([center + Vector2(-radius * 0.72, 0), center + Vector2(radius * 0.72, 0), center + Vector2(0, radius)])
+			draw_colored_polygon(heart_tip, accent)
 		_:
 			draw_circle(center, radius, accent)
 			draw_circle(center, radius * 0.46, Color.WHITE)
@@ -2666,7 +2951,11 @@ func _apply_passive_to_state(passive: Dictionary, state: Dictionary) -> void:
 	if state.is_empty():
 		return
 	var value := int(passive.get("value", 0))
-	match String(passive.get("effect", "")):
+	var effect := String(passive.get("effect", ""))
+	if PASSIVE_COMBAT_STATE_EFFECTS.has(effect):
+		state[effect] = int(state.get(effect, 0)) + value
+		return
+	match effect:
 		"max_hp":
 			state["max_hp"] = int(state.get("max_hp", 1)) + value
 			if int(state.get("hp", 0)) > 0:
@@ -2855,6 +3144,8 @@ func _apply_costume_stats_to_state(student_id: String, state: Dictionary, hp_rat
 	state["max_mp"] = int(costumed.get("max_mp", student.get("max_mp", 0))) + level_delta
 	state["attack"] = int(costumed.get("attack", student.get("attack", 1))) + level_delta
 	state["magic"] = int(costumed.get("magic", student.get("magic", 1))) + level_delta
+	for effect: String in PASSIVE_COMBAT_STATE_EFFECTS:
+		state[effect] = 0
 	_apply_owned_passives_to_state(state)
 	_set_state_health_ratio(state, hp_ratio)
 	state["mp"] = clampi(int(round(float(state["max_mp"]) * clampf(mp_ratio, 0.0, 1.0))), 0, int(state["max_mp"]))

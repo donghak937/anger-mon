@@ -76,6 +76,62 @@ func _run() -> void:
 		push_error("StudentDatabase neutral damage should stay at base damage")
 		quit(1)
 		return
+	if not route_map.has_method("passive_pool_count_for_tests") or int(route_map.call("passive_pool_count_for_tests")) < 30:
+		push_error("ProgressionMap relic pool did not expand to thirty relics")
+		quit(1)
+		return
+	var relic_state := {"hp": 10, "max_hp": 10, "attack": 5, "magic": 5}
+	for relic_id: String in ["desk_corner", "broken_metronome", "shortcut_note", "final_answer_sheet"]:
+		var relic: Dictionary = route_map.call("passive_for_tests", relic_id)
+		if relic.is_empty():
+			push_error("ProgressionMap relic is missing: " + relic_id)
+			quit(1)
+			return
+		route_map.call("_apply_passive_to_state", relic, relic_state)
+	if int(relic_state.get("starting_shield", 0)) != 6 or int(relic_state.get("passive_flat_per_hit_bonus", 0)) != 1 or int(relic_state.get("cooldown_reduction", 0)) != 1 or int(relic_state.get("execute_damage_bonus_percent", 0)) != 20:
+		push_error("ProgressionMap combat relic effects did not attach to student state")
+		quit(1)
+		return
+	var relic_damage_actor := {
+		"hp": 10,
+		"max_hp": 10,
+		"passive_damage_bonus_percent": 8,
+		"physical_damage_bonus_percent": 12,
+		"single_damage_bonus_percent": 10
+	}
+	var relic_damage_bonus := int(battle_view.call("_passive_skill_damage_bonus", relic_damage_actor, physical_skill, neutral_target, 0))
+	if relic_damage_bonus != 30:
+		push_error("BattleView did not combine relic damage bonuses")
+		quit(1)
+		return
+	var shield_break_skill: Dictionary = battle_view.call("_skill_with_passive_shield_break", {"shield_break_bonus": 4}, physical_skill)
+	if int(shield_break_skill.get("break_shield", 0)) != 4:
+		push_error("BattleView relic shield break bonus was not applied")
+		quit(1)
+		return
+	var relic_party: Array[Dictionary] = [{
+		"hp": 5,
+		"max_hp": 10,
+		"shield": 0,
+		"heal_on_kill": 3,
+		"shield_on_kill": 4,
+		"cooldown_reduction": 1,
+		"skill_cooldowns": {}
+	}]
+	battle_view.set("party", relic_party)
+	battle_view.call("_apply_kill_skill_utilities", 0, physical_skill, true)
+	relic_party = battle_view.get("party")
+	if int(relic_party[0].get("hp", 0)) != 8 or int(relic_party[0].get("shield", 0)) != 4:
+		push_error("BattleView kill relics did not heal and shield the attacker")
+		quit(1)
+		return
+	battle_view.call("_set_skill_cooldown", 0, {"id": "relic_test_cooldown", "cooldown": 3})
+	relic_party = battle_view.get("party")
+	var relic_cooldowns: Dictionary = relic_party[0].get("skill_cooldowns", {})
+	if int(relic_cooldowns.get("relic_test_cooldown", -1)) != 2:
+		push_error("BattleView cooldown relic did not reduce applied cooldown")
+		quit(1)
+		return
 	var near_death_text := StudentDatabase.skill_effect_text(near_death_skill)
 	if not near_death_text.contains("빈사") or near_death_text.contains("%"):
 		push_error("StudentDatabase near death skill text is not player-readable")

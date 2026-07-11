@@ -2469,6 +2469,7 @@ func _set_skill_cooldown(actor_index_to_set: int, skill: Dictionary) -> void:
 	if cooldown <= 0:
 		return
 	var actor: Dictionary = party[actor_index_to_set]
+	cooldown = maxi(1, cooldown - int(actor.get("cooldown_reduction", 0)))
 	var cooldowns: Dictionary = actor.get("skill_cooldowns", {}).duplicate(true)
 	cooldowns[_skill_cooldown_key(skill)] = cooldown
 	actor["skill_cooldowns"] = cooldowns
@@ -2982,6 +2983,7 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 	if target_index < 0:
 		return
 
+	var first_attack_bonus := _consume_first_attack_bonus(user_index)
 	var actor: Dictionary = party[user_index]
 	var enemy: Dictionary = enemies[target_index]
 	var alive_before := _alive_enemy_indices()
@@ -2990,15 +2992,17 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 	var target_position := _enemy_position(target_slot, max(alive_before.size(), 1))
 	var damage_type := String(skill.get("damage_type", "고정"))
 	var relation := StudentDatabase.damage_relation(skill, enemy)
-	var damage_bonus := int(actor.get("damage_bonus_percent", 0))
-	var flat_damage_per_hit := int(actor.get("flat_damage_per_hit_bonus", 0))
-	if damage_bonus > 0 or flat_damage_per_hit > 0:
+	var damage_bonus := int(actor.get("damage_bonus_percent", 0)) + _passive_skill_damage_bonus(actor, skill, enemy, first_attack_bonus)
+	var transient_flat_damage_per_hit := int(actor.get("flat_damage_per_hit_bonus", 0))
+	var flat_damage_per_hit := transient_flat_damage_per_hit + int(actor.get("passive_flat_per_hit_bonus", 0))
+	if int(actor.get("damage_bonus_percent", 0)) > 0 or transient_flat_damage_per_hit > 0:
 		actor["damage_bonus_percent"] = 0
 		actor["flat_damage_per_hit_bonus"] = 0
 		party[user_index] = actor
 	var total_damage := _apply_skill_damage_bonus(StudentDatabase.calculate_skill_damage(actor, skill, enemy), damage_bonus)
 	var hit_damages := _split_skill_damage_into_hits(total_damage, StudentDatabase.skill_hit_count(skill), flat_damage_per_hit)
-	var outcome := _apply_skill_hits_to_enemy(target_index, skill, hit_damages)
+	var resolved_skill := _skill_with_passive_shield_break(actor, skill)
+	var outcome := _apply_skill_hits_to_enemy(target_index, resolved_skill, hit_damages)
 	if outcome.is_empty():
 		return
 	var damage := int(outcome["damage"])
@@ -3017,16 +3021,19 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 	if _first_alive_enemy_index() < 0:
 		return
 
+	var first_attack_bonus := _consume_first_attack_bonus(user_index)
 	var actor: Dictionary = party[user_index]
 	var alive_before := _alive_enemy_indices()
 	var from_position := _party_position(user_index, party.size())
 	var damage_type := String(skill.get("damage_type", "고정"))
-	var damage_bonus := int(actor.get("damage_bonus_percent", 0))
-	var flat_damage_per_hit := int(actor.get("flat_damage_per_hit_bonus", 0))
-	if damage_bonus > 0 or flat_damage_per_hit > 0:
+	var transient_damage_bonus := int(actor.get("damage_bonus_percent", 0))
+	var transient_flat_damage_per_hit := int(actor.get("flat_damage_per_hit_bonus", 0))
+	var flat_damage_per_hit := transient_flat_damage_per_hit + int(actor.get("passive_flat_per_hit_bonus", 0))
+	if transient_damage_bonus > 0 or transient_flat_damage_per_hit > 0:
 		actor["damage_bonus_percent"] = 0
 		actor["flat_damage_per_hit_bonus"] = 0
 		party[user_index] = actor
+	var resolved_skill := _skill_with_passive_shield_break(actor, skill)
 
 	var total_damage := 0
 	var successful_targets := 0
@@ -3038,9 +3045,10 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 			continue
 		var enemy: Dictionary = enemies[current_target_index]
 		var relation := StudentDatabase.damage_relation(skill, enemy)
+		var damage_bonus := transient_damage_bonus + _passive_skill_damage_bonus(actor, skill, enemy, first_attack_bonus)
 		var target_total_damage := _apply_skill_damage_bonus(StudentDatabase.calculate_skill_damage(actor, skill, enemy), damage_bonus)
 		var hit_damages := _split_skill_damage_into_hits(target_total_damage, StudentDatabase.skill_hit_count(skill), flat_damage_per_hit)
-		var outcome := _apply_skill_hits_to_enemy(current_target_index, skill, hit_damages)
+		var outcome := _apply_skill_hits_to_enemy(current_target_index, resolved_skill, hit_damages)
 		if outcome.is_empty():
 			continue
 		var damage := int(outcome["damage"])
@@ -3067,6 +3075,51 @@ func _apply_skill_damage_bonus(damage: int, bonus_percent: int) -> int:
 	if bonus_percent <= 0:
 		return damage
 	return max(1, int(ceil(float(damage) * (100.0 + float(bonus_percent)) / 100.0)))
+
+
+func _consume_first_attack_bonus(actor_index_to_consume: int) -> int:
+	if actor_index_to_consume < 0 or actor_index_to_consume >= party.size():
+		return 0
+	var actor: Dictionary = party[actor_index_to_consume]
+	if bool(actor.get("first_attack_bonus_used", false)):
+		return 0
+	var bonus := int(actor.get("first_attack_bonus_percent", 0))
+	if bonus <= 0:
+		return 0
+	actor["first_attack_bonus_used"] = true
+	party[actor_index_to_consume] = actor
+	return bonus
+
+
+func _passive_skill_damage_bonus(actor: Dictionary, skill: Dictionary, enemy: Dictionary, first_attack_bonus: int) -> int:
+	var bonus := int(actor.get("passive_damage_bonus_percent", 0)) + first_attack_bonus
+	match String(skill.get("damage_type", "고정")):
+		"물리":
+			bonus += int(actor.get("physical_damage_bonus_percent", 0))
+		"마법":
+			bonus += int(actor.get("magic_damage_bonus_percent", 0))
+		"고정":
+			bonus += int(actor.get("fixed_damage_bonus_percent", 0))
+	if StudentDatabase.is_area_skill(skill):
+		bonus += int(actor.get("area_damage_bonus_percent", 0))
+	else:
+		bonus += int(actor.get("single_damage_bonus_percent", 0))
+	if StudentDatabase.is_near_death(actor):
+		bonus += int(actor.get("low_hp_damage_bonus_percent", 0))
+	elif int(actor.get("hp", 0)) >= int(actor.get("max_hp", 1)):
+		bonus += int(actor.get("full_hp_damage_bonus_percent", 0))
+	if not enemy.is_empty() and StudentDatabase.is_near_death(enemy):
+		bonus += int(actor.get("execute_damage_bonus_percent", 0))
+	return bonus
+
+
+func _skill_with_passive_shield_break(actor: Dictionary, skill: Dictionary) -> Dictionary:
+	var bonus := int(actor.get("shield_break_bonus", 0))
+	if bonus <= 0:
+		return skill
+	var resolved := skill.duplicate(true)
+	resolved["break_shield"] = int(StudentDatabase.skill_utility(skill, "break_shield", 0)) + bonus
+	return resolved
 
 
 func _split_skill_damage_into_hits(total_damage: int, hit_count: int, flat_damage_per_hit: int = 0) -> PackedInt32Array:
@@ -3157,14 +3210,26 @@ func _apply_attacker_skill_utilities(user_index: int, skill: Dictionary) -> void
 func _apply_kill_skill_utilities(user_index: int, skill: Dictionary, killed_enemy: bool) -> void:
 	if not killed_enemy or user_index < 0 or user_index >= party.size():
 		return
-	if not bool(StudentDatabase.skill_utility(skill, "reset_cooldown_on_kill", false)):
-		return
 	var actor: Dictionary = party[user_index]
-	var cooldowns: Dictionary = actor.get("skill_cooldowns", {}).duplicate(true)
-	cooldowns[_skill_cooldown_key(skill)] = 0
-	actor["skill_cooldowns"] = cooldowns
+	var messages := PackedStringArray()
+	var heal := int(actor.get("heal_on_kill", 0))
+	if heal > 0:
+		var before_hp := int(actor.get("hp", 0))
+		actor["hp"] = mini(int(actor.get("max_hp", 1)), before_hp + heal)
+		if int(actor["hp"]) > before_hp:
+			messages.append("HP +" + str(int(actor["hp"]) - before_hp))
+	var shield := int(actor.get("shield_on_kill", 0))
+	if shield > 0:
+		actor["shield"] = int(actor.get("shield", 0)) + shield
+		messages.append("보호막 +" + str(shield))
+	if bool(StudentDatabase.skill_utility(skill, "reset_cooldown_on_kill", false)):
+		var cooldowns: Dictionary = actor.get("skill_cooldowns", {}).duplicate(true)
+		cooldowns[_skill_cooldown_key(skill)] = 0
+		actor["skill_cooldowns"] = cooldowns
+		messages.append("쿨 초기화")
 	party[user_index] = actor
-	_spawn_support_effect(_party_position(user_index, party.size()), "처형 · 쿨 초기화")
+	if not messages.is_empty():
+		_spawn_support_effect(_party_position(user_index, party.size()), "처치 · " + " · ".join(messages))
 
 
 
@@ -3264,7 +3329,10 @@ func _enemy_turn_sequence() -> void:
 				blocked_damage = min(shield, damage)
 				damage -= blocked_damage
 				target["shield"] = shield - blocked_damage
-			var reduction := int(target.get("damage_reduction_percent", 0))
+			var reduction := int(target.get("damage_reduction_percent", 0)) + int(target.get("passive_damage_reduction_percent", 0))
+			if StudentDatabase.is_near_death(target):
+				reduction += int(target.get("low_hp_damage_reduction_percent", 0))
+			reduction = clampi(reduction, 0, 90)
 			if reduction > 0:
 				damage = max(0, int(ceil(float(damage) * (100.0 - float(reduction)) / 100.0)))
 			target["hp"] = max(0, int(target["hp"]) - damage)
@@ -3374,10 +3442,28 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"max_mp": max_mp,
 		"attack": int(state.get("attack", actor_student.get("attack", 1))),
 		"magic": int(state.get("magic", actor_student.get("magic", 1))),
-		"shield": 0,
+		"shield": int(state.get("starting_shield", 0)),
 		"damage_reduction_percent": 0,
 		"damage_bonus_percent": 0,
 		"flat_damage_per_hit_bonus": 0,
+		"passive_damage_reduction_percent": int(state.get("passive_damage_reduction_percent", 0)),
+		"passive_damage_bonus_percent": int(state.get("passive_damage_bonus_percent", 0)),
+		"physical_damage_bonus_percent": int(state.get("physical_damage_bonus_percent", 0)),
+		"magic_damage_bonus_percent": int(state.get("magic_damage_bonus_percent", 0)),
+		"fixed_damage_bonus_percent": int(state.get("fixed_damage_bonus_percent", 0)),
+		"passive_flat_per_hit_bonus": int(state.get("passive_flat_per_hit_bonus", 0)),
+		"cooldown_reduction": int(state.get("cooldown_reduction", 0)),
+		"low_hp_damage_bonus_percent": int(state.get("low_hp_damage_bonus_percent", 0)),
+		"full_hp_damage_bonus_percent": int(state.get("full_hp_damage_bonus_percent", 0)),
+		"execute_damage_bonus_percent": int(state.get("execute_damage_bonus_percent", 0)),
+		"heal_on_kill": int(state.get("heal_on_kill", 0)),
+		"shield_on_kill": int(state.get("shield_on_kill", 0)),
+		"first_attack_bonus_percent": int(state.get("first_attack_bonus_percent", 0)),
+		"first_attack_bonus_used": false,
+		"area_damage_bonus_percent": int(state.get("area_damage_bonus_percent", 0)),
+		"single_damage_bonus_percent": int(state.get("single_damage_bonus_percent", 0)),
+		"shield_break_bonus": int(state.get("shield_break_bonus", 0)),
+		"low_hp_damage_reduction_percent": int(state.get("low_hp_damage_reduction_percent", 0)),
 		"skill_cooldowns": {},
 		"texture": actor_student.get("texture", null),
 		"region": actor_student.get("region", Rect2()),
