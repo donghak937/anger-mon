@@ -547,19 +547,40 @@ func _run() -> void:
 			push_error("Overlapping party hitboxes did not prefer the front-drawn actor")
 			quit(1)
 			return
-		battle_view.set("action_menu_open", true)
-		battle_view.set("action_menu_actor_index", 0)
-		if not bool(battle_view.call("_handle_skill_selection_party_press", Vector2(150, 150))):
-			push_error("Skill selection did not capture the party press")
+		battle_view.call("_open_action_menu", 0)
+		battle_view.call("_open_action_menu", 1)
+		if int(battle_view.get("action_menu_actor_index")) != 1:
+			push_error("Party input could not switch actors while choosing skills")
 			quit(1)
 			return
-		if int(battle_view.get("party_action_drag_index")) != 0:
-			push_error("Another party actor stole input during skill selection")
+		battle_view.call("_initialize_planned_actions")
+		var target_rects: Dictionary = battle_view.get("enemy_target_rects")
+		if target_rects.has(0):
+			var target_rect: Rect2 = target_rects[0]
+			var target_point: Vector2 = target_rect.get_center()
+			for planning_actor: int in [0, 1]:
+				battle_view.call("_start_target_select", planning_actor, 0, target_point)
+				var release_event := InputEventMouseButton.new()
+				release_event.button_index = MOUSE_BUTTON_LEFT
+				release_event.pressed = false
+				release_event.position = target_point
+				battle_view.call("_gui_input", release_event)
+			if not bool(battle_view.call("_all_living_party_planned")) or bool(battle_view.get("action_locked")):
+				push_error("Completed party plans executed before the turn-end button")
+				quit(1)
+				return
+		battle_view.set("party_order_rects", {
+			0: Rect2(Vector2(100, 100), Vector2(60, 60)),
+			1: Rect2(Vector2(200, 100), Vector2(60, 60))
+		})
+		battle_view.call("_start_party_order_drag", 1, Vector2(230, 130))
+		battle_view.call("_reorder_party_order_by_point", 1, Vector2(80, 130))
+		var reordered_plan: PackedInt32Array = battle_view.get("planned_order")
+		if reordered_plan.is_empty() or reordered_plan[0] != 1:
+			push_error("Party portrait drag did not reorder planned actions")
 			quit(1)
 			return
-		battle_view.call("_reset_party_action_drag")
-		battle_view.set("action_menu_open", false)
-		battle_view.set("action_menu_actor_index", -1)
+		battle_view.call("_reset_party_order_drag")
 		battle_view.call("_apply_support_skill", 0, phase_guard, 0)
 		var guarded_party: Array = battle_view.get("party")
 		for guarded_actor: Dictionary in guarded_party:

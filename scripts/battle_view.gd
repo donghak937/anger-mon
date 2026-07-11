@@ -432,7 +432,8 @@ func party_snapshots_after_battle() -> Dictionary:
 
 
 func use_first_skill_for_tests() -> void:
-	_use_skill(0)
+	_set_planned_skill(0)
+	_commit_planned_turn()
 
 
 func set_shields_for_tests(party_shield: int, enemy_shield: int) -> void:
@@ -537,15 +538,12 @@ func _gui_input(event: InputEvent) -> void:
 	if mouse_event.pressed:
 		if _target_select_active():
 			var target := _target_select_target_at(mouse_event.position)
-			var planned := false
 			if not target.is_empty():
-				planned = _set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
+				_set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
 			_reset_target_select()
 			_reset_party_action_drag()
 			accept_event()
 			queue_redraw()
-			if planned and _all_living_party_planned():
-				_commit_planned_turn()
 			return
 		if turn_end_rect.has_point(mouse_event.position):
 			if not _all_living_party_planned():
@@ -564,8 +562,6 @@ func _gui_input(event: InputEvent) -> void:
 				_set_planned_wait(action_menu_actor_index)
 				accept_event()
 				queue_redraw()
-				if _all_living_party_planned():
-					_commit_planned_turn()
 				return
 			for index: int in range(skill_rects.size()):
 				if skill_rects[index].has_point(mouse_event.position):
@@ -581,10 +577,6 @@ func _gui_input(event: InputEvent) -> void:
 					return
 			if action_menu_rect.has_point(mouse_event.position):
 				accept_event()
-				return
-			if _handle_skill_selection_party_press(mouse_event.position):
-				accept_event()
-				queue_redraw()
 				return
 			_close_action_menu()
 		var pressed_order_index := _party_order_index_at(mouse_event.position)
@@ -612,16 +604,13 @@ func _gui_input(event: InputEvent) -> void:
 	else:
 		if _target_select_active():
 			var target := _target_select_target_at(mouse_event.position)
-			var planned := false
 			if not target.is_empty():
-				planned = _set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
+				_set_planned_skill_target(target_select_actor_index, target_select_skill_index, String(target.get("kind", "")), int(target.get("index", -1)))
 			_reset_target_select()
 			_reset_party_action_drag()
 			_reset_unit_press()
 			accept_event()
 			queue_redraw()
-			if planned and _all_living_party_planned():
-				_commit_planned_turn()
 			return
 		if party_order_drag_index >= 0:
 			var was_dragging := party_order_dragging
@@ -1585,23 +1574,7 @@ func _target_select_target_at(position: Vector2) -> Dictionary:
 	return {}
 
 
-func _skill_selection_owner_index() -> int:
-	if _target_select_active():
-		return target_select_actor_index
-	if action_menu_open:
-		return action_menu_actor_index
-	if party_action_drag_index >= 0:
-		return party_action_drag_index
-	return -1
-
-
-func _party_actor_index_at(point: Vector2, locked_index: int = -1) -> int:
-	if locked_index >= 0:
-		if _is_party_alive(locked_index) and party_actor_rects.has(locked_index):
-			var locked_rect: Rect2 = party_actor_rects[locked_index]
-			if locked_rect.has_point(point):
-				return locked_index
-		return -1
+func _party_actor_index_at(point: Vector2) -> int:
 	for index: int in range(party.size() - 1, -1, -1):
 		if not _is_party_alive(index) or not party_actor_rects.has(index):
 			continue
@@ -1611,13 +1584,7 @@ func _party_actor_index_at(point: Vector2, locked_index: int = -1) -> int:
 	return -1
 
 
-func _party_order_index_at(point: Vector2, locked_index: int = -1) -> int:
-	if locked_index >= 0:
-		if _is_party_alive(locked_index) and party_order_rects.has(locked_index):
-			var locked_rect: Rect2 = party_order_rects[locked_index]
-			if locked_rect.has_point(point):
-				return locked_index
-		return -1
+func _party_order_index_at(point: Vector2) -> int:
 	for index: int in range(party.size() - 1, -1, -1):
 		if not _is_party_alive(index) or not party_order_rects.has(index):
 			continue
@@ -1625,24 +1592,6 @@ func _party_order_index_at(point: Vector2, locked_index: int = -1) -> int:
 		if order_rect.has_point(point):
 			return index
 	return -1
-
-
-func _handle_skill_selection_party_press(point: Vector2) -> bool:
-	var owner_index := _skill_selection_owner_index()
-	if owner_index < 0:
-		return false
-	var any_order_index := _party_order_index_at(point)
-	var any_actor_index := _party_actor_index_at(point)
-	if any_order_index < 0 and any_actor_index < 0:
-		return false
-	if _party_order_index_at(point, owner_index) == owner_index:
-		if _actor_has_turn_plan(owner_index) and _turn_party_order().size() > 1:
-			_start_party_order_drag(owner_index, point)
-		_start_unit_press("party", owner_index)
-	elif _party_actor_index_at(point, owner_index) == owner_index:
-		_start_party_action_drag(owner_index, point)
-		_start_unit_press("party", owner_index)
-	return true
 
 
 func _start_unit_press(kind: String, index: int) -> void:
@@ -2946,13 +2895,6 @@ func _best_enemy_attack_damage(enemy: Dictionary) -> int:
 			var intent := _normalized_enemy_intent(enemy, option)
 			best = max(best, int(intent.get("value", 0)))
 	return best
-
-
-func _use_skill(skill_index: int) -> void:
-	if action_locked or battle_over:
-		return
-	_set_planned_skill(skill_index)
-	_commit_planned_turn()
 
 
 func _commit_planned_turn() -> void:
