@@ -176,14 +176,35 @@ func _run() -> void:
 		push_error("Heemin fluorescent flicker area damage changed")
 		quit(1)
 		return
-	var endangered_heemin := heemin.duplicate(true)
-	endangered_heemin["hp"] = 15
-	if StudentDatabase.calculate_skill_damage(endangered_heemin, heemin_fluorescent) != 12:
-		push_error("Heemin low-HP fluorescent bonus was not applied after area scaling")
+	var echoing_heemin := heemin.duplicate(true)
+	echoing_heemin["team_damage_echo"] = 7
+	if StudentDatabase.calculate_skill_damage(echoing_heemin, heemin_fluorescent) != 16:
+		push_error("Heemin team damage echo was not added after area scaling")
 		quit(1)
 		return
-	if not StudentDatabase.skill_effect_text(heemin_fluorescent).contains("본인 빈사 시 피해 +3"):
-		push_error("Heemin low-HP skill text is missing")
+	if not StudentDatabase.skill_effect_text(heemin_fluorescent).contains("잔향 전부 소비"):
+		push_error("Heemin echo skill text is missing")
+		quit(1)
+		return
+	var echo_party: Array[Dictionary] = [
+		{"id": "go_ayoung", "hp": 30, "max_hp": 42},
+		{"id": "oh_heemin", "hp": 38, "max_hp": 38, "team_damage_echo": 0}
+	]
+	battle_view.set("party", echo_party)
+	battle_view.call("_record_heemin_team_damage_echo", 8)
+	battle_view.call("_record_heemin_team_damage_echo", 7)
+	echo_party = battle_view.get("party")
+	if int(echo_party[1].get("team_damage_echo", 0)) != 12:
+		push_error("Heemin team damage echo did not accumulate or respect its cap")
+		quit(1)
+		return
+	if int(battle_view.call("_consume_heemin_team_damage_echo", 1, heemin_fluorescent)) != 12:
+		push_error("Heemin area spell did not consume the stored team damage echo")
+		quit(1)
+		return
+	echo_party = battle_view.get("party")
+	if int(echo_party[1].get("team_damage_echo", -1)) != 0:
+		push_error("Heemin team damage echo remained after an area spell")
 		quit(1)
 		return
 	var heemin_breath := StudentDatabase.get_skill_by_id(heemin, "heemin_breath")

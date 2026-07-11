@@ -3,6 +3,8 @@ extends Control
 signal battle_finished(victory: bool)
 
 const ROOT_STUDENT_ID := "go_ayoung"
+const HEEMIN_STUDENT_ID := "oh_heemin"
+const HEEMIN_TEAM_DAMAGE_ECHO_CAP := 12
 const BATTLEFIELD_TEXTURE := preload("res://assets/battle/image2.png")
 const ENEMY_BEAST_TEXTURE := preload("res://assets/battle/enemy_shadow_beast.png")
 const ENEMY_BLURRY_SHADOW_TEXTURE := preload("res://assets/battle/enemies/enemy_blurry_shadow.png")
@@ -727,6 +729,7 @@ func _draw_party_area(font: Font) -> void:
 		_draw_party_ground_shadow(actor, draw_foot, hit_height)
 		_draw_party_sprite(actor, draw_foot, index)
 		_draw_party_vitals_bar(Rect2(draw_foot + Vector2(-70.0, 18.0), Vector2(140.0, 14.0)), actor, font)
+		_draw_heemin_echo(actor, draw_foot, font)
 		if not battle_over:
 			_draw_party_plan_label(index, draw_foot, font)
 
@@ -3068,6 +3071,7 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 
 	_play_sfx(_attack_sfx_name(damage_type))
 	_play_sfx_delayed("guard" if shield_blocked_total > 0 else "hit", _hit_sfx_delay(damage_type, user_index, -1))
+	_consume_heemin_team_damage_echo(user_index, skill)
 	_apply_attacker_skill_utilities(user_index, skill)
 	_apply_kill_skill_utilities(user_index, skill, killed_any_enemy)
 
@@ -3338,7 +3342,9 @@ func _enemy_turn_sequence() -> void:
 				flat_reduction += int(target.get("low_hp_flat_damage_reduction", 0))
 			damage = maxi(0, damage - flat_reduction)
 			target["hp"] = max(0, int(target["hp"]) - damage)
+			var hp_damage_taken := int(party[target_index].get("hp", 0)) - int(target["hp"])
 			party[target_index] = target
+			_record_heemin_team_damage_echo(hp_damage_taken)
 			enemy["turn_index"] = int(enemy.get("turn_index", 0)) + 1
 			enemy["last_intent_kind"] = kind
 			enemies[enemy_index] = enemy
@@ -3365,6 +3371,34 @@ func _clear_turn_damage_reductions() -> void:
 		if int(actor.get("damage_reduction_percent", 0)) > 0:
 			actor["damage_reduction_percent"] = 0
 			party[index] = actor
+
+
+func _record_heemin_team_damage_echo(hp_damage: int) -> void:
+	if hp_damage <= 0:
+		return
+	for index: int in range(party.size()):
+		var actor: Dictionary = party[index]
+		if String(actor.get("id", "")) != HEEMIN_STUDENT_ID or int(actor.get("hp", 0)) <= 0:
+			continue
+		actor["team_damage_echo"] = mini(
+			HEEMIN_TEAM_DAMAGE_ECHO_CAP,
+			int(actor.get("team_damage_echo", 0)) + hp_damage
+		)
+		party[index] = actor
+
+
+func _consume_heemin_team_damage_echo(user_index: int, skill: Dictionary) -> int:
+	if user_index < 0 or user_index >= party.size():
+		return 0
+	if not bool(StudentDatabase.skill_utility(skill, "consume_team_damage_echo_for_damage", false)):
+		return 0
+	var actor: Dictionary = party[user_index]
+	var echo := maxi(0, int(actor.get("team_damage_echo", 0)))
+	actor["team_damage_echo"] = 0
+	party[user_index] = actor
+	if echo > 0:
+		_spawn_support_effect(_party_position(user_index, party.size()), "잔향 " + str(echo) + " 방출")
+	return echo
 
 
 func _clear_enemy_attack_reductions() -> void:
@@ -3466,6 +3500,7 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"single_flat_damage_bonus": int(state.get("single_flat_damage_bonus", 0)),
 		"shield_break_bonus": int(state.get("shield_break_bonus", 0)),
 		"low_hp_flat_damage_reduction": int(state.get("low_hp_flat_damage_reduction", 0)),
+		"team_damage_echo": 0,
 		"skill_cooldowns": {},
 		"texture": actor_student.get("texture", null),
 		"region": actor_student.get("region", Rect2()),
@@ -3968,6 +4003,16 @@ func _spawn_support_effect(to: Vector2, label: String) -> void:
 
 func _draw_party_vitals_bar(rect: Rect2, actor: Dictionary, font: Font) -> void:
 	_draw_combat_vitals_bar(rect, actor, font, Color("#62c66d"))
+
+
+func _draw_heemin_echo(actor: Dictionary, foot: Vector2, font: Font) -> void:
+	if String(actor.get("id", "")) != HEEMIN_STUDENT_ID or int(actor.get("hp", 0)) <= 0:
+		return
+	var echo := clampi(int(actor.get("team_damage_echo", 0)), 0, HEEMIN_TEAM_DAMAGE_ECHO_CAP)
+	var label := "잔향 " + str(echo) + "/" + str(HEEMIN_TEAM_DAMAGE_ECHO_CAP)
+	var rect := Rect2(foot + Vector2(-50.0, 1.0), Vector2(100.0, 14.0))
+	draw_string(font, rect.position + Vector2(1, 11), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, Color(0, 0, 0, 0.72))
+	draw_string(font, rect.position + Vector2(0, 10), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, Color("#9fe8ff"))
 
 
 func _draw_enemy_vitals_bar(rect: Rect2, enemy: Dictionary, font: Font) -> void:

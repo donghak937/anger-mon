@@ -97,7 +97,7 @@ const AYOUNG_SKILL_BALANCE_OVERRIDES := {
 }
 
 const HEEMIN_SKILL_BALANCE_OVERRIDES := {
-	# 기본 희민은 낮은 체력을 감수하고 마법 연계와 위기 반격으로 이득을 본다.
+	# 희민은 아군이 받은 피해를 잔향으로 저장하고 광역 마법으로 되돌려준다.
 	"heemin_book_tap": {"power": 0.75, "cooldown": 0},
 	"heemin_chalk_line": {"power": 0.85, "cooldown": 1, "cooldown_reduction_on_hit": 1},
 	"heemin_pen_throw": {"power": 0.90, "cooldown": 1, "pierce_shield": true},
@@ -114,8 +114,8 @@ const HEEMIN_SKILL_BALANCE_OVERRIDES := {
 		"cooldown": 2,
 		"target_scope": "all_enemies",
 		"area_damage_percent": 55,
-		"actor_low_hp_bonus_damage": 3,
-		"description": "형광등을 불안정하게 깜빡여 모든 적을 공격한다. 희민이가 빈사면 피해가 3 증가한다."
+		"consume_team_damage_echo_for_damage": true,
+		"description": "형광등을 불안정하게 깜빡여 모든 적을 공격한다. 잔향을 전부 소비해 저장한 피해만큼 추가 피해를 준다."
 	},
 	"heemin_water_cup": {"power": 1.10, "cooldown": 2, "break_shield": 5},
 	"heemin_textbook_push": {"power": 1.30, "cooldown": 1, "break_shield": 4},
@@ -125,7 +125,8 @@ const HEEMIN_SKILL_BALANCE_OVERRIDES := {
 		"power": 1.35,
 		"cooldown": 2,
 		"target_scope": "all_enemies",
-		"area_damage_percent": 55
+		"area_damage_percent": 55,
+		"consume_team_damage_echo_for_damage": true
 	},
 	"heemin_breath": {
 		"effect_type": "cooldown_reduction",
@@ -139,7 +140,8 @@ const HEEMIN_SKILL_BALANCE_OVERRIDES := {
 		"power": 1.65,
 		"cooldown": 3,
 		"target_scope": "all_enemies",
-		"area_damage_percent": 60
+		"area_damage_percent": 60,
+		"consume_team_damage_echo_for_damage": true
 	},
 	"heemin_desk_barricade": {"shield": 12, "cooldown": 2},
 	"heemin_locker_door": {"power": 2.20, "cooldown": 2, "break_shield": 10},
@@ -149,22 +151,22 @@ const HEEMIN_SKILL_BALANCE_OVERRIDES := {
 		"cooldown": 3,
 		"hit_count": 3,
 		"target_scope": "all_enemies",
-		"area_damage_percent": 60
+		"area_damage_percent": 60,
+		"consume_team_damage_echo_for_damage": true
 	},
 	"heemin_small_nod": {"damage_bonus_percent": 60, "cooldown": 3},
 	"heemin_broom_poke": {"power": 2.80, "cooldown": 2, "break_shield": 12},
 	"heemin_static_touch": {"power": 2.10, "cooldown": 3, "hit_count": 2},
 	"heemin_blind_throw": {
 		"power": 2.20,
-		"cooldown": 3,
-		"actor_low_hp_bonus_damage": 7,
-		"description": "눈을 감고 던진다. 희민이가 빈사면 피해가 7 증가한다."
+		"cooldown": 3
 	},
 	"heemin_classroom_dust": {
 		"power": 2.25,
 		"cooldown": 3,
 		"target_scope": "all_enemies",
-		"area_damage_percent": 65
+		"area_damage_percent": 65,
+		"consume_team_damage_echo_for_damage": true
 	},
 	"heemin_chair_hide": {"damage_reduction_percent": 70, "cooldown": 3},
 	"heemin_notebook_corner": {"power": 3.00, "cooldown": 3, "pierce_shield": true},
@@ -172,21 +174,19 @@ const HEEMIN_SKILL_BALANCE_OVERRIDES := {
 		"power": 2.65,
 		"cooldown": 4,
 		"target_scope": "all_enemies",
-		"area_damage_percent": 65
+		"area_damage_percent": 65,
+		"consume_team_damage_echo_for_damage": true
 	},
 	"heemin_desperate_push": {
 		"power": 2.80,
-		"cooldown": 3,
-		"actor_low_hp_bonus_damage": 14,
-		"description": "겁에 질린 채 온 힘을 다해 밀친다. 희민이가 빈사면 피해가 14 증가한다."
+		"cooldown": 3
 	},
 	"heemin_final_throw": {
 		"power": 3.30,
 		"cooldown": 4,
 		"pierce_shield": true,
-		"actor_low_hp_bonus_damage": 10,
 		"reset_cooldown_on_kill": true,
-		"description": "마지막이라는 마음으로 던진다. 방어를 무시하고, 빈사면 피해가 10 증가하며 처치 시 쿨타임이 초기화된다."
+		"description": "마지막이라는 마음으로 던진다. 방어를 무시하고 처치 시 쿨타임이 초기화된다."
 	}
 }
 
@@ -937,7 +937,7 @@ static func get_all_students() -> Array[Dictionary]:
 			"hit_pose_texture": preload("res://assets/battle/heemin_hit_pose.png"),
 			"death_sheet": preload("res://assets/battle/heemin_death_sheet.png"),
 			"death_frame_count": 5,
-			"battle_role": "마법 딜러",
+			"battle_role": "광역 공명 마법사",
 			"equipped_skill_ids": PackedStringArray(["heemin_book_tap", "heemin_chalk_line", "heemin_hide_desk", "heemin_fluorescent_flicker"]),
 			"learnable_skills": [
 				{
@@ -1284,7 +1284,7 @@ static func get_all_students() -> Array[Dictionary]:
 					"description": "손에 잡힌 것을 마지막이라는 마음으로 던진다."
 				}
 			],
-			"profile": "소심해서 앞에 나서는 걸 어려워하지만, 마력은 또렷한 학생. 체력은 낮고 마법 피해가 강하다."
+			"profile": "아군이 받은 피해의 잔향을 모아 광역 마법으로 되돌려주는 학생."
 		},
 		{
 			"id": "jeong_donghyeon",
@@ -1688,9 +1688,8 @@ static func calculate_skill_damage(actor: Dictionary, skill: Dictionary, target:
 	if is_area_skill(skill):
 		var area_damage_percent := int(skill_utility(skill, "area_damage_percent", 70))
 		damage = max(1, int(round(float(damage) * float(area_damage_percent) / 100.0)))
-	var actor_low_hp_bonus := int(skill_utility(skill, "actor_low_hp_bonus_damage", 0))
-	if actor_low_hp_bonus > 0 and is_near_death(actor):
-		damage += actor_low_hp_bonus
+	if bool(skill_utility(skill, "consume_team_damage_echo_for_damage", false)):
+		damage += maxi(0, int(actor.get("team_damage_echo", 0)))
 	return damage
 
 
@@ -1736,8 +1735,8 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			parts.append("명중 후 쿨타임 " + str(cooldown_reduction) + " 감소")
 		if int(skill_utility(skill, "near_death_bonus_damage", 0)) > 0:
 			parts.append("빈사 적에게 피해 +" + str(int(skill_utility(skill, "near_death_bonus_damage", 0))))
-		if int(skill_utility(skill, "actor_low_hp_bonus_damage", 0)) > 0:
-			parts.append("본인 빈사 시 피해 +" + str(int(skill_utility(skill, "actor_low_hp_bonus_damage", 0))))
+		if bool(skill_utility(skill, "consume_team_damage_echo_for_damage", false)):
+			parts.append("잔향 전부 소비 · 피해 +잔향")
 		var execute_threshold := int(skill_utility(skill, "execute_threshold_percent", 0))
 		if execute_threshold > 0:
 			parts.append("HP " + str(execute_threshold) + "% 이하 처형")
