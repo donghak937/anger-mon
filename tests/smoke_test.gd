@@ -177,7 +177,9 @@ func _run() -> void:
 		"heemin_classroom_dust",
 		"heemin_chair_hide",
 		"heemin_notebook_corner",
-		"heemin_emergency_light"
+		"heemin_emergency_light",
+		"heemin_desperate_push",
+		"heemin_final_throw"
 	]:
 		var custom_icon_skill := StudentDatabase.get_skill_by_id(heemin, custom_icon_skill_id)
 		if battle_view.call("_skill_custom_icon", custom_icon_skill) == null:

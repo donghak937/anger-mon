@@ -83,6 +83,8 @@ const SKILL_ICON_HEEMIN_CLASSROOM_DUST := preload("res://assets/ui/skill_icons/h
 const SKILL_ICON_HEEMIN_CHAIR_HIDE := preload("res://assets/ui/skill_icons/heemin_mythic/chair_hide.png")
 const SKILL_ICON_HEEMIN_NOTEBOOK_CORNER := preload("res://assets/ui/skill_icons/heemin_mythic/notebook_corner.png")
 const SKILL_ICON_HEEMIN_EMERGENCY_LIGHT := preload("res://assets/ui/skill_icons/heemin_mythic/emergency_light.png")
+const SKILL_ICON_HEEMIN_DESPERATE_PUSH := preload("res://assets/ui/skill_icons/heemin_legendary/desperate_push.png")
+const SKILL_ICON_HEEMIN_FINAL_THROW := preload("res://assets/ui/skill_icons/heemin_legendary/final_throw.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -1266,6 +1268,10 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_HEEMIN_NOTEBOOK_CORNER
 		"heemin_emergency_light":
 			return SKILL_ICON_HEEMIN_EMERGENCY_LIGHT
+		"heemin_desperate_push":
+			return SKILL_ICON_HEEMIN_DESPERATE_PUSH
+		"heemin_final_throw":
+			return SKILL_ICON_HEEMIN_FINAL_THROW
 	return null
 
 
