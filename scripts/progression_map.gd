@@ -105,45 +105,45 @@ const PASSIVE_REWARD_POOL := [
 	{
 		"id": "padded_uniform",
 		"name": "누빈 교복",
-		"detail": "받는 피해 8% 감소",
-		"effect": "passive_damage_reduction_percent",
-		"value": 8,
+		"detail": "받는 피해 -1",
+		"effect": "flat_damage_reduction",
+		"value": 1,
 		"icon": "shield",
 		"accent": "#6f8f76"
 	},
 	{
 		"id": "cracked_bell",
 		"name": "금 간 종",
-		"detail": "모든 공격 피해 +8%",
-		"effect": "passive_damage_bonus_percent",
-		"value": 8,
+		"detail": "모든 공격 피해 +1",
+		"effect": "flat_damage_bonus",
+		"value": 1,
 		"icon": "spark",
 		"accent": "#d49b43"
 	},
 	{
 		"id": "gym_wrap",
 		"name": "체육관 붕대",
-		"detail": "물리 피해 +12%",
-		"effect": "physical_damage_bonus_percent",
-		"value": 12,
+		"detail": "물리 피해 +2",
+		"effect": "physical_flat_damage_bonus",
+		"value": 2,
 		"icon": "fist",
 		"accent": "#e17b3d"
 	},
 	{
 		"id": "moon_chalk",
 		"name": "달빛 분필",
-		"detail": "마법 피해 +12%",
-		"effect": "magic_damage_bonus_percent",
-		"value": 12,
+		"detail": "마법 피해 +2",
+		"effect": "magic_flat_damage_bonus",
+		"value": 2,
 		"icon": "orb",
 		"accent": "#5d91df"
 	},
 	{
 		"id": "rusted_compass",
 		"name": "녹슨 컴퍼스",
-		"detail": "고정 피해 +15%",
-		"effect": "fixed_damage_bonus_percent",
-		"value": 15,
+		"detail": "고정 피해 +2",
+		"effect": "fixed_flat_damage_bonus",
+		"value": 2,
 		"icon": "compass",
 		"accent": "#c25b91"
 	},
@@ -168,27 +168,27 @@ const PASSIVE_REWARD_POOL := [
 	{
 		"id": "blood_red_ribbon",
 		"name": "붉은 리본",
-		"detail": "빈사 상태에서 주는 피해 +20%",
-		"effect": "low_hp_damage_bonus_percent",
-		"value": 20,
+		"detail": "빈사 상태에서 주는 피해 +4",
+		"effect": "low_hp_flat_damage_bonus",
+		"value": 4,
 		"icon": "flame",
 		"accent": "#c9404d"
 	},
 	{
 		"id": "spotless_glove",
 		"name": "새하얀 장갑",
-		"detail": "HP가 가득 찼을 때 주는 피해 +12%",
-		"effect": "full_hp_damage_bonus_percent",
-		"value": 12,
+		"detail": "HP가 가득 찼을 때 주는 피해 +2",
+		"effect": "full_hp_flat_damage_bonus",
+		"value": 2,
 		"icon": "crown",
 		"accent": "#d0b867"
 	},
 	{
 		"id": "final_answer_sheet",
 		"name": "마지막 답안지",
-		"detail": "빈사인 적에게 주는 피해 +20%",
-		"effect": "execute_damage_bonus_percent",
-		"value": 20,
+		"detail": "빈사인 적에게 주는 피해 +4",
+		"effect": "execute_flat_damage_bonus",
+		"value": 4,
 		"icon": "target",
 		"accent": "#b74b58"
 	},
@@ -213,27 +213,27 @@ const PASSIVE_REWARD_POOL := [
 	{
 		"id": "first_bell",
 		"name": "첫 종소리",
-		"detail": "전투마다 첫 공격 피해 +25%",
-		"effect": "first_attack_bonus_percent",
-		"value": 25,
+		"detail": "전투마다 첫 공격 피해 +5",
+		"effect": "first_attack_flat_damage_bonus",
+		"value": 5,
 		"icon": "clock",
 		"accent": "#d19a3f"
 	},
 	{
 		"id": "unfolded_campus_map",
 		"name": "펼친 교내도",
-		"detail": "광역 공격 피해 +15%",
-		"effect": "area_damage_bonus_percent",
-		"value": 15,
+		"detail": "광역 공격 피해 +2",
+		"effect": "area_flat_damage_bonus",
+		"value": 2,
 		"icon": "compass",
 		"accent": "#4e9a83"
 	},
 	{
 		"id": "duel_request",
 		"name": "결투 신청서",
-		"detail": "단일 대상 공격 피해 +10%",
-		"effect": "single_damage_bonus_percent",
-		"value": 10,
+		"detail": "단일 대상 공격 피해 +2",
+		"effect": "single_flat_damage_bonus",
+		"value": 2,
 		"icon": "target",
 		"accent": "#b76250"
 	},
@@ -249,9 +249,9 @@ const PASSIVE_REWARD_POOL := [
 	{
 		"id": "emergency_whistle",
 		"name": "비상 호루라기",
-		"detail": "빈사 상태에서 받는 피해 20% 감소",
-		"effect": "low_hp_damage_reduction_percent",
-		"value": 20,
+		"detail": "빈사 상태에서 받는 피해 -2",
+		"effect": "low_hp_flat_damage_reduction",
+		"value": 2,
 		"icon": "heart",
 		"accent": "#d05773"
 	},
@@ -284,12 +284,12 @@ const PASSIVE_REWARD_POOL := [
 	}
 ]
 const PASSIVE_COMBAT_STATE_EFFECTS := [
-	"starting_shield", "passive_damage_reduction_percent", "passive_damage_bonus_percent",
-	"physical_damage_bonus_percent", "magic_damage_bonus_percent", "fixed_damage_bonus_percent",
-	"passive_flat_per_hit_bonus", "cooldown_reduction", "low_hp_damage_bonus_percent",
-	"full_hp_damage_bonus_percent", "execute_damage_bonus_percent", "heal_on_kill",
-	"shield_on_kill", "first_attack_bonus_percent", "area_damage_bonus_percent",
-	"single_damage_bonus_percent", "shield_break_bonus", "low_hp_damage_reduction_percent"
+	"starting_shield", "flat_damage_reduction", "flat_damage_bonus",
+	"physical_flat_damage_bonus", "magic_flat_damage_bonus", "fixed_flat_damage_bonus",
+	"passive_flat_per_hit_bonus", "cooldown_reduction", "low_hp_flat_damage_bonus",
+	"full_hp_flat_damage_bonus", "execute_flat_damage_bonus", "heal_on_kill",
+	"shield_on_kill", "first_attack_flat_damage_bonus", "area_flat_damage_bonus",
+	"single_flat_damage_bonus", "shield_break_bonus", "low_hp_flat_damage_reduction"
 ]
 const MAP_ICON_TEXTURES := {
 	"enemy": preload("res://assets/map_icons/enemy.png"),
@@ -617,6 +617,13 @@ func grant_passive_for_tests(passive_id: String) -> void:
 
 func passive_pool_count_for_tests() -> int:
 	return PASSIVE_REWARD_POOL.size()
+
+
+func passive_pool_for_tests() -> Array[Dictionary]:
+	var pool: Array[Dictionary] = []
+	for passive: Dictionary in PASSIVE_REWARD_POOL:
+		pool.append(passive.duplicate(true))
+	return pool
 
 
 func passive_for_tests(passive_id: String) -> Dictionary:
@@ -2660,7 +2667,7 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 	var passive_options := _limit_reward_options(_passive_reward_options(floor + 1), 3)
 	for passive: Dictionary in passive_options:
 		passive["action"] = "shop_passive"
-		passive["cost"] = 42 + floor * 2
+		passive["cost"] = 58 + floor * 3
 		passive["shop_detail"] = String(passive.get("detail", "유물"))
 		passive["section"] = "유물"
 		options.append(passive)
@@ -2672,7 +2679,7 @@ func _shop_options(floor: int) -> Array[Dictionary]:
 
 func _shop_skill_cost(skill: Dictionary, floor: int) -> int:
 	var rarity_rank := StudentDatabase.skill_rarity_rank(StudentDatabase.skill_rarity(skill))
-	return 24 + floor * 2 + rarity_rank * 10
+	return 38 + floor * 3 + rarity_rank * 14
 
 
 func _passive_reward_options(floor: int) -> Array[Dictionary]:
@@ -2719,7 +2726,7 @@ func _costume_gacha_shop_option(floor: int) -> Dictionary:
 		"detail": "미보유 코스튬 1개",
 		"shop_detail": "상점에서만 얻는 코스튬 중 하나를 뽑습니다.",
 		"action": "shop_costume_gacha",
-		"cost": 68 + floor * 3,
+		"cost": 95 + floor * 4,
 		"section": "코스튬 뽑기",
 		"pool_count": costume_options.size()
 	}

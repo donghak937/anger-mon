@@ -80,6 +80,12 @@ func _run() -> void:
 		push_error("ProgressionMap relic pool did not expand to thirty relics")
 		quit(1)
 		return
+	var relic_pool: Array = route_map.call("passive_pool_for_tests")
+	for relic_entry: Dictionary in relic_pool:
+		if String(relic_entry.get("detail", "")).contains("%") or String(relic_entry.get("effect", "")).contains("percent"):
+			push_error("ProgressionMap relic still uses percentage math: " + String(relic_entry.get("id", "")))
+			quit(1)
+			return
 	var relic_state := {"hp": 10, "max_hp": 10, "attack": 5, "magic": 5}
 	for relic_id: String in ["desk_corner", "broken_metronome", "shortcut_note", "final_answer_sheet"]:
 		var relic: Dictionary = route_map.call("passive_for_tests", relic_id)
@@ -88,19 +94,19 @@ func _run() -> void:
 			quit(1)
 			return
 		route_map.call("_apply_passive_to_state", relic, relic_state)
-	if int(relic_state.get("starting_shield", 0)) != 6 or int(relic_state.get("passive_flat_per_hit_bonus", 0)) != 1 or int(relic_state.get("cooldown_reduction", 0)) != 1 or int(relic_state.get("execute_damage_bonus_percent", 0)) != 20:
+	if int(relic_state.get("starting_shield", 0)) != 6 or int(relic_state.get("passive_flat_per_hit_bonus", 0)) != 1 or int(relic_state.get("cooldown_reduction", 0)) != 1 or int(relic_state.get("execute_flat_damage_bonus", 0)) != 4:
 		push_error("ProgressionMap combat relic effects did not attach to student state")
 		quit(1)
 		return
 	var relic_damage_actor := {
 		"hp": 10,
 		"max_hp": 10,
-		"passive_damage_bonus_percent": 8,
-		"physical_damage_bonus_percent": 12,
-		"single_damage_bonus_percent": 10
+		"flat_damage_bonus": 1,
+		"physical_flat_damage_bonus": 2,
+		"single_flat_damage_bonus": 2
 	}
-	var relic_damage_bonus := int(battle_view.call("_passive_skill_damage_bonus", relic_damage_actor, physical_skill, neutral_target, 0))
-	if relic_damage_bonus != 30:
+	var relic_damage_bonus := int(battle_view.call("_passive_skill_flat_damage_bonus", relic_damage_actor, physical_skill, neutral_target, 0))
+	if relic_damage_bonus != 5:
 		push_error("BattleView did not combine relic damage bonuses")
 		quit(1)
 		return
@@ -306,17 +312,31 @@ func _run() -> void:
 		var starting_shop_passive_count := 0
 		var starting_shop_costume_count := 0
 		for starting_shop_option: Dictionary in starting_shop_options:
-			match String(starting_shop_option.get("action", "")):
+			var starting_action := String(starting_shop_option.get("action", ""))
+			var starting_cost := int(starting_shop_option.get("cost", 0))
+			match starting_action:
 				"shop_skill":
 					starting_shop_skill_count += 1
+					if starting_cost < 41:
+						push_error("ProgressionMap shop skill price was not increased")
+						quit(1)
+						return
 					if String(starting_shop_option.get("student_name", "")) == "" or String(starting_shop_option.get("costume_name", "")) == "":
 						push_error("ProgressionMap shop skill has no student or costume label")
 						quit(1)
 						return
 				"shop_passive":
 					starting_shop_passive_count += 1
+					if starting_cost < 61:
+						push_error("ProgressionMap shop relic price was not increased")
+						quit(1)
+						return
 				"shop_costume_gacha":
 					starting_shop_costume_count += 1
+					if starting_cost < 99:
+						push_error("ProgressionMap costume box price was not increased")
+						quit(1)
+						return
 		if starting_shop_skill_count != 5:
 			push_error("ProgressionMap starting shop did not stock five skills: " + str(starting_shop_skill_count))
 			quit(1)
