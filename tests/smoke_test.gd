@@ -275,6 +275,14 @@ func _run() -> void:
 		"hold_ground",
 		"resolve_strike",
 		"nadeulmok_finish",
+		"kunoichi_shuriken_throw",
+		"kunoichi_shadow_mark",
+		"kunoichi_smoke_screen",
+		"kunoichi_vital_cut",
+		"kunoichi_low_sweep",
+		"kunoichi_afterimage_step",
+		"kunoichi_shadow_needle",
+		"kunoichi_mist_rush",
 	]:
 		var ayoung_icon_skill := StudentDatabase.get_skill_by_id(ayoung_balance_student, ayoung_icon_skill_id)
 		if battle_view.call("_skill_custom_icon", ayoung_icon_skill) == null:
