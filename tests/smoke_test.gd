@@ -440,6 +440,10 @@ func _run() -> void:
 			match starting_action:
 				"shop_skill":
 					starting_shop_skill_count += 1
+					if not route_map.has_method("_skill_custom_icon") or route_map.call("_skill_custom_icon", starting_shop_option) == null:
+						push_error("ProgressionMap shop skill did not use its custom artwork")
+						quit(1)
+						return
 					if starting_cost < 41:
 						push_error("ProgressionMap shop skill price was not increased")
 						quit(1)
@@ -893,6 +897,19 @@ func _run() -> void:
 			push_error("Party click release did not open the front actor menu")
 			quit(1)
 			return
+		battle_view.call("_close_action_menu")
+		battle_view.call("_start_unit_press", "party", 1)
+		battle_view.set("unit_press_started_msec", Time.get_ticks_msec() - 600)
+		if not bool(battle_view.call("_update_unit_hold")) or not bool(battle_view.get("unit_info_popup_open")):
+			push_error("Holding a party character did not open character information")
+			quit(1)
+			return
+		if String(battle_view.get("unit_info_kind")) != "party" or int(battle_view.get("unit_info_index")) != 1:
+			push_error("Party character information opened for the wrong actor")
+			quit(1)
+			return
+		battle_view.call("_close_unit_info")
+		battle_view.call("_reset_unit_press")
 		battle_view.call("_open_action_menu", 0)
 		if String(battle_view.get("selected_action")) != "" or int(battle_view.get("selected_skill_index")) != -1:
 			push_error("Party action menu implicitly selected the first skill")
@@ -904,11 +921,16 @@ func _run() -> void:
 			quit(1)
 			return
 		battle_view.call("_initialize_planned_actions")
+		battle_view.call("_start_unit_press", "party", 0)
 		battle_view.call("_start_party_action_drag", 0, Vector2(150, 150))
 		var action_drag_motion := InputEventMouseMotion.new()
 		action_drag_motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 		action_drag_motion.position = Vector2(190, 150)
 		battle_view.call("_handle_party_action_drag_motion", action_drag_motion)
+		if String(battle_view.get("unit_press_kind")) != "":
+			push_error("Party drag did not cancel the character information hold")
+			quit(1)
+			return
 		if int(battle_view.get("target_select_actor_index")) >= 0:
 			push_error("Party drag implicitly selected a skill")
 			quit(1)

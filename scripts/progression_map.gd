@@ -1,5 +1,7 @@
 extends Control
 
+const SkillIconRegistry := preload("res://scripts/skill_icon_registry.gd")
+
 const ROOT_STUDENT_ID := "go_ayoung"
 const COLUMN_COUNT := 7
 const PATH_COUNT := 6
@@ -1297,10 +1299,16 @@ func _draw_shop_skill_card(option: Dictionary, rect: Rect2, font: Font, hovered:
 	draw_string(font, type_bar.position + Vector2(10, 20), damage_type, HORIZONTAL_ALIGNMENT_LEFT, type_bar.size.x - 84, 13, Color.WHITE if affordable else Color("#6e675d"))
 	draw_string(font, type_bar.position + Vector2(type_bar.size.x - 72, 20), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_RIGHT, 62, 12, Color.WHITE if affordable else Color("#6e675d"))
 
-	var icon := String(option.get("icon", "◆"))
-	draw_string(font, rect.position + Vector2(0, 91), icon, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 42, Color(accent, 0.95) if affordable else Color("#8f8778"))
-	draw_string(font, rect.position + Vector2(10, 120), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20, 18, Color("#17253a") if affordable else Color("#6e675d"))
-	var stat_rect := Rect2(rect.position + Vector2(12, 132), Vector2(rect.size.x - 24, 48))
+	var art_size := minf(82.0, rect.size.x - 32.0)
+	var art_rect := Rect2(rect.position + Vector2((rect.size.x - art_size) * 0.5, 42), Vector2(art_size, art_size))
+	var custom_icon := _skill_custom_icon(option)
+	if custom_icon != null:
+		draw_texture_rect(custom_icon, art_rect, false, Color.WHITE if affordable else Color(0.58, 0.56, 0.52, 0.72))
+	else:
+		var icon := String(option.get("icon", "◆"))
+		draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.68), icon, HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 38, Color(accent, 0.95) if affordable else Color("#8f8778"))
+	draw_string(font, rect.position + Vector2(10, 148), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20, 18, Color("#17253a") if affordable else Color("#6e675d"))
+	var stat_rect := Rect2(rect.position + Vector2(12, 153), Vector2(rect.size.x - 24, 29))
 	_draw_wrapped_stat_text(font, String(option.get("detail", "")), stat_rect, 11, 15.0, Color("#4e6170") if affordable else Color("#80786d"))
 
 	var owner_rect := Rect2(rect.position + Vector2(10, 184), Vector2(rect.size.x - 20, 28))
@@ -1340,7 +1348,7 @@ func _draw_shop_skill_info_popup(font: Font) -> void:
 	draw_style_box(_rounded_style(Color("#f2ead8"), Color("#172a35"), 4, 16), popup)
 	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#b9aa87"), 1, 11), popup.grow(-12))
 	var card_rect := Rect2(popup.position + Vector2(30, 66), Vector2(250, 342))
-	_draw_skill_card(shop_skill_info_option, card_rect, font, "상점")
+	_draw_shop_skill_preview_card(shop_skill_info_option, card_rect, font)
 	var content_x := card_rect.end.x + 34.0
 	var content_width := popup.end.x - content_x - 34.0
 	draw_string(font, Vector2(content_x, popup.position.y + 58), "스킬 상세", HORIZONTAL_ALIGNMENT_LEFT, content_width, 16, Color("#7a6a50"))
@@ -1356,6 +1364,31 @@ func _draw_shop_skill_info_popup(font: Font) -> void:
 	shop_skill_info_close_rect = Rect2(Vector2(content_x + content_width - 138, popup.end.y - 62), Vector2(138, 38))
 	draw_style_box(_rounded_style(Color("#dff0ff"), Color("#24466e"), 2, 10), shop_skill_info_close_rect)
 	draw_string(font, shop_skill_info_close_rect.position + Vector2(0, 26), "확인", HORIZONTAL_ALIGNMENT_CENTER, shop_skill_info_close_rect.size.x, 17, Color("#17253a"))
+
+
+func _draw_shop_skill_preview_card(option: Dictionary, rect: Rect2, font: Font) -> void:
+	var damage_type := String(option.get("damage_type", "보조"))
+	var accent := StudentDatabase.get_damage_type_color(damage_type)
+	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
+	draw_style_box(_rounded_style(Color(accent, 0.08), Color(accent, 0.36), 1, 9), rect.grow(-8))
+	var type_bar := Rect2(rect.position + Vector2(12, 12), Vector2(rect.size.x - 24, 30))
+	draw_style_box(_rounded_style(Color(accent, 0.92), accent.darkened(0.22), 1, 8), type_bar)
+	draw_string(font, type_bar.position + Vector2(10, 21), damage_type, HORIZONTAL_ALIGNMENT_LEFT, type_bar.size.x - 90, 13, Color.WHITE)
+	draw_string(font, type_bar.position + Vector2(type_bar.size.x - 80, 21), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_RIGHT, 70, 12, Color.WHITE)
+
+	var art_rect := Rect2(rect.position + Vector2(18, 54), Vector2(rect.size.x - 36, rect.size.x - 36))
+	var custom_icon := _skill_custom_icon(option)
+	if custom_icon != null:
+		draw_texture_rect(custom_icon, art_rect, false)
+	else:
+		draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.60), String(option.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 52, Color(accent, 0.95))
+
+	draw_string(font, rect.position + Vector2(14, 292), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 28, 21, Color("#17253a"))
+	_draw_wrapped_stat_text(font, _skill_card_stat_text(option), Rect2(rect.position + Vector2(16, 302), Vector2(rect.size.x - 32, 30)), 12, 15.0, Color("#435260"))
+
+
+func _skill_custom_icon(skill: Dictionary) -> Texture2D:
+	return SkillIconRegistry.texture_for_skill(skill)
 
 
 func _draw_shop_costume_reveal(font: Font) -> void:
