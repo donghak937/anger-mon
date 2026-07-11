@@ -76,6 +76,13 @@ const SKILL_ICON_HEEMIN_DESK_CORNER := preload("res://assets/ui/skill_icons/heem
 const SKILL_ICON_HEEMIN_CHALK_DUST := preload("res://assets/ui/skill_icons/heemin_rare/chalk_dust.png")
 const SKILL_ICON_HEEMIN_BREATH := preload("res://assets/ui/skill_icons/heemin_rare/breath.png")
 const SKILL_ICON_HEEMIN_CAREFUL_THROW := preload("res://assets/ui/skill_icons/heemin_rare/careful_throw.png")
+const SKILL_ICON_HEEMIN_BROOM_POKE := preload("res://assets/ui/skill_icons/heemin_mythic/broom_poke.png")
+const SKILL_ICON_HEEMIN_STATIC_TOUCH := preload("res://assets/ui/skill_icons/heemin_mythic/static_touch.png")
+const SKILL_ICON_HEEMIN_BLIND_THROW := preload("res://assets/ui/skill_icons/heemin_mythic/blind_throw.png")
+const SKILL_ICON_HEEMIN_CLASSROOM_DUST := preload("res://assets/ui/skill_icons/heemin_mythic/classroom_dust.png")
+const SKILL_ICON_HEEMIN_CHAIR_HIDE := preload("res://assets/ui/skill_icons/heemin_mythic/chair_hide.png")
+const SKILL_ICON_HEEMIN_NOTEBOOK_CORNER := preload("res://assets/ui/skill_icons/heemin_mythic/notebook_corner.png")
+const SKILL_ICON_HEEMIN_EMERGENCY_LIGHT := preload("res://assets/ui/skill_icons/heemin_mythic/emergency_light.png")
 const SFX_FILES := {
 	"ui_select": "res://assets/audio/sfx/ui_select.wav",
 	"attack": "res://assets/audio/sfx/attack.wav",
@@ -1245,6 +1252,20 @@ func _skill_custom_icon(skill: Dictionary) -> Texture2D:
 			return SKILL_ICON_HEEMIN_BREATH
 		"heemin_careful_throw":
 			return SKILL_ICON_HEEMIN_CAREFUL_THROW
+		"heemin_broom_poke":
+			return SKILL_ICON_HEEMIN_BROOM_POKE
+		"heemin_static_touch":
+			return SKILL_ICON_HEEMIN_STATIC_TOUCH
+		"heemin_blind_throw":
+			return SKILL_ICON_HEEMIN_BLIND_THROW
+		"heemin_classroom_dust":
+			return SKILL_ICON_HEEMIN_CLASSROOM_DUST
+		"heemin_chair_hide":
+			return SKILL_ICON_HEEMIN_CHAIR_HIDE
+		"heemin_notebook_corner":
+			return SKILL_ICON_HEEMIN_NOTEBOOK_CORNER
+		"heemin_emergency_light":
+			return SKILL_ICON_HEEMIN_EMERGENCY_LIGHT
 	return null
 
 
