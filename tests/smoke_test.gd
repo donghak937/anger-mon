@@ -316,20 +316,33 @@ func _run() -> void:
 	var dimension_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_52dimension")
 	var basic_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["basic_uniform"]))
 	var kunoichi_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["ayoung_kunoichi"]))
+	var dimension_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["ayoung_52dimension"]))
 	if basic_costume_skills.size() != 30 or kunoichi_costume_skills.size() != basic_costume_skills.size():
 		push_error("Kunoichi skill pool does not match the 30-skill basic costume pool")
 		quit(1)
 		return
+	if dimension_costume_skills.size() != basic_costume_skills.size():
+		push_error("52 Dimension skill pool does not match the 30-skill basic costume pool")
+		quit(1)
+		return
 	var basic_rarity_counts := {}
 	var kunoichi_rarity_counts := {}
+	var dimension_rarity_counts := {}
 	for skill: Dictionary in basic_costume_skills:
 		var rarity := StudentDatabase.skill_rarity(skill)
 		basic_rarity_counts[rarity] = int(basic_rarity_counts.get(rarity, 0)) + 1
 	for skill: Dictionary in kunoichi_costume_skills:
 		var rarity := StudentDatabase.skill_rarity(skill)
 		kunoichi_rarity_counts[rarity] = int(kunoichi_rarity_counts.get(rarity, 0)) + 1
+	for skill: Dictionary in dimension_costume_skills:
+		var rarity := StudentDatabase.skill_rarity(skill)
+		dimension_rarity_counts[rarity] = int(dimension_rarity_counts.get(rarity, 0)) + 1
 	if kunoichi_rarity_counts != basic_rarity_counts:
 		push_error("Kunoichi skill rarity distribution does not match the basic costume")
+		quit(1)
+		return
+	if dimension_rarity_counts != basic_rarity_counts:
+		push_error("52 Dimension skill rarity distribution does not match the basic costume")
 		quit(1)
 		return
 
@@ -431,6 +444,20 @@ func _run() -> void:
 	var dimension_step := StudentDatabase.get_skill_by_id(ayoung_balance_student, "dimension_step")
 	if String(dimension_step.get("effect_type", "")) != "per_hit_damage_bonus" or StudentDatabase.skill_cooldown(dimension_step) != 2:
 		push_error("52 Dimension step does not provide the per-hit combo bonus")
+		quit(1)
+		return
+	var infinite_refraction := StudentDatabase.get_skill_by_id(ayoung_balance_student, "infinite_refraction")
+	if String(infinite_refraction.get("effect_type", "")) != "dimension_overclock" or int(infinite_refraction.get("extra_hits", 0)) != 4:
+		push_error("52 Dimension mythic support does not overclock the next attack")
+		quit(1)
+		return
+	if not StudentDatabase.skill_effect_text(infinite_refraction).contains("다음 공격 +4타"):
+		push_error("52 Dimension overclock effect text does not expose extra hits")
+		quit(1)
+		return
+	var worldline_severance := StudentDatabase.get_skill_by_id(ayoung_balance_student, "worldline_severance")
+	if StudentDatabase.skill_hit_count(worldline_severance) != 20 or not bool(worldline_severance.get("pierce_shield", false)):
+		push_error("52 Dimension legendary finisher is not a twenty-hit shield-piercing attack")
 		quit(1)
 		return
 	var phase_guard := StudentDatabase.get_skill_by_id(ayoung_balance_student, "phase_guard")
@@ -996,6 +1023,30 @@ func _run() -> void:
 			push_error("Per-hit bonus was not applied to every 52 Dimension hit")
 			quit(1)
 			return
+		battle_view.call("_apply_support_skill", 0, infinite_refraction, 0)
+		combo_party = battle_view.get("party")
+		var overclock_actor := combo_party[0] as Dictionary
+		if int(overclock_actor.get("dimension_extra_hit_bonus", 0)) != 4 or int(overclock_actor.get("flat_damage_per_hit_bonus", 0)) != 4:
+			push_error("52 Dimension overclock did not attach extra hits and per-hit damage")
+			quit(1)
+			return
+		var overclock_hits_value: Variant = battle_view.call("_split_skill_damage_into_hits", 18, 6 + int(overclock_actor.get("dimension_extra_hit_bonus", 0)), int(overclock_actor.get("flat_damage_per_hit_bonus", 0)))
+		if typeof(overclock_hits_value) != TYPE_PACKED_INT32_ARRAY:
+			push_error("52 Dimension overclock did not produce hit values")
+			quit(1)
+			return
+		var overclock_hits: PackedInt32Array = overclock_hits_value
+		var overclock_total := 0
+		for hit_damage: int in overclock_hits:
+			overclock_total += hit_damage
+		if overclock_hits.size() != 10 or overclock_total != 58:
+			push_error("52 Dimension overclock did not add four empowered hits")
+			quit(1)
+			return
+		overclock_actor["dimension_extra_hit_bonus"] = 0
+		overclock_actor["flat_damage_per_hit_bonus"] = 0
+		combo_party[0] = overclock_actor
+		battle_view.set("party", combo_party)
 		combo_party.append((combo_party[0] as Dictionary).duplicate(true))
 		battle_view.set("party", combo_party)
 		var overlapping_actor_rect := Rect2(Vector2(100, 100), Vector2(120, 220))

@@ -1210,7 +1210,7 @@ func _skill_type_icon(skill: Dictionary) -> Texture2D:
 			match String(skill.get("effect_type", "shield")):
 				"mp_restore", "cooldown_reduction":
 					return SKILL_ICON_COOLDOWN
-				"damage_bonus", "per_hit_damage_bonus", "enemy_attack_reduction", "kunoichi_mark_focus":
+				"damage_bonus", "per_hit_damage_bonus", "dimension_overclock", "enemy_attack_reduction", "kunoichi_mark_focus":
 					return SKILL_ICON_WEAKEN
 				_:
 					return SKILL_ICON_DEFENSE
@@ -1240,6 +1240,8 @@ func _skill_card_value_text(actor: Dictionary, skill: Dictionary) -> String:
 			return "+" + str(int(skill.get("kunoichi_next_mark_gain", 0)))
 		"per_hit_damage_bonus":
 			return "+" + str(int(skill.get("flat_damage_per_hit", 0)))
+		"dimension_overclock":
+			return "+" + str(int(skill.get("extra_hits", 0))) + "타"
 		"cooldown_reduction":
 			return str(int(skill.get("cooldown_reduction", 0)))
 		"mp_restore":
@@ -2981,14 +2983,16 @@ func _apply_attack_skill(user_index: int, skill: Dictionary, target_index: int =
 	var damage_bonus := int(actor.get("damage_bonus_percent", 0))
 	var passive_flat_damage := _passive_skill_flat_damage_bonus(actor, skill, enemy, first_attack_flat_bonus)
 	var transient_flat_damage_per_hit := int(actor.get("flat_damage_per_hit_bonus", 0))
+	var transient_extra_hits := int(actor.get("dimension_extra_hit_bonus", 0))
 	var flat_damage_per_hit := transient_flat_damage_per_hit + int(actor.get("passive_flat_per_hit_bonus", 0))
-	if int(actor.get("damage_bonus_percent", 0)) > 0 or transient_flat_damage_per_hit > 0:
+	if int(actor.get("damage_bonus_percent", 0)) > 0 or transient_flat_damage_per_hit > 0 or transient_extra_hits > 0:
 		actor["damage_bonus_percent"] = 0
 		actor["flat_damage_per_hit_bonus"] = 0
+		actor["dimension_extra_hit_bonus"] = 0
 		party[user_index] = actor
 	var mark_damage_bonus := _kunoichi_mark_damage_bonus(actor, skill, enemy)
 	var total_damage := _apply_skill_damage_bonus(StudentDatabase.calculate_skill_damage(actor, skill, enemy), damage_bonus) + passive_flat_damage + mark_damage_bonus
-	var hit_damages := _split_skill_damage_into_hits(total_damage, StudentDatabase.skill_hit_count(skill), flat_damage_per_hit)
+	var hit_damages := _split_skill_damage_into_hits(total_damage, StudentDatabase.skill_hit_count(skill) + transient_extra_hits, flat_damage_per_hit)
 	var resolved_skill := _skill_with_passive_shield_break(actor, skill)
 	var outcome := _apply_skill_hits_to_enemy(target_index, resolved_skill, hit_damages)
 	if outcome.is_empty():
@@ -3018,10 +3022,12 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 	var damage_type := String(skill.get("damage_type", "고정"))
 	var transient_damage_bonus := int(actor.get("damage_bonus_percent", 0))
 	var transient_flat_damage_per_hit := int(actor.get("flat_damage_per_hit_bonus", 0))
+	var transient_extra_hits := int(actor.get("dimension_extra_hit_bonus", 0))
 	var flat_damage_per_hit := transient_flat_damage_per_hit + int(actor.get("passive_flat_per_hit_bonus", 0))
-	if transient_damage_bonus > 0 or transient_flat_damage_per_hit > 0:
+	if transient_damage_bonus > 0 or transient_flat_damage_per_hit > 0 or transient_extra_hits > 0:
 		actor["damage_bonus_percent"] = 0
 		actor["flat_damage_per_hit_bonus"] = 0
+		actor["dimension_extra_hit_bonus"] = 0
 		party[user_index] = actor
 	var resolved_skill := _skill_with_passive_shield_break(actor, skill)
 
@@ -3037,7 +3043,7 @@ func _apply_area_attack_skill(user_index: int, skill: Dictionary) -> void:
 		var relation := StudentDatabase.damage_relation(skill, enemy)
 		var passive_flat_damage := _passive_skill_flat_damage_bonus(actor, skill, enemy, first_attack_flat_bonus)
 		var target_total_damage := _apply_skill_damage_bonus(StudentDatabase.calculate_skill_damage(actor, skill, enemy), transient_damage_bonus) + passive_flat_damage
-		var hit_damages := _split_skill_damage_into_hits(target_total_damage, StudentDatabase.skill_hit_count(skill), flat_damage_per_hit)
+		var hit_damages := _split_skill_damage_into_hits(target_total_damage, StudentDatabase.skill_hit_count(skill) + transient_extra_hits, flat_damage_per_hit)
 		var outcome := _apply_skill_hits_to_enemy(current_target_index, resolved_skill, hit_damages)
 		if outcome.is_empty():
 			continue
@@ -3350,6 +3356,13 @@ func _apply_support_skill(user_index: int, skill: Dictionary, target_index: int 
 			target["flat_damage_per_hit_bonus"] = max(int(target.get("flat_damage_per_hit_bonus", 0)), bonus)
 			party[target_index] = target
 			_spawn_support_effect(_party_position(target_index, party.size()), "타격마다 +" + str(bonus))
+		"dimension_overclock":
+			var extra_hits := maxi(0, int(skill.get("extra_hits", 0)))
+			var per_hit_bonus := maxi(0, int(skill.get("flat_damage_per_hit", 0)))
+			target["dimension_extra_hit_bonus"] = maxi(int(target.get("dimension_extra_hit_bonus", 0)), extra_hits)
+			target["flat_damage_per_hit_bonus"] = maxi(int(target.get("flat_damage_per_hit_bonus", 0)), per_hit_bonus)
+			party[target_index] = target
+			_spawn_support_effect(_party_position(target_index, party.size()), "다음 공격 +" + str(extra_hits) + "타")
 		_:
 			var shield := int(skill.get("shield", 6))
 			target["shield"] = int(target.get("shield", 0)) + shield
@@ -3546,6 +3559,7 @@ func _party_actor_from_student(student_id: String, student: Dictionary, ayoung_s
 		"turn_flat_damage_reduction": 0,
 		"damage_bonus_percent": 0,
 		"flat_damage_per_hit_bonus": 0,
+		"dimension_extra_hit_bonus": 0,
 		"kunoichi_next_mark_gain_bonus": 0,
 		"flat_damage_reduction": int(state.get("flat_damage_reduction", 0)),
 		"flat_damage_bonus": int(state.get("flat_damage_bonus", 0)),
