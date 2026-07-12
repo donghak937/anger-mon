@@ -3290,6 +3290,17 @@ func _apply_kill_skill_utilities(user_index: int, skill: Dictionary, killed_enem
 		cooldowns[_skill_cooldown_key(skill)] = 0
 		actor["skill_cooldowns"] = cooldowns
 		messages.append("쿨 초기화")
+	else:
+		var cooldown_reduction := maxi(0, int(StudentDatabase.skill_utility(skill, "cooldown_reduction_on_kill", 0)))
+		if cooldown_reduction > 0:
+			var cooldowns: Dictionary = actor.get("skill_cooldowns", {}).duplicate(true)
+			var cooldown_key := _skill_cooldown_key(skill)
+			var before_cooldown := maxi(0, int(cooldowns.get(cooldown_key, 0)))
+			var reduced_cooldown := maxi(0, before_cooldown - cooldown_reduction)
+			cooldowns[cooldown_key] = reduced_cooldown
+			actor["skill_cooldowns"] = cooldowns
+			if reduced_cooldown < before_cooldown:
+				messages.append("쿨 -" + str(before_cooldown - reduced_cooldown))
 	party[user_index] = actor
 	if not messages.is_empty():
 		_spawn_support_effect(_party_position(user_index, party.size()), "처치 · " + " · ".join(messages))

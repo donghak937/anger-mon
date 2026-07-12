@@ -918,9 +918,9 @@ static func get_all_students() -> Array[Dictionary]:
 					"rarity": "레어",
 					"effect_type": "dimension_overclock",
 					"extra_hits": 2,
-					"flat_damage_per_hit": 2,
+					"flat_damage_per_hit": 1,
 					"cooldown": 3,
-					"description": "다음 공격의 좌표를 늘려 2타와 타격당 피해 2를 더한다."
+					"description": "다음 공격의 좌표를 늘려 2타와 타격당 피해 1을 더한다."
 				},
 				{
 					"id": "returning_vector",
@@ -956,9 +956,9 @@ static func get_all_students() -> Array[Dictionary]:
 					"rarity": "에픽",
 					"effect_type": "dimension_overclock",
 					"extra_hits": 3,
-					"flat_damage_per_hit": 3,
+					"flat_damage_per_hit": 2,
 					"cooldown": 3,
-					"description": "다음 공격에 3타를 겹치고 각 타격 피해를 3 높인다."
+					"description": "다음 공격에 3타를 겹치고 각 타격 피해를 2 높인다."
 				},
 				{
 					"id": "split_horizon",
@@ -1074,9 +1074,9 @@ static func get_all_students() -> Array[Dictionary]:
 					"rarity": "신화",
 					"effect_type": "dimension_overclock",
 					"extra_hits": 4,
-					"flat_damage_per_hit": 4,
+					"flat_damage_per_hit": 3,
 					"cooldown": 4,
-					"description": "다음 공격을 무한 굴절시켜 4타와 타격당 피해 4를 더한다."
+					"description": "다음 공격을 무한 굴절시켜 4타와 타격당 피해 3을 더한다."
 				},
 				{
 					"id": "outside_axis",
@@ -1112,12 +1112,12 @@ static func get_all_students() -> Array[Dictionary]:
 					"costume_id": "ayoung_52dimension",
 					"damage_type": "고정",
 					"rarity": "전설",
-					"power": 3.20,
+					"power": 2.80,
 					"cooldown": 5,
 					"hit_count": 20,
 					"pierce_shield": true,
-					"reset_cooldown_on_kill": true,
-					"description": "스무 개 세계선을 한 점에 모아 끊고 처치하면 즉시 재정렬한다."
+					"cooldown_reduction_on_kill": 2,
+					"description": "스무 개 세계선을 한 점에 모아 끊고 처치하면 쿨타임이 2 줄어든다."
 				},
 				{
 					"id": "escape_opening",
@@ -2330,6 +2330,9 @@ static func skill_effect_text(skill: Dictionary) -> String:
 			parts.append("HP " + str(execute_threshold) + "% 이하 처형")
 		if bool(skill_utility(skill, "reset_cooldown_on_kill", false)):
 			parts.append("처치 시 쿨타임 초기화")
+		var kill_cooldown_reduction := int(skill_utility(skill, "cooldown_reduction_on_kill", 0))
+		if kill_cooldown_reduction > 0:
+			parts.append("처치 시 쿨타임 " + str(kill_cooldown_reduction) + " 감소")
 		if bool(skill_utility(skill, "reset_cooldown_on_mark_kill", false)):
 			parts.append("회수 처치 시 쿨타임 초기화")
 		var mark_gain := int(skill_utility(skill, "kunoichi_mark_gain", 0))

@@ -447,7 +447,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var infinite_refraction := StudentDatabase.get_skill_by_id(ayoung_balance_student, "infinite_refraction")
-	if String(infinite_refraction.get("effect_type", "")) != "dimension_overclock" or int(infinite_refraction.get("extra_hits", 0)) != 4:
+	if String(infinite_refraction.get("effect_type", "")) != "dimension_overclock" or int(infinite_refraction.get("extra_hits", 0)) != 4 or int(infinite_refraction.get("flat_damage_per_hit", 0)) != 3:
 		push_error("52 Dimension mythic support does not overclock the next attack")
 		quit(1)
 		return
@@ -456,7 +456,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var worldline_severance := StudentDatabase.get_skill_by_id(ayoung_balance_student, "worldline_severance")
-	if StudentDatabase.skill_hit_count(worldline_severance) != 20 or not bool(worldline_severance.get("pierce_shield", false)):
+	if StudentDatabase.skill_hit_count(worldline_severance) != 20 or not bool(worldline_severance.get("pierce_shield", false)) or int(worldline_severance.get("cooldown_reduction_on_kill", 0)) != 2:
 		push_error("52 Dimension legendary finisher is not a twenty-hit shield-piercing attack")
 		quit(1)
 		return
@@ -1026,7 +1026,7 @@ func _run() -> void:
 		battle_view.call("_apply_support_skill", 0, infinite_refraction, 0)
 		combo_party = battle_view.get("party")
 		var overclock_actor := combo_party[0] as Dictionary
-		if int(overclock_actor.get("dimension_extra_hit_bonus", 0)) != 4 or int(overclock_actor.get("flat_damage_per_hit_bonus", 0)) != 4:
+		if int(overclock_actor.get("dimension_extra_hit_bonus", 0)) != 4 or int(overclock_actor.get("flat_damage_per_hit_bonus", 0)) != 3:
 			push_error("52 Dimension overclock did not attach extra hits and per-hit damage")
 			quit(1)
 			return
@@ -1039,12 +1039,24 @@ func _run() -> void:
 		var overclock_total := 0
 		for hit_damage: int in overclock_hits:
 			overclock_total += hit_damage
-		if overclock_hits.size() != 10 or overclock_total != 58:
+		if overclock_hits.size() != 10 or overclock_total != 48:
 			push_error("52 Dimension overclock did not add four empowered hits")
+			quit(1)
+			return
+		overclock_actor["skill_cooldowns"] = {"worldline_severance": 5}
+		combo_party[0] = overclock_actor
+		battle_view.set("party", combo_party)
+		battle_view.call("_apply_kill_skill_utilities", 0, worldline_severance, true)
+		combo_party = battle_view.get("party")
+		overclock_actor = combo_party[0] as Dictionary
+		var worldline_cooldowns: Dictionary = overclock_actor.get("skill_cooldowns", {})
+		if int(worldline_cooldowns.get("worldline_severance", -1)) != 3:
+			push_error("52 Dimension legendary kill did not reduce its cooldown by two")
 			quit(1)
 			return
 		overclock_actor["dimension_extra_hit_bonus"] = 0
 		overclock_actor["flat_damage_per_hit_bonus"] = 0
+		overclock_actor["skill_cooldowns"] = {}
 		combo_party[0] = overclock_actor
 		battle_view.set("party", combo_party)
 		combo_party.append((combo_party[0] as Dictionary).duplicate(true))
