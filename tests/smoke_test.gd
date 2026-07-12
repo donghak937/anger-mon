@@ -701,6 +701,19 @@ func _run() -> void:
 			return
 
 	if route_map.has_method("force_costume_gacha_for_tests"):
+		var fitted_costume_rect: Rect2 = route_map.call(
+			"_fit_texture_region_rect",
+			Rect2(Vector2.ZERO, Vector2(609, 1237)),
+			Rect2(Vector2(8, 8), Vector2(234, 334))
+		)
+		if not is_equal_approx(fitted_costume_rect.size.x / fitted_costume_rect.size.y, 609.0 / 1237.0):
+			push_error("ProgressionMap costume reveal distorted the portrait aspect ratio")
+			quit(1)
+			return
+		if not is_equal_approx(fitted_costume_rect.end.y, 342.0) or fitted_costume_rect.position.x < 8.0 or fitted_costume_rect.end.x > 242.0:
+			push_error("ProgressionMap costume reveal did not contain and bottom-align the portrait")
+			quit(1)
+			return
 		for roll_index: int in range(2):
 			route_map.call("force_costume_gacha_for_tests")
 			await process_frame
@@ -739,6 +752,36 @@ func _run() -> void:
 				push_error("ProgressionMap did not add 52 Dimension costume from gacha")
 				quit(1)
 				return
+		if route_map.has_method("equipped_skill_id_for_costume_for_tests"):
+			route_map.call("equip_costume_for_tests", "basic_uniform")
+			var basic_slot_before := String(route_map.call("equipped_skill_id_for_costume_for_tests", "basic_uniform", 0))
+			var kunoichi_replacement := StudentDatabase.get_skill_by_id(ayoung_balance_student, "kunoichi_low_sweep")
+			route_map.set("pending_skill_reward", kunoichi_replacement.duplicate(true))
+			var replacement_options: Array = route_map.call("_equipped_skill_replace_options")
+			if replacement_options.is_empty() or String((replacement_options[0] as Dictionary).get("id", "")) != "kunoichi_shuriken_throw":
+				push_error("ProgressionMap did not show the purchased skill's costume loadout")
+				quit(1)
+				return
+			route_map.call("_equip_ayoung_skill_at", "kunoichi_low_sweep", 0, "ayoung_kunoichi")
+			route_map.set("pending_skill_reward", {})
+			if String(route_map.call("equipped_skill_id_for_costume_for_tests", "basic_uniform", 0)) != basic_slot_before:
+				push_error("ProgressionMap replaced the basic loadout with a Kunoichi skill")
+				quit(1)
+				return
+			if String(route_map.call("equipped_skill_id_for_costume_for_tests", "ayoung_kunoichi", 0)) != "kunoichi_low_sweep":
+				push_error("ProgressionMap did not replace the Kunoichi loadout")
+				quit(1)
+				return
+			route_map.call("equip_costume_for_tests", "ayoung_kunoichi")
+			if String(route_map.call("equipped_skill_id_for_tests", 0)) != "kunoichi_low_sweep":
+				push_error("ProgressionMap lost the Kunoichi loadout after costume switching")
+				quit(1)
+				return
+			route_map.call("equip_costume_for_tests", "basic_uniform")
+			if String(route_map.call("equipped_skill_id_for_tests", 0)) != basic_slot_before:
+				push_error("ProgressionMap lost the basic loadout after costume switching")
+				quit(1)
+				return
 		if route_map.has_method("equip_costume_for_tests"):
 			route_map.call("equip_costume_for_tests", "basic_uniform")
 			route_map.call("set_student_health_for_tests", "go_ayoung", 21)
@@ -762,8 +805,8 @@ func _run() -> void:
 				push_error("ProgressionMap did not equip Kunoichi costume")
 				quit(1)
 				return
-			if route_map.has_method("equipped_skill_id_for_tests") and String(route_map.call("equipped_skill_id_for_tests", 0)) != "kunoichi_shuriken_throw":
-				push_error("ProgressionMap did not switch to Kunoichi skills")
+			if route_map.has_method("equipped_skill_id_for_tests") and String(route_map.call("equipped_skill_id_for_tests", 0)) != "kunoichi_low_sweep":
+				push_error("ProgressionMap did not preserve the Kunoichi loadout")
 				quit(1)
 				return
 			if route_map.has_method("student_data_for_hud"):
@@ -898,6 +941,12 @@ func _run() -> void:
 				push_error("ProgressionMap shop lost all skill stock")
 				quit(1)
 				return
+			var shop_options_before_skill: Array = route_map.get("reward_options")
+			var purchased_shop_skill: Dictionary = shop_options_before_skill[shop_skill_index]
+			var purchased_shop_skill_id := String(purchased_shop_skill.get("id", ""))
+			var purchased_shop_costume_id := String(purchased_shop_skill.get("costume_id", ""))
+			var current_shop_costume_id := String(route_map.call("equipped_costume_id_for_tests"))
+			var current_shop_slot_before := String(route_map.call("equipped_skill_id_for_costume_for_tests", current_shop_costume_id, 0))
 			var gold_before_skill_preview := int(route_map.call("gold_for_tests"))
 			route_map.call("apply_reward_option_for_tests", shop_skill_index)
 			await process_frame
@@ -917,6 +966,14 @@ func _run() -> void:
 			await process_frame
 			if String(route_map.call("reward_mode_for_tests")) != "shop" or int(route_map.call("gold_for_tests")) >= gold_before_skill_preview:
 				push_error("ProgressionMap shop skill purchase did not return to the shop after charging")
+				quit(1)
+				return
+			if String(route_map.call("equipped_skill_id_for_costume_for_tests", purchased_shop_costume_id, 0)) != purchased_shop_skill_id:
+				push_error("ProgressionMap shop purchase did not update the skill's costume loadout")
+				quit(1)
+				return
+			if purchased_shop_costume_id != current_shop_costume_id and String(route_map.call("equipped_skill_id_for_costume_for_tests", current_shop_costume_id, 0)) != current_shop_slot_before:
+				push_error("ProgressionMap shop purchase replaced a different costume loadout")
 				quit(1)
 				return
 

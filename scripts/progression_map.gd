@@ -321,6 +321,7 @@ var owned_student_ids := PackedStringArray([ROOT_STUDENT_ID])
 var owned_costume_ids_go_ayoung := PackedStringArray(["basic_uniform"])
 var equipped_costume_id_go_ayoung := "basic_uniform"
 var equipped_skill_ids_go_ayoung := PackedStringArray()
+var equipped_skill_ids_by_costume_go_ayoung: Dictionary = {}
 var student_runtime_states: Dictionary = {}
 var gold := 0
 var owned_passive_ids := PackedStringArray()
@@ -491,6 +492,13 @@ func equipped_skill_id_for_tests(slot: int) -> String:
 	return equipped_skill_ids_go_ayoung[slot]
 
 
+func equipped_skill_id_for_costume_for_tests(costume_id: String, slot: int) -> String:
+	var loadout := _skill_loadout_for_costume(costume_id)
+	if slot < 0 or slot >= loadout.size():
+		return ""
+	return loadout[slot]
+
+
 func force_costume_gacha_for_tests() -> void:
 	pending_node_id = available_node_ids[0] if not available_node_ids.is_empty() else ""
 	reward_mode = "shop"
@@ -520,6 +528,7 @@ func force_defeat_reset_for_tests() -> void:
 	_add_owned_ayoung_costume("ayoung_kunoichi")
 	equipped_costume_id_go_ayoung = "ayoung_kunoichi"
 	equipped_skill_ids_go_ayoung = PackedStringArray(["kunoichi_shuriken_throw"])
+	equipped_skill_ids_by_costume_go_ayoung["ayoung_kunoichi"] = equipped_skill_ids_go_ayoung.duplicate()
 	student_runtime_states[ROOT_STUDENT_ID] = {
 		"level": 9,
 		"hp": 0,
@@ -1401,7 +1410,8 @@ func _draw_shop_costume_reveal(font: Font) -> void:
 	if texture_value is Texture2D:
 		var texture := texture_value as Texture2D
 		var source_region: Rect2 = shop_costume_reveal.get("region", Rect2(Vector2.ZERO, texture.get_size()))
-		draw_texture_rect_region(texture, portrait_rect.grow(-8), source_region)
+		var image_rect := _fit_texture_region_rect(source_region, portrait_rect.grow(-8))
+		draw_texture_rect_region(texture, image_rect, source_region)
 	else:
 		draw_string(font, portrait_rect.position + Vector2(0, 205), "?", HORIZONTAL_ALIGNMENT_CENTER, portrait_rect.size.x, 84, Color("#8f5fb3"))
 	var content_x := portrait_rect.end.x + 38.0
@@ -1416,6 +1426,18 @@ func _draw_shop_costume_reveal(font: Font) -> void:
 	shop_costume_reveal_confirm_rect = Rect2(Vector2(content_x, popup.end.y - 76), Vector2(content_width, 44))
 	draw_style_box(_rounded_style(Color("#8f5fb3"), Color("#523565"), 2, 11), shop_costume_reveal_confirm_rect)
 	draw_string(font, shop_costume_reveal_confirm_rect.position + Vector2(0, 30), "확인", HORIZONTAL_ALIGNMENT_CENTER, shop_costume_reveal_confirm_rect.size.x, 19, Color.WHITE)
+
+
+func _fit_texture_region_rect(source_region: Rect2, target_rect: Rect2) -> Rect2:
+	if source_region.size.x <= 0.0 or source_region.size.y <= 0.0:
+		return target_rect
+	var scale := minf(target_rect.size.x / source_region.size.x, target_rect.size.y / source_region.size.y)
+	var draw_size := source_region.size * scale
+	var draw_position := Vector2(
+		target_rect.position.x + (target_rect.size.x - draw_size.x) * 0.5,
+		target_rect.end.y - draw_size.y
+	)
+	return Rect2(draw_position, draw_size)
 
 
 func _draw_treasure_reward_popup(font: Font) -> void:
@@ -2272,6 +2294,7 @@ func _reset_run_to_start(message: String) -> void:
 	owned_costume_ids_go_ayoung = PackedStringArray(["basic_uniform"])
 	equipped_costume_id_go_ayoung = "basic_uniform"
 	equipped_skill_ids_go_ayoung = PackedStringArray()
+	equipped_skill_ids_by_costume_go_ayoung.clear()
 	student_runtime_states.clear()
 	_init_default_skills()
 	_generate_map()
@@ -2325,10 +2348,10 @@ func _apply_reward_option(index: int) -> void:
 				_return_to_shop_from_skill_replace(false, "골드가 부족합니다.")
 				return
 			_spend_gold(shop_cost)
-			_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot)
+			_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot, String(pending_skill_reward.get("costume_id", "")))
 			_return_to_shop_from_skill_replace(true, "스킬 구매 · " + String(pending_skill_reward.get("name", "")))
 			return
-		_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot)
+		_equip_ayoung_skill_at(String(pending_skill_reward["id"]), slot, String(pending_skill_reward.get("costume_id", "")))
 		_complete_node(pending_node_id, "스킬 교체 · " + String(pending_skill_reward["name"]))
 	elif reward_mode == "companion":
 		_add_owned_student(String(option["id"]))
@@ -2807,7 +2830,8 @@ func _skill_reward_options(floor: int, option_count: int = 3, costume_ids: Packe
 	var candidate_count := 0
 	for skill: Dictionary in candidate_skills:
 		var skill_id := String(skill.get("id", ""))
-		if equipped_skill_ids_go_ayoung.has(skill_id):
+		var skill_costume_id := String(skill.get("costume_id", equipped_costume_id_go_ayoung))
+		if _skill_loadout_for_costume(skill_costume_id).has(skill_id):
 			continue
 		var rarity := StudentDatabase.skill_rarity(skill)
 		var bucket: Array = candidates_by_rarity.get(rarity, [])
@@ -3080,16 +3104,21 @@ func _ayoung_damage_preview_actor() -> Dictionary:
 
 func _equipped_skill_replace_options() -> Array[Dictionary]:
 	_init_default_skills()
-	var student := _student_with_equipped_costume(ROOT_STUDENT_ID)
+	var target_costume_id := String(pending_skill_reward.get("costume_id", equipped_costume_id_go_ayoung))
+	if target_costume_id == "":
+		target_costume_id = equipped_costume_id_go_ayoung
+	var student := StudentDatabase.apply_costume_to_student(StudentDatabase.get_student_by_id(ROOT_STUDENT_ID), target_costume_id)
+	var target_loadout := _skill_loadout_for_costume(target_costume_id)
 	var options: Array[Dictionary] = []
-	while equipped_skill_ids_go_ayoung.size() < 4:
-		equipped_skill_ids_go_ayoung.append("")
+	while target_loadout.size() < 4:
+		target_loadout.append("")
 	for slot: int in range(4):
-		var skill_id := String(equipped_skill_ids_go_ayoung[slot])
+		var skill_id := String(target_loadout[slot])
 		var skill := StudentDatabase.get_skill_by_id(student, skill_id)
 		if skill.is_empty():
 			options.append({
 				"slot": slot,
+				"costume_id": target_costume_id,
 				"id": "",
 				"name": str(slot + 1) + ". 빈 슬롯",
 				"icon": "＋",
@@ -3103,6 +3132,7 @@ func _equipped_skill_replace_options() -> Array[Dictionary]:
 		else:
 			var option := _skill_reward_option_from_skill(skill)
 			option["slot"] = slot
+			option["costume_id"] = target_costume_id
 			option["name"] = str(slot + 1) + ". " + String(skill["name"])
 			option["detail"] = _skill_card_stat_text(skill) + "  → 교체"
 			options.append(option)
@@ -3125,17 +3155,30 @@ func _companion_reward_options() -> Array[Dictionary]:
 	return options
 
 
-func _equip_ayoung_skill_at(skill_id: String, slot: int) -> void:
+func _equip_ayoung_skill_at(skill_id: String, slot: int, costume_id: String = "") -> void:
 	_init_default_skills()
-	while equipped_skill_ids_go_ayoung.size() < 4:
-		equipped_skill_ids_go_ayoung.append("")
+	var skill := StudentDatabase.get_skill_by_id(StudentDatabase.get_student_by_id(ROOT_STUDENT_ID), skill_id)
+	var skill_costume_id := String(skill.get("costume_id", ""))
+	var target_costume_id := costume_id
+	if target_costume_id == "":
+		target_costume_id = skill_costume_id if skill_costume_id != "" else equipped_costume_id_go_ayoung
+	if skill_costume_id != "" and skill_costume_id != target_costume_id:
+		return
+	var target_loadout := _skill_loadout_for_costume(target_costume_id)
+	while target_loadout.size() < 4:
+		target_loadout.append("")
 	var safe_slot := clampi(slot, 0, 3)
-	equipped_skill_ids_go_ayoung[safe_slot] = skill_id
+	target_loadout[safe_slot] = skill_id
+	equipped_skill_ids_by_costume_go_ayoung[target_costume_id] = target_loadout.duplicate()
+	if target_costume_id == equipped_costume_id_go_ayoung:
+		equipped_skill_ids_go_ayoung = target_loadout
 
 
 func _add_owned_ayoung_costume(costume_id: String) -> void:
 	if costume_id != "" and not owned_costume_ids_go_ayoung.has(costume_id):
 		owned_costume_ids_go_ayoung.append(costume_id)
+		if not equipped_skill_ids_by_costume_go_ayoung.has(costume_id):
+			equipped_skill_ids_by_costume_go_ayoung[costume_id] = StudentDatabase.get_costume_default_skill_ids(ROOT_STUDENT_ID, costume_id)
 
 
 func _equip_ayoung_costume(costume_id: String) -> void:
@@ -3145,12 +3188,14 @@ func _equip_ayoung_costume(costume_id: String) -> void:
 		return
 	if StudentDatabase.get_costume_by_id(ROOT_STUDENT_ID, costume_id).is_empty():
 		return
+	_init_default_skills()
+	equipped_skill_ids_by_costume_go_ayoung[equipped_costume_id_go_ayoung] = equipped_skill_ids_go_ayoung.duplicate()
 	var state := _ensure_student_state(ROOT_STUDENT_ID)
 	var old_max_mp: int = max(int(state.get("max_mp", 0)), 1)
 	var hp_ratio := _state_health_ratio(state)
 	var mp_ratio := float(int(state.get("mp", old_max_mp))) / float(old_max_mp)
 	equipped_costume_id_go_ayoung = costume_id
-	equipped_skill_ids_go_ayoung = StudentDatabase.get_costume_default_skill_ids(ROOT_STUDENT_ID, costume_id)
+	equipped_skill_ids_go_ayoung = _skill_loadout_for_costume(costume_id)
 	_apply_costume_stats_to_state(ROOT_STUDENT_ID, state, hp_ratio, mp_ratio)
 	queue_redraw()
 
@@ -3163,11 +3208,23 @@ func _add_owned_student(student_id: String) -> void:
 
 
 func _init_default_skills() -> void:
-	if not equipped_skill_ids_go_ayoung.is_empty():
+	if equipped_costume_id_go_ayoung == "":
 		return
-	var student := StudentDatabase.get_student_by_id(ROOT_STUDENT_ID)
-	for skill: Dictionary in StudentDatabase.get_equipped_skills(student):
-		equipped_skill_ids_go_ayoung.append(String(skill["id"]))
+	if equipped_skill_ids_go_ayoung.is_empty():
+		equipped_skill_ids_go_ayoung = _skill_loadout_for_costume(equipped_costume_id_go_ayoung)
+	elif not equipped_skill_ids_by_costume_go_ayoung.has(equipped_costume_id_go_ayoung):
+		equipped_skill_ids_by_costume_go_ayoung[equipped_costume_id_go_ayoung] = equipped_skill_ids_go_ayoung.duplicate()
+
+
+func _skill_loadout_for_costume(costume_id: String) -> PackedStringArray:
+	if costume_id == "":
+		return PackedStringArray()
+	if equipped_skill_ids_by_costume_go_ayoung.has(costume_id):
+		var stored: PackedStringArray = equipped_skill_ids_by_costume_go_ayoung[costume_id]
+		return stored.duplicate()
+	var defaults := StudentDatabase.get_costume_default_skill_ids(ROOT_STUDENT_ID, costume_id)
+	equipped_skill_ids_by_costume_go_ayoung[costume_id] = defaults.duplicate()
+	return defaults
 
 
 func _ensure_student_state(student_id: String) -> Dictionary:
