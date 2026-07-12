@@ -344,6 +344,29 @@ func _run() -> void:
 	var basic_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "basic_uniform")
 	var kunoichi_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_kunoichi")
 	var dimension_actor := StudentDatabase.apply_costume_to_student(ayoung_balance_student, "ayoung_52dimension")
+	for pose_key: String in ["attack_pose_texture", "magic_pose_texture", "hit_pose_texture"]:
+		var basic_pose := basic_actor.get(pose_key) as Texture2D
+		if basic_pose == null or basic_pose.get_width() != 1024 or basic_pose.get_height() != 1536:
+			push_error("Basic Ayoung battle pose does not use the standard 1024x1536 canvas: " + pose_key)
+			quit(1)
+			return
+	var basic_death_sheet := basic_actor.get("death_sheet") as Texture2D
+	if basic_death_sheet == null or basic_death_sheet.get_width() != 6144 or basic_death_sheet.get_height() != 1536 or int(basic_actor.get("death_frame_count", 0)) != 6:
+		push_error("Basic Ayoung death animation is not a six-frame standard canvas sheet")
+		quit(1)
+		return
+	for costume_actor: Dictionary in [kunoichi_actor, dimension_actor]:
+		var costume_region: Rect2 = costume_actor.get("region", Rect2())
+		if costume_region.size != Vector2(1024, 1536):
+			push_error("Ayoung costume idle region does not use the standard canvas")
+			quit(1)
+			return
+		for pose_key: String in ["texture", "attack_pose_texture", "magic_pose_texture", "hit_pose_texture", "death_sheet"]:
+			var costume_pose := costume_actor.get(pose_key) as Texture2D
+			if costume_pose == null or costume_pose.get_width() != 1024 or costume_pose.get_height() != 1536:
+				push_error("Ayoung costume pose does not use the standard 1024x1536 canvas: " + pose_key)
+				quit(1)
+				return
 	var basic_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["basic_uniform"]))
 	var kunoichi_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["ayoung_kunoichi"]))
 	var dimension_costume_skills := StudentDatabase.get_costume_skills(ayoung_balance_student, PackedStringArray(["ayoung_52dimension"]))
