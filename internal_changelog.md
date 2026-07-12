@@ -99,3 +99,4 @@
 - 2026-07-08 11:01:34: Fix UI scaling on different resolutions
 - 2026-07-09 14:53:18: Tweak background music volume
 - 2026-07-09 22:09:42: Add pause menu functionality
+- 2026-07-12 21:46:39: Fix memory leak in scene transition
