@@ -793,6 +793,13 @@ func _run() -> void:
 			push_error("ProgressionMap shop did not stock five individual skills: " + str(shop_skill_count))
 			quit(1)
 			return
+		var common_physical_color: Color = route_map.call("_skill_rarity_color", {"rarity": "일반", "damage_type": "물리"})
+		var common_magic_color: Color = route_map.call("_skill_rarity_color", {"rarity": "일반", "damage_type": "마법"})
+		var rare_physical_color: Color = route_map.call("_skill_rarity_color", {"rarity": "레어", "damage_type": "물리"})
+		if common_physical_color != common_magic_color or common_physical_color == rare_physical_color:
+			push_error("ProgressionMap skill cards are not colored strictly by rarity")
+			quit(1)
+			return
 		if route_map.has_method("apply_reward_option_for_tests"):
 			route_map.call("_start_shop_skill_press", 0)
 			route_map.set("shop_skill_press_started_msec", Time.get_ticks_msec() - 600)

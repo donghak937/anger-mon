@@ -1289,30 +1289,29 @@ func _draw_shop_skill_card(option: Dictionary, rect: Rect2, font: Font, hovered:
 	var cost := int(option.get("cost", 0))
 	var affordable := gold >= cost
 	var damage_type := String(option.get("damage_type", "보조"))
-	var accent := StudentDatabase.get_damage_type_color(damage_type)
-	var fill := Color("#fffaf0") if affordable else Color("#ded9cf")
-	var border := accent.lightened(0.12) if hovered and affordable else (accent if affordable else Color("#918979"))
+	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	var rarity_color := _skill_rarity_color(option)
+	var fill := Color("#fffaf0").lerp(rarity_color, 0.05) if affordable else Color("#ded9cf")
+	var border := rarity_color.lightened(0.12) if hovered and affordable else (rarity_color if affordable else Color("#918979"))
 	draw_style_box(_rounded_style(Color(0, 0, 0, 0.20), Color(0, 0, 0, 0), 0, 10), Rect2(rect.position + Vector2(4, 5), rect.size))
 	draw_style_box(_rounded_style(fill, border, 3 if hovered else 2, 10), rect)
 	var type_bar := Rect2(rect.position + Vector2(8, 8), Vector2(rect.size.x - 16, 28))
-	draw_style_box(_rounded_style(Color(accent, 0.90) if affordable else Color("#b9b1a3"), Color(accent.darkened(0.22)) if affordable else Color("#8f8778"), 1, 8), type_bar)
+	draw_style_box(_rounded_style(Color(rarity_color, 0.92) if affordable else Color("#b9b1a3"), rarity_color.darkened(0.22) if affordable else Color("#8f8778"), 1, 8), type_bar)
 	draw_string(font, type_bar.position + Vector2(10, 20), damage_type, HORIZONTAL_ALIGNMENT_LEFT, type_bar.size.x - 84, 13, Color.WHITE if affordable else Color("#6e675d"))
 	draw_string(font, type_bar.position + Vector2(type_bar.size.x - 72, 20), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_RIGHT, 62, 12, Color.WHITE if affordable else Color("#6e675d"))
 
-	var art_size := minf(82.0, rect.size.x - 32.0)
+	var art_size := minf(94.0, rect.size.x - 28.0)
 	var art_rect := Rect2(rect.position + Vector2((rect.size.x - art_size) * 0.5, 42), Vector2(art_size, art_size))
 	var custom_icon := _skill_custom_icon(option)
 	if custom_icon != null:
 		draw_texture_rect(custom_icon, art_rect, false, Color.WHITE if affordable else Color(0.58, 0.56, 0.52, 0.72))
 	else:
 		var icon := String(option.get("icon", "◆"))
-		draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.68), icon, HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 38, Color(accent, 0.95) if affordable else Color("#8f8778"))
-	draw_string(font, rect.position + Vector2(10, 148), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20, 18, Color("#17253a") if affordable else Color("#6e675d"))
-	var stat_rect := Rect2(rect.position + Vector2(12, 153), Vector2(rect.size.x - 24, 29))
-	_draw_wrapped_stat_text(font, String(option.get("detail", "")), stat_rect, 11, 15.0, Color("#4e6170") if affordable else Color("#80786d"))
+		draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.68), icon, HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 38, Color(type_color, 0.95) if affordable else Color("#8f8778"))
+	draw_string(font, rect.position + Vector2(10, 160), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 20, 18, Color("#17253a") if affordable else Color("#6e675d"))
 
-	var owner_rect := Rect2(rect.position + Vector2(10, 184), Vector2(rect.size.x - 20, 28))
-	draw_style_box(_rounded_style(Color(accent, 0.10), Color(accent, 0.32), 1, 8), owner_rect)
+	var owner_rect := Rect2(rect.position + Vector2(10, 169), Vector2(rect.size.x - 20, 28))
+	draw_style_box(_rounded_style(Color(rarity_color, 0.10), Color(rarity_color, 0.32), 1, 8), owner_rect)
 	var owner_label := String(option.get("student_name", "학생")) + " · " + String(option.get("costume_name", "기본"))
 	draw_string(font, owner_rect.position + Vector2(6, 19), owner_label, HORIZONTAL_ALIGNMENT_CENTER, owner_rect.size.x - 12, 11, Color("#435260"))
 
@@ -1368,11 +1367,12 @@ func _draw_shop_skill_info_popup(font: Font) -> void:
 
 func _draw_shop_skill_preview_card(option: Dictionary, rect: Rect2, font: Font) -> void:
 	var damage_type := String(option.get("damage_type", "보조"))
-	var accent := StudentDatabase.get_damage_type_color(damage_type)
-	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
-	draw_style_box(_rounded_style(Color(accent, 0.08), Color(accent, 0.36), 1, 9), rect.grow(-8))
+	var type_color := StudentDatabase.get_damage_type_color(damage_type)
+	var rarity_color := _skill_rarity_color(option)
+	draw_style_box(_rounded_style(Color("#fffaf0").lerp(rarity_color, 0.04), rarity_color.darkened(0.24), 3, 12), rect)
+	draw_style_box(_rounded_style(Color(rarity_color, 0.08), Color(rarity_color, 0.36), 1, 9), rect.grow(-8))
 	var type_bar := Rect2(rect.position + Vector2(12, 12), Vector2(rect.size.x - 24, 30))
-	draw_style_box(_rounded_style(Color(accent, 0.92), accent.darkened(0.22), 1, 8), type_bar)
+	draw_style_box(_rounded_style(Color(rarity_color, 0.92), rarity_color.darkened(0.22), 1, 8), type_bar)
 	draw_string(font, type_bar.position + Vector2(10, 21), damage_type, HORIZONTAL_ALIGNMENT_LEFT, type_bar.size.x - 90, 13, Color.WHITE)
 	draw_string(font, type_bar.position + Vector2(type_bar.size.x - 80, 21), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_RIGHT, 70, 12, Color.WHITE)
 
@@ -1381,10 +1381,9 @@ func _draw_shop_skill_preview_card(option: Dictionary, rect: Rect2, font: Font) 
 	if custom_icon != null:
 		draw_texture_rect(custom_icon, art_rect, false)
 	else:
-		draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.60), String(option.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 52, Color(accent, 0.95))
+		draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.60), String(option.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 52, Color(type_color, 0.95))
 
-	draw_string(font, rect.position + Vector2(14, 292), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 28, 21, Color("#17253a"))
-	_draw_wrapped_stat_text(font, _skill_card_stat_text(option), Rect2(rect.position + Vector2(16, 302), Vector2(rect.size.x - 32, 30)), 12, 15.0, Color("#435260"))
+	draw_string(font, rect.position + Vector2(14, 310), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 28, 21, Color("#17253a"))
 
 
 func _skill_custom_icon(skill: Dictionary) -> Texture2D:
@@ -1972,26 +1971,49 @@ func _draw_skip_button(rect: Rect2, font: Font) -> void:
 func _draw_skill_card(option: Dictionary, rect: Rect2, font: Font, badge: String) -> void:
 	var damage_type := String(option.get("damage_type", "보조"))
 	var type_color := StudentDatabase.get_damage_type_color(damage_type)
-	var text_color := StudentDatabase.get_damage_type_text_color(damage_type)
-	draw_style_box(_rounded_style(Color("#fffaf0"), Color("#2b3650"), 3, 12), rect)
-	draw_style_box(_rounded_style(Color(type_color, 0.08), Color(type_color, 0.36), 1, 9), rect.grow(-8))
+	var rarity_color := _skill_rarity_color(option)
+	draw_style_box(_rounded_style(Color("#fffaf0").lerp(rarity_color, 0.04), rarity_color.darkened(0.24), 3, 12), rect)
+	draw_style_box(_rounded_style(Color(rarity_color, 0.08), Color(rarity_color, 0.36), 1, 9), rect.grow(-8))
 
 	var badge_rect := Rect2(rect.position + Vector2(14, 13), Vector2(76, 24))
-	draw_style_box(_rounded_style(Color(type_color, 0.92), Color("#2b3650"), 2, 12), badge_rect)
+	draw_style_box(_rounded_style(Color(rarity_color, 0.92), rarity_color.darkened(0.28), 2, 12), badge_rect)
 	draw_string(font, badge_rect.position + Vector2(0, 17), damage_type, HORIZONTAL_ALIGNMENT_CENTER, badge_rect.size.x, 13, Color.WHITE)
-	draw_string(font, rect.position + Vector2(15, 49), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_CENTER, 76, 13, Color("#596070"))
-
+	draw_string(font, rect.position + Vector2(98, 31), StudentDatabase.skill_rarity(option), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 192, 13, rarity_color.darkened(0.28))
 	draw_string(font, rect.position + Vector2(rect.size.x - 86, 31), badge, HORIZONTAL_ALIGNMENT_RIGHT, 72, 12, Color("#596070"))
 
-	var icon := String(option.get("icon", "◆"))
-	draw_string(font, rect.position + Vector2(15, 76), icon, HORIZONTAL_ALIGNMENT_CENTER, 48, 38, Color(type_color, 0.95))
-	draw_string(font, rect.position + Vector2(70, 64), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 84, 22, text_color)
-	_draw_wrapped_stat_text(font, _skill_card_stat_text(option), Rect2(rect.position + Vector2(70, 82), Vector2(rect.size.x - 84, 32)), 13, 16.0, Color(text_color, 0.9))
+	var custom_icon := _skill_custom_icon(option)
+	if rect.size.y >= 220.0:
+		var art_size := minf(rect.size.x - 36.0, rect.size.y - 108.0)
+		var art_rect := Rect2(rect.position + Vector2((rect.size.x - art_size) * 0.5, 48), Vector2(art_size, art_size))
+		if custom_icon != null:
+			draw_texture_rect(custom_icon, art_rect, false)
+		else:
+			draw_string(font, art_rect.position + Vector2(0, art_rect.size.y * 0.62), String(option.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, art_rect.size.x, 52, Color(type_color, 0.95))
+		draw_string(font, rect.position + Vector2(16, rect.size.y - 18), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 32, 21, Color("#17253a"))
+		return
 
-	var description := String(option.get("description", option.get("detail", "")))
-	var description_rect := Rect2(rect.position + Vector2(16, 116), Vector2(rect.size.x - 32, max(28.0, rect.size.y - 136.0)))
-	draw_style_box(_rounded_style(Color("#f4ead5"), Color("#d5c39b"), 1, 8), description_rect)
-	_draw_wrapped_text(font, description, description_rect.grow(-10), 13, 20.0, Color("#42505d"))
+	var compact_art_size := minf(82.0, rect.size.y - 58.0)
+	var compact_art_rect := Rect2(rect.position + Vector2(14, 48), Vector2(compact_art_size, compact_art_size))
+	if custom_icon != null:
+		draw_texture_rect(custom_icon, compact_art_rect, false)
+	else:
+		draw_string(font, compact_art_rect.position + Vector2(0, compact_art_rect.size.y * 0.64), String(option.get("icon", "◆")), HORIZONTAL_ALIGNMENT_CENTER, compact_art_rect.size.x, 38, Color(type_color, 0.95))
+	var title_x := compact_art_rect.end.x + 12.0
+	draw_string(font, Vector2(title_x, rect.position.y + 88), String(option.get("name", "스킬")), HORIZONTAL_ALIGNMENT_LEFT, rect.end.x - title_x - 14.0, 20, Color("#17253a"))
+
+
+func _skill_rarity_color(skill: Dictionary) -> Color:
+	match StudentDatabase.skill_rarity(skill):
+		"레어":
+			return Color("#5479d8")
+		"에픽":
+			return Color("#8b5ac5")
+		"신화":
+			return Color("#c84e68")
+		"전설":
+			return Color("#d09a2d")
+		_:
+			return Color("#8593a3")
 
 
 func _draw_wrapped_text(font: Font, text: String, rect: Rect2, font_size: int, line_height: float, color: Color) -> void:
