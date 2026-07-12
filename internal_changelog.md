@@ -100,3 +100,4 @@
 - 2026-07-09 14:53:18: Tweak background music volume
 - 2026-07-09 22:09:42: Add pause menu functionality
 - 2026-07-12 21:46:39: Fix memory leak in scene transition
+- 2026-07-12 22:32:48: Adjust hitbox for boss
