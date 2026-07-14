@@ -103,3 +103,4 @@
 - 2026-07-12 22:32:48: Adjust hitbox for boss
 - 2026-07-13 20:29:42: Fix animation glitch on player character
 - 2026-07-14 18:43:57: Optimize asset loading time
+- 2026-07-14 14:17:52: Fix collision detection bug in Level 1
