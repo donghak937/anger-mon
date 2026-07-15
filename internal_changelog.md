@@ -105,3 +105,4 @@
 - 2026-07-14 18:43:57: Optimize asset loading time
 - 2026-07-14 14:17:52: Fix collision detection bug in Level 1
 - 2026-07-15 10:24:41: Update UI for main menu
+- 2026-07-15 21:26:44: Add pause menu functionality
