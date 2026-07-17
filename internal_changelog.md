@@ -107,3 +107,4 @@
 - 2026-07-15 10:24:41: Update UI for main menu
 - 2026-07-15 21:26:44: Add pause menu functionality
 - 2026-07-17 13:25:24: Tweak jump physics for better feel
+- 2026-07-17 23:08:54: Tweak background music volume
