@@ -109,3 +109,4 @@
 - 2026-07-17 13:25:24: Tweak jump physics for better feel
 - 2026-07-17 23:08:54: Tweak background music volume
 - 2026-07-17 11:34:29: Adjust hitbox for boss
+- 2026-07-19 10:55:13: Add support for gamepad
