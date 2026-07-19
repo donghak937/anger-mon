@@ -110,3 +110,4 @@
 - 2026-07-17 23:08:54: Tweak background music volume
 - 2026-07-17 11:34:29: Adjust hitbox for boss
 - 2026-07-19 10:55:13: Add support for gamepad
+- 2026-07-19 16:10:58: Fix memory leak in scene transition
