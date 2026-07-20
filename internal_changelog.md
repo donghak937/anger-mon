@@ -113,3 +113,4 @@
 - 2026-07-19 16:10:58: Fix memory leak in scene transition
 - 2026-07-19 11:18:48: Tweak background music volume
 - 2026-07-19 21:46:29: Refactor state machine for enemies
+- 2026-07-20 10:34:02: Fix collision detection bug in Level 1
