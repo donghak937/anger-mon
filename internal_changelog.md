@@ -119,3 +119,4 @@
 - 2026-07-22 13:51:22: Refactor state machine for enemies
 - 2026-07-22 10:19:24: Update credits scene
 - 2026-07-22 18:16:54: Fix UI scaling on different resolutions
+- 2026-07-22 12:40:34: Optimize asset loading time
