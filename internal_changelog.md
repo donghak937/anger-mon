@@ -117,3 +117,4 @@
 - 2026-07-21 20:22:18: Tweak enemy spawn rates
 - 2026-07-21 20:54:28: Tweak background music volume
 - 2026-07-22 13:51:22: Refactor state machine for enemies
+- 2026-07-22 10:19:24: Update credits scene
