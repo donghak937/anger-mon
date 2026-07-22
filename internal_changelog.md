@@ -116,3 +116,4 @@
 - 2026-07-20 10:34:02: Fix collision detection bug in Level 1
 - 2026-07-21 20:22:18: Tweak enemy spawn rates
 - 2026-07-21 20:54:28: Tweak background music volume
+- 2026-07-22 13:51:22: Refactor state machine for enemies
