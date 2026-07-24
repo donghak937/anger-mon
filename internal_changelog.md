@@ -121,3 +121,4 @@
 - 2026-07-22 18:16:54: Fix UI scaling on different resolutions
 - 2026-07-22 12:40:34: Optimize asset loading time
 - 2026-07-24 23:47:50: Refactor weapon system
+- 2026-07-24 21:51:32: Add new enemy sprite variations
