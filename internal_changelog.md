@@ -125,3 +125,4 @@
 - 2026-07-24 20:15:46: Tweak jump physics for better feel
 - 2026-07-25 10:55:56: Tweak jump physics for better feel
 - 2026-07-25 12:49:29: Clean up unused scripts
+- 2026-07-25 11:22:12: Refactor weapon system
