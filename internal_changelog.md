@@ -123,3 +123,4 @@
 - 2026-07-24 23:47:50: Refactor weapon system
 - 2026-07-24 21:51:32: Add new enemy sprite variations
 - 2026-07-24 20:15:46: Tweak jump physics for better feel
+- 2026-07-25 10:55:56: Tweak jump physics for better feel
