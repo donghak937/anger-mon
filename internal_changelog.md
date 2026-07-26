@@ -126,3 +126,4 @@
 - 2026-07-25 10:55:56: Tweak jump physics for better feel
 - 2026-07-25 12:49:29: Clean up unused scripts
 - 2026-07-25 11:22:12: Refactor weapon system
+- 2026-07-26 19:55:16: Tweak background music volume
