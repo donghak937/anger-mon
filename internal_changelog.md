@@ -129,3 +129,4 @@
 - 2026-07-26 19:55:16: Tweak background music volume
 - 2026-07-27 14:58:49: Refactor state machine for enemies
 - 2026-07-27 14:27:56: Tweak jump physics for better feel
+- 2026-07-27 16:32:50: Update dependency version
