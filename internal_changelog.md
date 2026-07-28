@@ -133,3 +133,4 @@
 - 2026-07-28 20:11:31: Update README with setup instructions
 - 2026-07-28 19:16:45: Tweak enemy spawn rates
 - 2026-07-28 20:24:47: Add sound effects for jump and collect
+- 2026-07-28 10:24:18: Update UI for main menu
