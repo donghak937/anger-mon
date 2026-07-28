@@ -130,3 +130,4 @@
 - 2026-07-27 14:58:49: Refactor state machine for enemies
 - 2026-07-27 14:27:56: Tweak jump physics for better feel
 - 2026-07-27 16:32:50: Update dependency version
+- 2026-07-28 20:11:31: Update README with setup instructions
